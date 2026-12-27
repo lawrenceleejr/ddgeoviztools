@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0a0a0b" />
-    <title>MAIA in VR</title>
+    <title>MAIA Detector Concept</title>
     <meta name="description" content="Walk through the MAIA muon-collider detector and its collision events in a Meta Quest browser." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -23,7 +23,7 @@
     <header>
       <div class="title">
         <a href="https://www.muoncollider.us/" target="_blank" rel="noopener"><img src="/vr/usmcc.png" width="52" height="64" alt="US Muon Collider Collaboration" /></a>
-        <h1>MAIA</h1>
+        <h1><b><i>MAIA</i></b> Detector Concept</h1>
       </div>
       <p id="status" role="status">Loading</p>
       <p id="error" role="alert"></p>
@@ -40,6 +40,7 @@
         <button id="prev">‹ Previous</button>
         <button id="next">Next ›</button>
         <label>Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
+        <span class="pair"><button id="music">Play music</button><input id="volume" type="range" min="0" max="100" value="50" aria-label="Music volume" /></span>
         <button id="open" aria-expanded="false" aria-controls="options">Options</button>
       </p>
     </footer>

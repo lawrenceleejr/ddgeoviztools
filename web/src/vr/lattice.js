@@ -7,7 +7,7 @@ import { light, LIGHT, CAMERA_LOCAL } from './light.js';
 import { BACKDROP } from './studio.js';
 import magnets from './lattice.json';
 
-const SIDES = 32;
+const SIDES = 22;
 const PIPE = 0.07;
 const FLOOR = -5.98;
 const STEEL = [0.17, 0.165, 0.16];
@@ -62,7 +62,7 @@ export class Lattice extends Mesh {
         const R = 0.3 + 2.6 * beam;
         const [a, b] = [from + 0.06, to - 0.06];
         const neck = [a + 0.22, b - 0.22];
-        turn(side, [[from - 0.13, PIPE * 1.9], [a, PIPE * 1.9]], STEEL); // bellows
+        turn(side, [[Math.max(from - 0.13, 5.98), PIPE * 1.9], [a, PIPE * 1.9]], STEEL); // bellows
         turn(side, [[to, PIPE * 1.9], [to + 0.13, PIPE * 1.9]], STEEL);
         turn(side, [[a, PIPE], [a, R * 0.62], [neck[0], R], [neck[1], R], [b, R * 0.62], [b, PIPE]], SKIN[kind]);
         // Flanges, evenly spaced.

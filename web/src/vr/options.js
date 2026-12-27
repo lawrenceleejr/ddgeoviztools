@@ -63,6 +63,7 @@ export class Options {
       if (e.target.matches?.('textarea')) return;
       if (e.key === 'o' && !document.documentElement.classList.contains('embed')) this.toggle();
       if (e.key === 'f') app.fullScreen();
+      if (e.key === 'm') app.music.toggle();
     });
   }
 

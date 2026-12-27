@@ -181,7 +181,8 @@ the palette and typefaces and nothing else: the exploded view's materials and
   collision, where they crowd. Charge is a tint, not a marker:
   rose gold for positive, platinum for negative, silver for neutral, champagne
   for hits (volume ∝ energy). A hidden stretch of track is drawn faint, because
-  a gap would read as a break. Labels sit on the parts; the panel is text, with
+  a gap would read as a break. Labels are one size of type in one column, with a
+  hairline to each part; vertex and beam pipe appear only up close. The panel is text, with
   no boxes.
 - **The USMCC mark** (`public/vr/usmcc.png`) is the collaboration's own white
   logo from muoncollider.us/resources, with its empty margin trimmed. It is on the
@@ -206,6 +207,10 @@ the palette and typefaces and nothing else: the exploded view's materials and
   first starts 6.0 m out, just past MAIA. The outsides are drawn, wider where
   the beam is wider, and fade into the dark. One draw call; hidden over
   passthrough.
+- **Music** (`src/vr/music.js`) is synthesised as it plays: major ninths whose
+  roots alternate a major third and a fifth, with sparse bells. It starts with
+  the first touch, because browsers allow no sound before it, and stays silent in
+  an embedded view until that goes full screen. Audio has its own thread.
 - **The ten example events are drawn, not simulated** (`scripts/make-events.mjs`):
   helices in 5 T and showers from textbook profiles, placed in MAIA's real
   dimensions. The page and the panel call them *generated sample*.

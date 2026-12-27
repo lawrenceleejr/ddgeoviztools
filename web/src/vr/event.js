@@ -51,7 +51,7 @@ export function parseEvent(json) {
   };
 }
 
-/** Drop points until the line would bend more than ~3° or move 0.5 mm. */
+/** Drop points until the line would bend more than ~6° or move 0.5 mm. */
 function thin(pts) {
   const out = [pts[0]];
   const a = new Vector3();
@@ -60,7 +60,7 @@ function thin(pts) {
     a.subVectors(pts[i], out.at(-1));
     b.subVectors(pts[i + 1], pts[i]);
     if (a.lengthSq() < 1e-10) continue;
-    if (a.angleTo(b) > 0.05 || a.length() > 0.25) out.push(pts[i]);
+    if (a.angleTo(b) > 0.1 || a.length() > 0.25) out.push(pts[i]);
   }
   out.push(pts.at(-1));
   return out;

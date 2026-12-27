@@ -11,7 +11,8 @@ footer { bottom: max(20px, env(safe-area-inset-bottom)); }
 header > *, footer > * { max-width: 60ch; }
 header button, footer button, footer label { pointer-events: auto; }
 body.options footer { right: 384px; }
-h1 { font: 300 41px/1.05 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02em; }
+h1 b { font-weight: 700; }
+h1 { font: 300 clamp(26px, 6.4vw, 41px)/1.05 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02em; }
 .title { display: flex; align-items: center; gap: 18px; }
 .title a { display: block; pointer-events: auto; }
 .title img { display: block; }
@@ -29,6 +30,10 @@ button:hover { text-decoration-color: #fff; }
 [hidden] { display: none !important; }
 .row { max-width: none; display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
 label { display: inline-flex; align-items: center; gap: 10px; margin-right: 24px; min-height: 44px; }
+footer input { pointer-events: auto; }
+.pair { display: inline-flex; align-items: center; margin-right: 24px; }
+.pair button { margin-right: 12px; min-width: 6.4em; text-align: left; }
+#volume { width: 90px; }
 input[type='range'] { accent-color: #f5eee6; width: 150px; }
 output { font: 400 15px 'IBM Plex Mono', monospace; min-width: 4ch; }
 .file { cursor: pointer; font-weight: 500; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 6px; }
@@ -78,7 +83,7 @@ textarea {
 .embed header { top: 12px; left: 14px; }
 .embed .title { gap: 10px; }
 .embed .title img { width: 31px; height: 38px; }
-.embed h1 { font-size: 24px; }
+.embed h1 { font-size: clamp(16px, 4.4vw, 24px); }
 .embed footer, .embed .enter, .embed #noxr, .embed #session, .embed #options { display: none; }
 .embed #credit { position: fixed; z-index: 1; left: 14px; right: 14px; bottom: 6px; display: flex; align-items: baseline; gap: 10px; font-size: 13px; pointer-events: none; }
 #credit a, #credit button { pointer-events: auto; font-size: 13px; color: inherit; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 4px; }

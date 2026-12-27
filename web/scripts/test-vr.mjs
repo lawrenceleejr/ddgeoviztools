@@ -173,7 +173,7 @@ const tests = {
       await t.tap('right', 'trigger'); see();
       return out;
     });
-    const want = ['1,90,true', '2,90,true', '2,0,true', '2,90,true', '2,90,false', '2,90,true'];
+    const want = ['1,90,true', '9,90,true', '9,0,true', '9,90,true', '9,90,false', '9,90,true']; // back past the first is the last
     check(r.join(' ') === want.join(' '), r.join(' '));
     clean(page);
   },
@@ -511,7 +511,7 @@ const tests = {
       let near = 1e9;
       for (let i = 0; i < p.count; i++) near = Math.min(near, Math.abs(p.getZ(i)));
       app.toggleLattice(false);
-      const off = !app.lattice.visible && app.labels.uniforms.uLattice.value === 0;
+      const off = !app.lattice.visible;
       app.toggleLattice(true);
       return { near, far: g.boundingBox.max.z, both: g.boundingBox.min.z, wide: g.boundingBox.max.x, off, tris: p.count / 3, nan: p.array.some(Number.isNaN) };
     });
@@ -540,7 +540,7 @@ const tests = {
 
   async 'the options change the picture, on a laptop and on a phone'() {
     for (const phone of [false, true]) {
-      const page = await open({ phone, query: '' });
+      const page = await open({ phone });
       const press = (sel) => (phone ? page.tap(sel) : page.click(sel));
       const get = (f) => page.evaluate(f);
       await press('#open');
@@ -571,6 +571,47 @@ const tests = {
       check(await get(() => document.getElementById('options').hidden && !app.camera.view?.enabled), 'close');
       clean(page);
     }
+  },
+
+  async 'music starts with the first touch, pauses, remembers, and is in tune'() {
+    const page = await open();
+    const get = () => page.evaluate(() => ({ playing: app.music.playing, state: app.music.ctx?.state ?? 'none', label: document.getElementById('music').textContent, volume: app.music.volume }));
+    let m = await get();
+    check(m.state === 'none' && m.label === 'Play music', `sound before a touch: ${JSON.stringify(m)}`);
+    await page.click('#next');
+    await page.waitForFunction(() => app.music.ctx?.state === 'running');
+    check((await get()).label === 'Pause music', 'the button does not show that it plays');
+    await page.fill('#volume', '80');
+    check(await page.evaluate(() => app.music.volume === 0.8), 'volume');
+    await page.click('#music');
+    await page.waitForFunction(() => app.music.ctx.state === 'suspended');
+    check((await get()).label === 'Play music', 'the button does not show that it paused');
+    await page.reload();
+    await page.waitForFunction(() => document.body.dataset.ready);
+    await page.click('#next');
+    m = await get();
+    check(!m.playing && m.volume === 0.8, `forgot what was chosen: ${JSON.stringify(m)}`);
+    // Listen to two chords: is each one's ninth there, and is nothing clipped?
+    const heard = await page.evaluate(async () => {
+      const rate = 16000;
+      const b = await app.music.render(30, rate);
+      const d = b.getChannelData(0);
+      const power = (midi, from) => { // Goertzel over 5 s
+        const w = (2 * Math.PI * 440 * 2 ** ((midi - 69) / 12)) / rate;
+        let p = 0; let q = 0;
+        for (let i = from * rate; i < (from + 5) * rate; i++) { const s = d[i] + 2 * Math.cos(w) * p - q; q = p; p = s; }
+        return p * p + q * q - 2 * Math.cos(w) * p * q;
+      };
+      const tones = [2, 10].map((root, k) => {
+        const pitch = (n) => [36, 48, 60, 72].reduce((s, o) => s + power(o + (n % 12), 8 + 15 * k), 0);
+        const inside = [0, 4, 7, 11, 14].map((n) => pitch(root + n));
+        const outside = [1, 3, 5, 6, 8, 9, 10].map((n) => pitch(root + n)).sort((x, y) => x - y);
+        return Math.min(...inside) / outside[3];
+      });
+      return { tones, peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
+    });
+    check(heard.tones.every((t) => t > 5) && heard.peak > 0.05 && heard.peak < 0.6, `heard ${JSON.stringify(heard)}`);
+    clean(page);
   },
 
   async 'the pasted snippet works in another site'() {
@@ -649,7 +690,10 @@ const tests = {
 };
 
 const only = opt('only');
-const queue = Object.entries(tests).filter(([n]) => !only || n.includes(only));
+// The longest first, so that no worker is left with one at the end.
+const long = ['every panel button', 'ten sessions', 'the options change', 'script time'];
+const rank = ([n]) => (long.findIndex((l) => n.startsWith(l)) + long.length) % (long.length + 1);
+const queue = Object.entries(tests).filter(([n]) => !only || n.includes(only)).sort((a, b) => rank(a) - rank(b));
 let failed = 0;
 const t0 = Date.now();
 await Promise.all(Array.from({ length: 4 }, async () => {

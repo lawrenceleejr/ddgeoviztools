@@ -8,7 +8,7 @@ import {
 import { COLORS } from './event.js';
 
 const W = 560;
-const H = 640;
+const H = 688;
 const DPR = 2;
 const M = 0.001; // metres per canvas unit
 const INK = '#f5eee6';
@@ -110,7 +110,12 @@ export class Panel extends Group {
       ['life', 'Life-size', app.scaleName === 'life', () => app.place('life')],
       ['table', 'Table-top 1:10', app.scaleName === 'table', () => app.place('table')],
     ]);
-    rule(294);
+    const { playing, volume } = app.music ?? { volume: 0 };
+    row('Music', 318, [
+      ['music', playing ? 'Pause' : 'Play', true, () => app.music.toggle()],
+      ...[25, 50, 75, 100].map((v) => [`vol${v}`, `${v}%`, Math.round(volume * 100) === v, () => app.music.set({ volume: v / 100 })]),
+    ]);
+    rule(342);
 
     const items = [
       ...app.groups.map((g, i) => [`g${i}`, g.label, app.shown[i], () => app.toggleGroup(i), `rgb(${g.rgb})`]),
@@ -121,7 +126,7 @@ export class Panel extends Group {
     const rows = Math.ceil(items.length / 2);
     items.forEach(([id, s, on, run, color], i) => {
       const x = L + Math.floor(i / rows) * 252;
-      const y = 334 + (i % rows) * 42;
+      const y = 382 + (i % rows) * 42;
       c.fillStyle = color;
       c.globalAlpha = on ? 1 : 0.25;
       c.fillRect(x, y - 14, 14, 14);
@@ -129,9 +134,9 @@ export class Panel extends Group {
       button(id, s, x + 26, y, run, { on, w: 190 });
     });
 
-    if (app.logo) c.drawImage(app.logo, W - L - 44, 504, 44, 54);
+    if (app.logo) c.drawImage(app.logo, W - L - 44, 552, 44, 54);
 
-    rule(570);
+    rule(618);
     button('home', 'Recentre', L, H - 26, () => app.place(app.scaleName));
     button('hide', 'Hide', L + 136, H - 26, () => app.togglePanel(false));
     button('exit', 'Exit', L + 222, H - 26, () => app.exit());

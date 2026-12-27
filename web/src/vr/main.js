@@ -15,6 +15,7 @@ import { light, Shadow } from './light.js';
 import { Studio } from './studio.js';
 import { Lens } from './lens.js';
 import { Lattice } from './lattice.js';
+import { Music } from './music.js';
 import { Options } from './options.js';
 
 const BASE = new URL('../', location.href).href; // the site may move to another address
@@ -103,6 +104,8 @@ class App {
     this.scene.add(this.panel);
     this.input = new Input(this, this.rig);
     this.stats = new FrameStats();
+    this.music = new Music(() => this.changed());
+    this.music.hushed = embedded;
 
     const loaded = await Promise.allSettled(EVENTS.map(async (name) => {
       const r = await fetch(`${BASE}vr/events/${name}`);
@@ -160,6 +163,8 @@ class App {
     $('prev').onclick = () => this.stepEvent(-1);
     $('next').onclick = () => this.stepEvent(1);
     $('cut').oninput = (e) => this.setCut(Number(e.target.value));
+    $('music').onclick = () => this.music.toggle();
+    $('volume').oninput = (e) => this.music.set({ volume: Number(e.target.value) / 100 });
     $('file').onchange = (e) => this.openFiles([...e.target.files]).finally(() => { e.target.value = ''; });
     addEventListener('keydown', (e) => {
       if (e.target.matches?.('input[type=range], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -188,6 +193,7 @@ class App {
       if (!embedded) return;
       if (!on) this.options.toggle(false);
       root.classList.toggle('embed', !on);
+      this.music.hush(!on);
       this.resize();
     });
     if (!embedded) return;
@@ -206,7 +212,13 @@ class App {
 
   onScreen = true;
 
-  changed() { this.panel.draw(); this.options?.sync(); }
+  changed() {
+    this.panel.draw();
+    this.options?.sync();
+    if (!this.music) return;
+    $('music').textContent = this.music.playing ? 'Pause music' : 'Play music';
+    $('volume').value = Math.round(this.music.volume * 100);
+  }
 
   /** Someone has taken the camera. */
   hold() { this.orbit.autoRotate = false; this.held = true; this.glide = null; this.options.sync(); }
@@ -307,7 +319,6 @@ class App {
       this.scene.background = ar ? null : VOID;
       this.studio.setRoom(!ar, 0);
       this.lattice.visible = this.showLattice && !ar; // it would run through the walls
-      this.labels.uniforms.uLattice.value = this.lattice.visible ? 1 : 0;
       this.stats.start(session);
       this.input.attach(session);
       this.pending = ar ? 'table' : 'life';
@@ -379,6 +390,7 @@ class App {
     const { renderer, scene, camera, labels } = this;
     renderer.info.reset();
     this.shadow.update(renderer);
+    labels.uniforms.uFlat.value = renderer.xr.isPresenting ? 0 : 1;
     if (!lens) { renderer.render(scene, camera); return; }
     const want = camera.position.distanceTo(this.orbit.target);
     this.focus = this.focus && !calm.matches ? this.focus + (want - this.focus) * Math.min(1, dt * 1.6) : want;
@@ -514,7 +526,6 @@ class App {
   toggleLattice(on = !this.showLattice) {
     this.showLattice = on;
     this.lattice.visible = on;
-    this.labels.uniforms.uLattice.value = on ? 1 : 0;
     this.changed();
   }
 
