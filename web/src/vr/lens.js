@@ -34,9 +34,12 @@ float coc(vec2 uv) {
 }`;
     this.cam = { uDepth: tex(this.sharp.depthTexture), uRange: { value: new Vector2() }, uFocus: { value: 15 }, uAperture: { value: 0 }, uMax: { value: 14 } };
     this.px = { value: new Vector2() };
-    this.down = pass({ ...this.cam, uMap: tex(this.sharp.texture) }, `
-uniform sampler2D uMap; varying vec2 vUv; ${COC}
-void main() { gl_FragColor = vec4(min(texture2D(uMap, vUv).rgb, vec3(12.0)), coc(vUv)); }`);
+    this.down = pass({ ...this.cam, uPx: this.px, uMap: tex(this.sharp.texture) }, `
+uniform sampler2D uMap; uniform vec2 uPx; varying vec2 vUv; ${COC}
+void main() { vec2 h = uPx * 0.5;
+  vec3 c = min(texture2D(uMap, vUv + h).rgb, 12.0) + min(texture2D(uMap, vUv - h).rgb, 12.0)
+         + min(texture2D(uMap, vUv + vec2(h.x, -h.y)).rgb, 12.0) + min(texture2D(uMap, vUv + vec2(-h.x, h.y)).rgb, 12.0);
+  gl_FragColor = vec4(c * 0.25, coc(vUv)); }`);
     this.bokeh = pass({ uMap: tex(this.near.texture), uPx: this.px, uMax: this.cam.uMax }, `
 uniform sampler2D uMap; uniform vec2 uPx; uniform float uMax; varying vec2 vUv;
 void main() {
@@ -79,7 +82,7 @@ ${LIGHT}
 uniform sampler2D uMap, uSoft, uGlow; uniform vec2 uPx; uniform float uAspect; varying vec2 vUv;
 void main() {
   // A small tent hides the half-resolution grid of the blurred image.
-  vec2 h = uPx * 0.75;
+  vec2 h = uPx;
   vec4 soft = 0.25 * (texture2D(uSoft, vUv + h) + texture2D(uSoft, vUv - h) + texture2D(uSoft, vUv + vec2(h.x, -h.y)) + texture2D(uSoft, vUv + vec2(-h.x, h.y)));
   vec3 c = mix(texture2D(uMap, vUv).rgb, soft.rgb, smoothstep(0.15, 1.3, soft.a));
   c += texture2D(uGlow, vUv).rgb * 0.35;
