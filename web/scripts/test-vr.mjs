@@ -727,7 +727,9 @@ const tests = {
     await page.mouse.wheel(0, 240);
     await page.waitForFunction(() => scrollY > 100);
     near(await frame.evaluate(() => app.orbit.getDistance()), distance, 0.01, 'the wheel moved the camera');
-    await page.evaluate(() => scrollTo(0, 0));
+    // Bring the button into view first: Playwright cannot scroll to something in
+    // a frame of another site in the headless browser that CI uses.
+    await page.evaluate(() => scrollTo(0, 150));
     await frame.click('#bigger');
     await frame.waitForFunction(() => document.fullscreenElement && !document.documentElement.classList.contains('embed'));
     check(await frame.evaluate(() => document.getElementById('open').getBoundingClientRect().width > 0), 'no options in full screen');

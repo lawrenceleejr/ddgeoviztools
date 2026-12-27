@@ -63,7 +63,7 @@ export const STOPS = [
     parts: ['yoke'],
     text: 'Muons get through everything else, so a track this far out is probably a muon. The barrel has four layers of gas chambers with air between them. The air gaps are drawn as solid blocks here.',
     facts: [['Barrel', 'r 4.15 to 5.90 m'], ['Chambers', 'resistive plate']],
-    size: [8.6, 7.6], at: [0, 0, 0], from: [50, 24],
+    size: [9.6, 7.6], at: [0, 0, 0], from: [50, 24],
   },
   {
     name: 'Shielding nozzles',
@@ -77,7 +77,7 @@ export const STOPS = [
     text: 'The calorimeters, the muon detector and the nozzles are pulled outwards here so that you can see between them. The trackers and the solenoid are in the middle.',
     facts: [],
     all: true,
-    size: [8.8, 7.8], at: [0, 0, 0], from: [58, 27],
+    size: [9.8, 7.8], at: [0, 0, 0], from: [58, 27],
   },
   {
     name: 'A collision',
