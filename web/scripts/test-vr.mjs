@@ -7,6 +7,7 @@
 // about the headset's GPU: read the frame rate off the panel on the device.
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -58,9 +59,12 @@ function inPage() {
   };
 }
 
-async function open({ sw = 'block', route, small = !shots } = {}) {
+const contexts = new AsyncLocalStorage();
+
+async function open({ sw = 'block', route, full = !!shots } = {}) {
   const context = await browser.newContext({ viewport: { width: 640, height: 400 }, serviceWorkers: sw });
   const page = await context.newPage();
+  contexts.getStore().push(context);
   page.setDefaultTimeout(20000);
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
@@ -74,18 +78,20 @@ async function open({ sw = 'block', route, small = !shots } = {}) {
   await page.addInitScript(inPage);
   await page.goto(URL_);
   await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error);
-  await page.evaluate((small) => {
+  await page.evaluate((full) => {
     // Software rendering is far slower than 250 ms a frame at times, which the
     // app rightly does not count; count every frame here instead.
     app.tests = 0;
     if (!app.input) return;
-    // The checks are about behaviour, not pixels: draw few of them.
+    // Most checks are about behaviour, not pixels. Drawing the detector in
+    // software would stretch a 100 ms tap past the 300 ms that makes it a hold.
+    app.detector.visible = full;
     const resize = app.resize.bind(app);
-    app.resize = () => { resize(); if (!small || app.renderer.xr.isPresenting) return; app.renderer.setPixelRatio(1); app.renderer.setSize(160, 100, false); };
+    app.resize = () => { resize(); if (full || app.renderer.xr.isPresenting) return; app.renderer.setPixelRatio(1); app.renderer.setSize(160, 100, false); };
     app.resize();
     const update = app.input.update;
     app.input.update = function (...a) { app.tests++; return update.apply(this, a); };
-  }, small);
+  }, full);
   return page;
 }
 
@@ -98,7 +104,7 @@ const clean = (page) => check(!page.errors.length, `console errors: ${page.error
 
 const tests = {
   async 'loads small, in few draw calls'() {
-    const page = await open();
+    const page = await open({ full: true });
     const r = await page.evaluate(() => ({ ...app.renderer.info.render, err: document.getElementById('error').textContent }));
     check(r.calls <= 8, `${r.calls} draw calls`);
     check(r.triangles < 200000, `${r.triangles} triangles`);
@@ -381,7 +387,7 @@ const tests = {
   },
 
   async 'script time per frame is a small part of 11 ms'() {
-    const page = await open();
+    const page = await open({ full: true });
     await enter(page);
     const r = await page.evaluate(async () => {
       const times = [];
@@ -408,13 +414,16 @@ await Promise.all(Array.from({ length: 4 }, async () => {
   for (let job; (job = queue.shift());) {
     const [name, run] = job;
     const s = Date.now();
+    const mine = [];
     try {
-      const note = await run();
+      const note = await contexts.run(mine, run);
       console.log(`ok    ${name}${note ? ` — ${note}` : ''}  (${((Date.now() - s) / 1000).toFixed(1)} s)`);
     } catch (e) {
       failed++;
       console.log(`FAIL  ${name}\n      ${e.message.split('\n').slice(0, 4).join('\n      ')}`);
     }
+    // A finished page would go on drawing and slow the others down.
+    await Promise.all(mine.map((c) => c.close().catch(() => {})));
   }
 }));
 console.log(`\n${failed ? `${failed} failed` : 'all passed'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
