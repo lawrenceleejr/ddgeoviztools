@@ -85,7 +85,7 @@ class Event {
     const points = [[0, 0, 0]];
     let turned = 0;
     let end = null;
-    while (turned < 2 * Math.PI * 7) {
+    while (turned < 2 * Math.PI * 5) {
       const step = Math.min(45, R * 0.12);
       const turn = step / R;
       phi -= (q * turn) / 2;
@@ -164,7 +164,7 @@ class Event {
 }
 
 const EVENTS = [
-  ['Four jets', (e) => { e.jet(72, dir(0.25, 58)); e.jet(55, dir(-0.55, 128)); e.jet(64, dir(-0.2, 236)); e.jet(58, dir(0.6, 318)); e.soft(5); }],
+  ['Four jets', (e) => { e.jet(72, dir(0.25, 58)); e.jet(55, dir(-0.55, 128)); e.jet(64, dir(-0.2, 236)); e.jet(58, dir(0.6, 318)); e.soft(2); }],
   ['Two jets', (e) => { e.jet(125, dir(0.35, 72)); e.jet(125, dir(-0.35, 252)); e.soft(3); }],
   ['Two photons', (e) => { e.add('g', 68, dir(0.4, 40)); e.add('g', 57, dir(-0.7, 215)); }],
   ['Two muons', (e) => { e.addCharged('mu', 48, dir(0.5, 35), 1); e.addCharged('mu', 45, dir(-0.45, 218), -1); }],

@@ -98,7 +98,7 @@ void main() {
   vec3 to = cameraPosition - middle;
   float far = length(to) / scale;
   float whole = length(cameraPosition - modelMatrix[3].xyz) / scale;
-  vAlpha = aLook.z > 0.5 ? smoothstep(5.5, 4.0, whole) : 1.0;
+  vAlpha = aLook.z > 0.5 ? smoothstep(5.5, 4.0, whole) : smoothstep(4.0, 5.5, whole);
   if (uShow[int(aLook.x + 0.5)] < 0.5 || vAlpha <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 right = normalize(vec3(to.z, 0.0, -to.x) + vec3(1e-5, 0.0, 0.0));
   vec3 up = normalize(cross(normalize(to), right));
