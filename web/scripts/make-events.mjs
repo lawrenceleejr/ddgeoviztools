@@ -85,7 +85,7 @@ class Event {
     const points = [[0, 0, 0]];
     let turned = 0;
     let end = null;
-    while (turned < 2 * Math.PI * 14) {
+    while (turned < 2 * Math.PI * 7) {
       const step = Math.min(45, R * 0.12);
       const turn = step / R;
       phi -= (q * turn) / 2;

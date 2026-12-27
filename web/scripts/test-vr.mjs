@@ -47,7 +47,7 @@ function inPage() {
     /** Point a controller at a panel button from where the hand is. */
     aim(hand, id) {
       const b = app.panel.targets.find((q) => q.id === id);
-      const w = app.panel.position.clone().set((b.x + b.w / 2 - 280) / 1000, (320 - b.y - b.h / 2) / 1000, 0).applyMatrix4(app.panel.matrixWorld);
+      const w = app.panel.position.clone().set((b.x + b.w / 2 - 280) / 1000, (app.panel.canvas.height / 4 - b.y - b.h / 2) / 1000, 0).applyMatrix4(app.panel.matrixWorld);
       const local = w.applyMatrix4(app.rig.matrixWorld.clone().invert());
       const from = { x: hand === 'right' ? 0.2 : -0.2, y: 1.2, z: -0.1 };
       t.point(xrd.controllers[hand], from, local);
@@ -114,6 +114,9 @@ const tests = {
     const r = await page.evaluate(() => ({ ...app.renderer.info.render, err: document.getElementById('error').textContent }));
     check(r.calls <= 9, `${r.calls} draw calls`);
     check(r.triangles < 200000, `${r.triangles} triangles`);
+    const most = await page.evaluate(() => Math.max(...app.events.map((e) => e.view.children.reduce((n, c) => n + (c.geometry.index.count / 3) * (c.geometry.instanceCount < 1e9 ? c.geometry.instanceCount : 1), 0)))
+      + app.detector.geometry.index.count / 3 + app.lattice.geometry.attributes.position.count / 3);
+    check(most < 200000, `${most} triangles with the largest example`);
     check(!r.err, r.err);
     clean(page);
     return `${r.calls} draws, ${(r.triangles / 1000).toFixed(0)}k triangles`;
@@ -289,7 +292,7 @@ const tests = {
       const pinch = async () => { h.updatePinchValue(1); await t.frames(); h.updatePinchValue(0); await t.frames(); };
       // A hand's ray is offset from its wrist: search the pose that lands on it.
       const b = app.panel.targets.find((q) => q.id === 'next');
-      const w = app.panel.position.clone().set((b.x + b.w / 2 - 280) / 1000, (320 - b.y - b.h / 2) / 1000, 0).applyMatrix4(app.panel.matrixWorld);
+      const w = app.panel.position.clone().set((b.x + b.w / 2 - 280) / 1000, (app.panel.canvas.height / 4 - b.y - b.h / 2) / 1000, 0).applyMatrix4(app.panel.matrixWorld);
       const local = w.applyMatrix4(app.rig.matrixWorld.clone().invert());
       const wrist = { x: 0.2, y: 1.2, z: -0.1 };
       const to = { x: local.x, y: local.y, z: local.z };

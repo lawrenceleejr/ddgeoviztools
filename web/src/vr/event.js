@@ -9,7 +9,7 @@ import { light, LIGHT, CAMERA_LOCAL } from './light.js';
 // Metals, not markers: rose gold, platinum, silver, champagne.
 export const COLORS = { positive: '#ecbfa3', negative: '#abc3e0', neutral: '#c9c7c1', hit: '#edd2a4' };
 const SPEED = 6; // m/s of the front that draws the event outward from the collision
-const SIDES = 8;
+const SIDES = 6;
 const CUBE_1GEV = 0.055; // edge of a 1 GeV hit, m
 
 const rgb = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
