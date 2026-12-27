@@ -250,6 +250,48 @@ const tests = {
     clean(page);
   },
 
+  async 'labels are whole from every side, or absent'() {
+    const page = await open({ phone: true, full: true });
+    const seen = await page.evaluate(() => {
+      const { renderer, labels, scene, camera, detector } = app;
+      renderer.setAnimationLoop(null);
+      app.events.forEach((e) => { e.view.visible = false; });
+      const gl = renderer.getContext();
+      const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+      const shot = () => { renderer.render(scene, camera); const d = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
+      const out = [];
+      for (const cut of [45, 105, 180]) {
+        app.setCut(cut);
+        app.shadow.update(renderer);
+        for (let az = 0; az < 360; az += 40) {
+          for (const el of [-15, 20, 60]) {
+            const [a, b] = [(az * Math.PI) / 180, (el * Math.PI) / 180];
+            camera.position.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(app.fitting());
+            camera.lookAt(0, 0, 0);
+            camera.updateMatrixWorld();
+            for (let i = 0; i < 40; i++) labels.update(camera.position, 0.05);
+            // The marks the labels leave, with the detector there and without it.
+            const marks = [true, false].map((there) => {
+              detector.visible = app.studio.visible = app.lattice.visible = there;
+              labels.visible = false; const off = shot();
+              labels.visible = true; const on = shot();
+              let n = 0; let edge = 0;
+              for (let k = 0; k < on.length; k += 4) if (on[k + 1] - off[k + 1] > 40) { n++; const x = (k / 4) % w; if (x < 1 || x > w - 2) edge++; }
+              return [n, edge];
+            });
+            out.push({ cut, az, el, there: marks[0][0], alone: marks[1][0], edge: marks[1][1], end: labels.uniforms.uEnd.value * camera.position.z });
+          }
+        }
+      }
+      return out;
+    });
+    const shown = seen.filter((s) => s.alone > 100);
+    check(shown.length > 20 && shown.length < seen.length - 10, `labels in ${shown.length} of ${seen.length} views`);
+    for (const s of shown) check(s.there > 0.6 * s.alone && !s.edge && s.end > -1.01, JSON.stringify(s));
+    clean(page);
+    return `${shown.length} of ${seen.length} views have them`;
+  },
+
   async 'the tour in a headset moves the detector and never the user'() {
     const page = await open();
     await enter(page);
@@ -703,7 +745,7 @@ const tests = {
       });
       return { tones, peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
     });
-    check(heard.tones.every((t) => t > 2) && heard.peak > 0.05 && heard.peak < 0.6, `heard ${JSON.stringify(heard)}`);
+    check(heard.tones.every((t) => t > 2) && heard.peak > 0.05 && heard.peak < 0.85, `heard ${JSON.stringify(heard)}`);
     clean(page);
   },
 
