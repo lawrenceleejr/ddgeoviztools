@@ -29,6 +29,7 @@
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, basename } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { ShapeUtils, Vector2 } from 'three';
 
 const argv = process.argv.slice(2);
@@ -497,6 +498,7 @@ mkdirSync(OUT, { recursive: true });
 const packed = gzipSync(bin, { level: 9 });
 writeFileSync(resolve(OUT, 'detector.bin'), packed);
 writeFileSync(resolve(OUT, 'detector.json'), `${JSON.stringify({
+  version: createHash('sha256').update(bin).digest('hex').slice(0, 12),
   vertices: verts.length, indices: index.length, stride: STRIDE,
   extent: EXTENT / 1000, uMax: U_MAX, sectors: SECTORS,
   groups: GROUPS.map(({ id, label, rgb }) => ({ id, label, rgb })),

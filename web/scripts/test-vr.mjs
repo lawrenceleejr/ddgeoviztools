@@ -106,7 +106,7 @@ const tests = {
   async 'loads small, in few draw calls'() {
     const page = await open({ full: true });
     const r = await page.evaluate(() => ({ ...app.renderer.info.render, err: document.getElementById('error').textContent }));
-    check(r.calls <= 8, `${r.calls} draw calls`);
+    check(r.calls <= 9, `${r.calls} draw calls`);
     check(r.triangles < 200000, `${r.triangles} triangles`);
     check(!r.err, r.err);
     clean(page);
@@ -370,16 +370,14 @@ const tests = {
   },
 
   async 'a failed download is explained'() {
-    const page = await open({ route: (p) => p.route('**/detector.bin', (r) => r.fulfill({ status: 503 })) });
+    const page = await open({ route: (p) => p.route('**/detector.bin*', (r) => r.fulfill({ status: 503 })) });
     check(await page.evaluate(() => /HTTP 503/.test(document.getElementById('error').textContent) && document.getElementById('vr').hidden), 'no message, or VR offered without a detector');
   },
 
   async 'opens again without a network'() {
     const page = await open({ sw: 'allow' });
-    await page.evaluate(() => navigator.serviceWorker.ready);
-    await page.reload();
-    await page.waitForFunction(() => document.body.dataset.ready && navigator.serviceWorker.controller);
-    await page.waitForTimeout(500);
+    // One visit has to be enough.
+    await page.waitForFunction(() => document.body.dataset.offline);
     await page.context().setOffline(true);
     await page.reload();
     await page.waitForFunction(() => document.body.dataset.ready);

@@ -13,8 +13,8 @@ self.addEventListener('fetch', (e) => {
     const cache = await caches.open(CACHE);
     const saved = await cache.match(request, { ignoreVary: true });
     const fresh = fetch(request).then((r) => {
-      if (r.ok && r.status === 200) e.waitUntil(cache.put(request, r.clone()));
-      return r;
+      if (r.status === 200) cache.put(request, r.clone()).catch(() => {});
+      return r.ok ? r : saved ?? r; // a failing server must not beat a good copy
     });
     if (!saved) return fresh;
     fresh.catch(() => {});

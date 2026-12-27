@@ -299,7 +299,7 @@ class App {
   placePanel() {
     // Within reach of the eye, below and left of the view of the detector.
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    const yaw = this.rig.rotation.y + this.headYaw() + 0.5;
+    const yaw = this.rig.rotation.y + this.headYaw() + 0.6;
     this.panel.position.set(head.x - Math.sin(yaw) * 0.95, head.y - 0.22, head.z - Math.cos(yaw) * 0.95);
     this.panel.lookAt(head);
     this.panel.updateMatrixWorld();
@@ -379,5 +379,21 @@ app.init().catch((e) => {
 });
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register(`${BASE}vr/sw.js`).catch((e) => console.warn('offline copy unavailable', e));
+  navigator.serviceWorker.register(`${BASE}vr/sw.js`).then(saveOffline).catch((e) => console.warn('offline copy unavailable', e));
+}
+
+/** Keep exactly the files this visit used, so the next one works offline. */
+async function saveOffline() {
+  await navigator.serviceWorker.ready;
+  while (!document.body.dataset.ready) {
+    if (document.body.dataset.error) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  const used = new Set([location.href.split(/[?#]/)[0], ...performance.getEntriesByType('resource').map((e) => e.name)]
+    .filter((u) => u.startsWith(location.origin) && !u.endsWith('/sw.js')));
+  const cache = await caches.open('maia-vr-1'); // the name in sw.js
+  const have = new Set((await cache.keys()).map((r) => r.url));
+  await cache.addAll([...used].filter((u) => !have.has(u)));
+  for (const u of have) if (!used.has(u)) await cache.delete(u);
+  document.body.dataset.offline = 'true';
 }

@@ -6,10 +6,9 @@ import {
 
 /** Fetch and unpack the mesh written by scripts/build-vr-model.mjs. */
 export async function loadDetector(base, onProgress = () => {}) {
-  const [info, res] = await Promise.all([
-    fetch(`${base}vr/detector.json`).then(ok).then((r) => r.json()),
-    fetch(`${base}vr/detector.bin`).then(ok),
-  ]);
+  const info = await fetch(`${base}vr/detector.json`).then(ok).then((r) => r.json());
+  // The version keeps any cache from pairing files of two deployments.
+  const res = await fetch(`${base}vr/detector.bin?v=${info.version}`).then(ok);
   const total = Number(res.headers.get('content-length')) || 1e6;
   let got = 0;
   const counted = res.body.pipeThrough(new TransformStream({

@@ -50,6 +50,7 @@ jobs:
       # Rebuild the meshopt-packed GLBs from data/output/ so the published
       # site can never drift from the committed source geometry.
       - run: npm run models
+      - run: npm run vr:model
       - run: npm run build
       - uses: actions/configure-pages@v5
         with:

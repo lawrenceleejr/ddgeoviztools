@@ -159,3 +159,31 @@ has deployed successfully from the branch. Some repositories restrict the
 `github-pages` environment to the default branch; if a deploy ever stops
 on a protection rule, add the branch under **Settings → Environments →
 github-pages → Deployment branches**.
+
+## MAIA in VR (`/vr/`)
+
+A second page on the same stack, built for the Quest's mobile GPU. It shares
+the palette and typefaces and nothing else: the exploded view's materials and
+1.9 M triangles are far over what a headset can draw twice, 90 times a second.
+
+- **Geometry is rebuilt, not decimated.** `scripts/build-vr-model.mjs` measures
+  each solid in the glTF and writes the same solid with as few faces as it
+  needs: 88 k triangles, 1 MB, one draw call. The export holds only the active
+  sheets of the HCal and yoke; the steel between them is filled in.
+- **Layers are drawn by the shader.** Each vertex carries a layer coordinate;
+  the fragment shader draws the lines, filtered to the pixel, so 75 HCal
+  layers neither shimmer nor cost triangles. Where they fall below a pixel
+  they become their mean tone.
+- **The cutaway is 24 sectors of 15°.** The vertex shader collapses hidden ones,
+  so nothing is discarded per pixel. Section faces are in the mesh.
+- **Ink goes to the event.** The detector is matt and muted. Colour means charge
+  (tracks) or energy (hits, by volume). A hidden stretch of track is drawn
+  faint, because a gap would read as a break. Labels sit on the parts; the
+  panel is text, with no boxes.
+- **Nothing loads during a session.** Buffers, textures and shaders are on the
+  GPU before the Enter buttons appear. If 90 Hz is missed for 3 s running, the
+  page raises foveation, then drops to 72 Hz.
+
+Budgets, checked by `npm run vr:test`: at most 9 draw calls and 200 k triangles
+a view, and under 2 ms of script a frame. The emulator (Meta's IWER) covers
+sessions, poses, buttons and hands. It cannot measure the headset's GPU.

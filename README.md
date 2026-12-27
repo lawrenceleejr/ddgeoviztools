@@ -17,6 +17,9 @@ with three.js from the converted meshes, deployed to GitHub Pages from
 `web/`. See [`web/DESIGN.md`](web/DESIGN.md) for the look, the stack and
 the asset pipeline, and the *Web page* section at the end of this file.
 
+And there is **MAIA in VR**, for Meta Quest headsets: a web page, so there is
+nothing to install. See *MAIA in VR* at the end of this file.
+
 ---
 
 ## Prerequisites
@@ -527,3 +530,43 @@ touches `web/`, so no build output is committed.
 Pages is configured with **Settings → Pages → Source → GitHub Actions**,
 which the workflow's `configure-pages` step sets on its first run. The
 site is live at <https://lawrenceleejr.github.io/ddgeoviztools/>.
+
+---
+
+## MAIA in VR (Meta Quest)
+
+Open <https://lawrenceleejr.github.io/ddgeoviztools/vr/> in the headset's own
+browser and choose **Enter VR** (life size: the detector is 12 m long) or
+**View in your room** (a 1:10 model over passthrough). There is no app to
+build, sign or install. The same page works with a mouse on a laptop. After
+one visit it also opens without a network.
+
+| | Controllers | Bare hands |
+|---|---|---|
+| Press a panel button | point, trigger | point, pinch |
+| Move the detector | hold grip | hold a pinch |
+| Scale it | hold both grips, pull apart | pinch with both hands |
+| Walk · turn, rise | left stick · right stick | walk in the room |
+| Next, previous event | A, B | panel |
+| Cutaway on, off | X | panel |
+| Panel on, off | Y | tap a pinch to bring it back |
+
+The three events are generated samples. To see your own, convert them with
+`ColliderVis/Tools/edm4hep_to_json.py` and choose **Open event files** on the
+page before entering VR. The files stay in the browser.
+
+```bash
+cd web
+npm ci
+npm run vr:model    # data/output/*.gltf → public/vr/detector.{bin,json} (1 MB)
+npm run build
+npm run vr:test     # drives the page through an emulated Quest 3, ~20 s
+```
+
+To try a local build on a headset, WebXR needs `localhost` or HTTPS. With the
+headset on USB and developer mode on: `npm run preview`, then
+`adb reverse tcp:4173 tcp:4173`, then open
+`http://localhost:4173/ddgeoviztools/vr/` in the headset.
+
+The panel shows the frame rate, and the page shows a summary of the last
+session: frames per second, share of late frames, longest frame.

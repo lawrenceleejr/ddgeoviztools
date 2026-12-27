@@ -1,0 +1,35 @@
+name: Test MAIA in VR
+
+# Drives web/vr/ through an emulated Quest 3. Kept apart from the Pages deploy
+# so that a slow software-rendered run never holds up the site.
+on:
+  push:
+    paths:
+      - 'web/**'
+      - '.github/workflows/vr-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run vr:model
+      - name: The committed model matches data/output
+        run: git diff --exit-code -- public/vr
+      - run: npm run build
+      - run: npm run vr:test

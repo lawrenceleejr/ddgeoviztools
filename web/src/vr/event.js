@@ -1,8 +1,8 @@
 // A collision event: tracks and neutral particles as thin tubes, calorimeter
-// hits as cubes whose volume is proportional to energy. Two draw calls.
+// hits as cubes whose volume is proportional to energy. Three draw calls.
 import {
   BufferGeometry, BufferAttribute, InstancedBufferGeometry, InstancedBufferAttribute,
-  BoxGeometry, Mesh, ShaderMaterial, Group, Vector3,
+  BoxGeometry, Mesh, ShaderMaterial, Group, Vector3, GreaterDepth,
 } from 'three';
 
 export const COLORS = { positive: '#ff8a3c', negative: '#4db4ff', neutral: '#a9adb5', hit: '#ffd45e' };
@@ -95,6 +95,17 @@ void main() {
 }`,
 });
 
+// Where a tracker module hides a track, a faint line carries on: a gap would
+// read as a broken track.
+const HIDDEN = new ShaderMaterial({
+  uniforms,
+  vertexShader: TUBE.vertexShader,
+  fragmentShader: TUBE.fragmentShader.replace('vec4(vColor, 1.0)', 'vec4(vColor, 0.3)'),
+  transparent: true,
+  depthWrite: false,
+  depthFunc: GreaterDepth,
+});
+
 const CUBE = new ShaderMaterial({
   uniforms: { ...uniforms, uColor: { value: rgb(COLORS.hit) } },
   vertexShader: /* glsl */ `
@@ -121,7 +132,10 @@ export class EventView extends Group {
     super();
     this.event = event;
     this.reach = 0;
-    if (event.lines.length) this.add(this.tubes(event.lines));
+    if (event.lines.length) {
+      const tubes = this.tubes(event.lines);
+      this.add(tubes, new Mesh(tubes.geometry, HIDDEN));
+    }
     if (event.hits.length) this.add(this.cubes(event.hits));
     for (const c of this.children) c.frustumCulled = false;
   }
