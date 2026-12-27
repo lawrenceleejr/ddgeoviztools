@@ -216,7 +216,7 @@ class App {
     this.panel.draw();
     this.options?.sync();
     if (!this.music) return;
-    $('music').textContent = this.music.playing ? 'Pause music' : 'Play music';
+    $('music').setAttribute('aria-pressed', this.music.playing);
     $('volume').value = Math.round(this.music.volume * 100);
   }
 

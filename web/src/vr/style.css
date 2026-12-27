@@ -32,7 +32,11 @@ button:hover { text-decoration-color: #fff; }
 label { display: inline-flex; align-items: center; gap: 10px; margin-right: 24px; min-height: 44px; }
 footer input { pointer-events: auto; }
 .pair { display: inline-flex; align-items: center; margin-right: 24px; }
-.pair button { margin-right: 12px; min-width: 6.4em; text-align: left; }
+.pair button { margin-right: 8px; min-width: 40px; }
+#music svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#music[aria-pressed='true'] .off, #music[aria-pressed='false'] .on { display: none; }
+small { font-size: 9px; color: #a89f96; white-space: nowrap; }
+footer small { position: absolute; right: 0; bottom: 12px; }
 #volume { width: 90px; }
 input[type='range'] { accent-color: #f5eee6; width: 150px; }
 output { font: 400 15px 'IBM Plex Mono', monospace; min-width: 4ch; }
@@ -72,6 +76,9 @@ textarea {
   #options td button, .checks label { min-height: 44px; }
   textarea { font-size: 16px; } /* smaller type makes iOS zoom the page on focus */
 }
+@media (max-width: 700px) {
+  footer small { position: static; }
+}
 @media (max-width: 700px) and (orientation: portrait) {
   #options { top: auto; left: 0; width: auto; height: 56vh; height: 56dvh; padding-top: 12px; background: rgba(10, 10, 11, 0.94); }
   body.options footer, body.options .enter, body.options #noxr, body.options #session { display: none; }
@@ -87,5 +94,4 @@ textarea {
 .embed footer, .embed .enter, .embed #noxr, .embed #session, .embed #options { display: none; }
 .embed #credit { position: fixed; z-index: 1; left: 14px; right: 14px; bottom: 6px; display: flex; align-items: baseline; gap: 10px; font-size: 13px; pointer-events: none; }
 #credit a, #credit button { pointer-events: auto; font-size: 13px; color: inherit; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 4px; }
-#credit small { font-size: 9px; color: #a89f96; white-space: nowrap; }
 #credit button { margin: 0 0 0 auto; padding: 10px 0; white-space: nowrap; }

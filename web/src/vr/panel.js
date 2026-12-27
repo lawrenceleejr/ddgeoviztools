@@ -6,6 +6,7 @@ import {
   LinearMipmapLinearFilter, DoubleSide,
 } from 'three';
 import { COLORS } from './event.js';
+import { SPEAKER } from './music.js';
 
 const W = 560;
 const H = 688;
@@ -112,9 +113,17 @@ export class Panel extends Group {
     ]);
     const { playing, volume } = app.music ?? { volume: 0 };
     row('Music', 318, [
-      ['music', playing ? 'Pause' : 'Play', true, () => app.music.toggle()],
+      ['music', '      ', true, () => app.music.toggle()],
       ...[25, 50, 75, 100].map((v) => [`vol${v}`, `${v}%`, Math.round(volume * 100) === v, () => app.music.set({ volume: v / 100 })]),
     ]);
+    c.save();
+    c.translate(130, 296);
+    c.scale(1.25, 1.25);
+    c.strokeStyle = INK;
+    c.lineWidth = 1.5;
+    c.lineCap = c.lineJoin = 'round';
+    for (const d of [SPEAKER[0], SPEAKER[playing ? 1 : 2]]) c.stroke(new Path2D(d));
+    c.restore();
     rule(342);
 
     const items = [
@@ -140,6 +149,7 @@ export class Panel extends Group {
     button('home', 'Recentre', L, H - 26, () => app.place(app.scaleName));
     button('hide', 'Hide', L + 136, H - 26, () => app.togglePanel(false));
     button('exit', 'Exit', L + 222, H - 26, () => app.exit());
+    text('Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
     this.tex.needsUpdate = true;
     this.setHover(this.targets.find((t) => t.id === this.hover?.id) ?? null, true);
   }

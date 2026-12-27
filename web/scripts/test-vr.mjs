@@ -546,6 +546,14 @@ const tests = {
       const page = await open({ phone });
       const press = (sel) => (phone ? page.tap(sel) : page.click(sel));
       const get = (f) => page.evaluate(f);
+      check(await get(() => {
+        const shown = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; };
+        return ['music', 'volume', 'open', 'full', 'cut', 'next'].every((id) => shown(document.getElementById(id))) && shown(document.querySelector('footer small'));
+      }), 'a control or the credit is off the screen');
+      await press('#full');
+      await page.waitForFunction(() => document.fullscreenElement);
+      await press('#full');
+      await page.waitForFunction(() => !document.fullscreenElement);
       await press('#open');
       const seen = await page.evaluate(() => { const b = document.getElementById('options').getBoundingClientRect(); return { b: [b.left, b.top, b.right, b.bottom], w: innerWidth, h: innerHeight, off: app.camera.view?.enabled, focus: document.activeElement.id }; });
       check(seen.b[0] >= 0 && seen.b[1] >= 0 && seen.b[2] <= seen.w + 0.5 && seen.b[3] <= seen.h + 0.5, `options off the screen: ${JSON.stringify(seen)}`);
@@ -578,17 +586,17 @@ const tests = {
 
   async 'music starts with the first touch, pauses, remembers, and is in tune'() {
     const page = await open();
-    const get = () => page.evaluate(() => ({ playing: app.music.playing, state: app.music.ctx?.state ?? 'none', label: document.getElementById('music').textContent, volume: app.music.volume }));
+    const get = () => page.evaluate(() => ({ playing: app.music.playing, state: app.music.ctx?.state ?? 'none', on: document.getElementById('music').getAttribute('aria-pressed'), volume: app.music.volume }));
     let m = await get();
-    check(m.state === 'none' && m.label === 'Play music', `sound before a touch: ${JSON.stringify(m)}`);
+    check(m.state === 'none' && m.on === 'false', `sound before a touch: ${JSON.stringify(m)}`);
     await page.click('#next');
     await page.waitForFunction(() => app.music.ctx?.state === 'running');
-    check((await get()).label === 'Pause music', 'the button does not show that it plays');
+    check((await get()).on === 'true', 'the button does not show that it plays');
     await page.fill('#volume', '80');
     check(await page.evaluate(() => app.music.volume === 0.8), 'volume');
     await page.click('#music');
     await page.waitForFunction(() => app.music.ctx.state === 'suspended');
-    check((await get()).label === 'Play music', 'the button does not show that it paused');
+    check((await get()).on === 'false', 'the button does not show that it paused');
     await page.reload();
     await page.waitForFunction(() => document.body.dataset.ready);
     await page.click('#next');
