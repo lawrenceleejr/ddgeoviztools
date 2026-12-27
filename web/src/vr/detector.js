@@ -3,6 +3,7 @@ import {
   BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute, BufferAttribute,
   Mesh, ShaderMaterial, Vector2,
 } from 'three';
+import { light, LIGHT, CAMERA_LOCAL } from './light.js';
 
 /** Fetch and unpack the mesh written by scripts/build-vr-model.mjs. */
 export async function loadDetector(base, onProgress = () => {}) {
@@ -29,6 +30,9 @@ function ok(res) {
   return res;
 }
 
+// Outer radius of each part, m.
+const REACH = { beampipe: 0.03, nozzle: 0.6, vertex: 0.12, inner: 0.56, outer: 1.5, solenoid: 1.86, ecal: 2.13, hcal: 4.15, yoke: 5.9 };
+
 export class Detector extends Mesh {
   constructor({ info, data }) {
     const vbytes = info.vertices * info.stride;
@@ -52,6 +56,9 @@ export class Detector extends Mesh {
     g.setIndex(new BufferAttribute(new Uint32Array(data, vbytes, info.indices), 1));
 
     const uniforms = {
+      ...light,
+      uFinish: { value: new Float32Array(info.groups.flatMap((g) => FINISH[g.id].slice(0, 3))) },
+      uTint: { value: new Float32Array(info.groups.flatMap((g) => FINISH[g.id].slice(3))) },
       uExtent: { value: info.extent },
       uUMax: { value: info.uMax },
       uCut: { value: new Vector2(0, 6) }, // first removed sector, how many
@@ -60,51 +67,77 @@ export class Detector extends Mesh {
     super(g, new ShaderMaterial({ uniforms, vertexShader: VERT(info), fragmentShader: FRAG }));
     this.info = info;
     this.uniforms = uniforms;
+    this.shadowShader = SHADOW_VERT(info);
     this.frustumCulled = false; // it is always in view; skip the bounds work
   }
 
   /** Remove `deg` degrees of azimuth starting at phi = 0 (multiples of 15). */
   setCut(deg) {
     this.uniforms.uCut.value.set(0, Math.round((deg / 360) * this.info.sectors));
+    light.uWedge.value = (deg / 180) * Math.PI;
   }
 
   setVisible(i, on) {
     this.uniforms.uShow.value[i] = on ? 1 : 0;
+    light.uOuter.value = Math.max(0.05, ...this.info.groups.map((g, k) => this.uniforms.uShow.value[k] * REACH[g.id]));
   }
 }
 
-const VERT = ({ sectors, groups }) => /* glsl */ `
+// How each part takes the light: roughness, metalness, thin film (the sheen of
+// a silicon wafer), then a tint over the model's own colour. Dark and close in
+// tone, so the event's bright metal stands out without needing colour.
+const FINISH = {
+  beampipe: [0.20, 0.9, 0, 0.95, 0.93, 0.90],
+  nozzle: [0.34, 0.8, 0, 0.42, 0.40, 0.39],
+  vertex: [0.24, 0.6, 1, 0.95, 0.92, 0.88],
+  inner: [0.28, 0.5, 1, 0.86, 0.84, 0.82],
+  outer: [0.30, 0.5, 1, 0.80, 0.78, 0.78],
+  solenoid: [0.27, 0.75, 0, 0.72, 0.86, 1.00],
+  ecal: [0.38, 0.55, 0, 0.50, 0.33, 0.36],
+  hcal: [0.40, 0.6, 0, 0.42, 0.41, 0.45],
+  yoke: [0.42, 0.45, 0, 0.27, 0.27, 0.28],
+};
+
+const COMMON = ({ sectors, groups }) => /* glsl */ `
 attribute vec4 aPlace; // position as a fraction of uExtent, layer coordinate
-attribute vec3 aNormal;
-attribute vec4 aColor; // rgb, line width as a fraction of one layer
 attribute vec3 aPart;  // part, sector, neighbour sector of a section face (or 255)
-uniform float uExtent, uUMax;
+uniform float uExtent;
 uniform vec2 uCut;
 uniform float uShow[${groups.length}];
-varying vec3 vColor;
-varying float vLine;
-varying float vU;
-
 bool kept(float s) { return mod(s - uCut.x + ${sectors}.0, ${sectors}.0) >= uCut.y; }
-
-void main() {
+bool visible() {
   // A section face shows only where its own side is kept and the other is cut.
-  bool on = uShow[int(aPart.x + 0.5)] > 0.5 && kept(aPart.y)
-         && (aPart.z > 254.0 || !kept(aPart.z));
-  if (!on) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // whole triangle collapses
+  return uShow[int(aPart.x + 0.5)] > 0.5 && kept(aPart.y) && (aPart.z > 254.0 || !kept(aPart.z));
+}`;
 
-  vec4 mv = modelViewMatrix * vec4(aPlace.xyz * uExtent, 1.0);
-  gl_Position = projectionMatrix * mv;
+const SHADOW_VERT = (info) => /* glsl */ `
+${COMMON(info)}
+uniform mat4 uClip;
+void main() {
+  gl_Position = visible() ? uClip * vec4(aPlace.xyz * uExtent, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+}`;
 
+const VERT = (info) => /* glsl */ `
+${COMMON(info)}
+attribute vec3 aNormal;
+attribute vec4 aColor; // rgb, line width as a fraction of one layer
+uniform float uUMax;
+uniform vec3 uFinish[${info.groups.length}], uTint[${info.groups.length}];
+uniform mat4 uToLight;
+varying vec3 vP, vEye, vN, vS, vColor;
+varying vec3 vFinish;
+varying float vLine, vU;
+${CAMERA_LOCAL}
+void main() {
+  if (!visible()) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // whole triangle collapses
+  vP = aPlace.xyz * uExtent;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
+  vEye = cameraLocal();
   // Signed bytes arrive as 0..255.
-  vec3 n0 = aNormal - 256.0 * step(127.5, aNormal);
-  vec3 n = normalize(mat3(modelMatrix) * n0);
-  vec3 eye = normalize((vec4(normalize(-mv.xyz), 0.0) * viewMatrix).xyz);
-  float sky = 0.5 + 0.5 * n.y;
-  float key = max(dot(n, vec3(0.557, 0.743, 0.371)), 0.0);
-  float head = max(dot(n, eye), 0.0);
-  float shade = 0.16 + 0.24 * sky + 0.34 * key + 0.30 * head;
-  vColor = pow(aColor.rgb, vec3(2.2)) * shade;
+  vN = normalize(aNormal - 256.0 * step(127.5, aNormal));
+  vS = (uToLight * vec4(vP + vN * 0.02, 1.0)).xyz;
+  vFinish = uFinish[int(aPart.x + 0.5)];
+  vColor = pow(aColor.rgb, vec3(2.2)) * uTint[int(aPart.x + 0.5)];
   vLine = aColor.a;
   // The layer coordinate shares the signed position buffer.
   float u = floor(aPlace.w * 32767.0 + 0.5);
@@ -112,9 +145,10 @@ void main() {
 }`;
 
 const FRAG = /* glsl */ `
-varying vec3 vColor;
-varying float vLine;
-varying float vU;
+${LIGHT}
+varying vec3 vP, vEye, vN, vS, vColor;
+varying vec3 vFinish;
+varying float vLine, vU;
 void main() {
   // Share of this pixel covered by layer lines, integrated exactly over its
   // footprint, so 5 mm layers fade to their mean tone instead of shimmering.
@@ -124,6 +158,28 @@ void main() {
   float line = clamp((f.y - f.x) / w, 0.0, 1.0);
   // A box filter still beats against the pixel grid near one line per pixel.
   line = mix(line, vLine, smoothstep(0.25, 0.7, w));
-  gl_FragColor = vec4(vColor * (1.0 - 0.55 * line), 1.0);
+
+  vec3 n = normalize(vN);
+  float crisp = (1.0 - smoothstep(0.05, 0.22, w)) * step(0.001, vLine) * uFine;
+  if (crisp > 0.0) {
+    // Round the edges of each plate, so it catches the light like a real one.
+    vec3 px = dFdx(vP), py = dFdy(vP);
+    vec3 g = cross(py, n) * dFdx(vU) + cross(n, px) * dFdy(vU);
+    float x = (fract(vU) - vLine) / (1.0 - vLine); // 0..1 across a plate
+    float edge = smoothstep(0.14, 0.0, 1.0 - x) - smoothstep(0.14, 0.0, x) * step(0.0, x);
+    n = normalize(n + normalize(g + 1e-12) * sign(dot(cross(px, py), n)) * edge * 0.75 * crisp);
+  }
+  vec3 v = normalize(vEye - vP);
+  float occ = open(vP, normalize(vN));
+  float sh = dot(vN, KEY) > 0.0 ? shadow(vS, 0.0016) : 0.0;
+  vec3 albedo = vColor;
+  if (vFinish.z > 0.5) {
+    // Interference in the wafer's oxide: the hue turns with the viewing angle.
+    float path = 1.15 * sqrt(1.0 - 0.45 * (1.0 - pow(abs(dot(n, v)), 2.0)));
+    albedo *= 1.0 + vec3(0.22, 0.14, 0.26) * cos(6.2832 * (path * vec3(1.0, 1.18, 1.42) + vec3(0.30, 0.05, -0.30)));
+  }
+  vec3 c = shade(vP, n, v, albedo, vFinish.x, vFinish.y, sh, occ) * (1.0 - 0.72 * line);
+  gl_FragColor = vec4(expose(c + haze(vEye, vP)), 1.0);
   #include <colorspace_fragment>
+  gl_FragColor.rgb += grain();
 }`;

@@ -11,8 +11,8 @@ const W = 560;
 const H = 640;
 const DPR = 2;
 const M = 0.001; // metres per canvas unit
-const INK = '#f2f3f5';
-const DIM = '#7d828c';
+const INK = '#f5eee6';
+const DIM = '#8f877f';
 const SANS = 'Inter, sans-serif';
 const MONO = '"IBM Plex Mono", monospace';
 
@@ -53,7 +53,7 @@ export class Panel extends Group {
     const { app } = this;
     const c = this.canvas.getContext('2d');
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
-    c.fillStyle = '#0d0f13';
+    c.fillStyle = '#101011';
     c.fillRect(0, 0, W, H);
     this.targets = [];
     const L = 32;
@@ -137,7 +137,7 @@ export class Panel extends Group {
 
   setFps(n) {
     const c = this.fpsCanvas.getContext('2d');
-    c.fillStyle = '#0d0f13';
+    c.fillStyle = '#101011';
     c.fillRect(0, 0, 256, 48);
     c.font = `400 30px ${MONO}`;
     c.textAlign = 'right';

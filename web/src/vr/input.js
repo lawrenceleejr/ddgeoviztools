@@ -21,10 +21,10 @@ class Hand {
     this.snap = true;
     this.distance = 0;
     this.ray = new Group();
-    const line = new Mesh(new CylinderGeometry(0.0012, 0.0012, 1, 6).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x8b9099 }));
+    const line = new Mesh(new CylinderGeometry(0.0012, 0.0012, 1, 6).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x9a8f84 }));
     this.line = line;
     this.dot = new Mesh(new SphereGeometry(0.005, 12, 8), new MeshBasicMaterial({ color: 0xffffff }));
-    this.body = new Mesh(new CylinderGeometry(0.011, 0.014, 0.1, 12).rotateX(-Math.PI / 2).translate(0, 0, 0.05), new MeshBasicMaterial({ color: 0x3a3e46 }));
+    this.body = new Mesh(new CylinderGeometry(0.011, 0.014, 0.1, 12).rotateX(-Math.PI / 2).translate(0, 0, 0.05), new MeshBasicMaterial({ color: 0x2b2724 }));
     this.ray.add(line, this.dot, this.body);
     this.ray.visible = false;
     for (const m of this.ray.children) m.frustumCulled = false;

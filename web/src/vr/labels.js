@@ -34,10 +34,10 @@ export class Labels extends Mesh {
     const index = [];
     groups.forEach(({ id, label }, i) => {
       const y = ROW * i + ROW / 2;
-      c.strokeStyle = 'rgba(7,8,10,0.85)';
-      c.lineWidth = 8;
+      c.strokeStyle = 'rgba(10,7,5,0.55)';
+      c.lineWidth = 6;
       c.strokeText(label, W / 2, y);
-      c.fillStyle = '#f2f3f5';
+      c.fillStyle = '#f7eee3';
       c.fillText(label, W / 2, y);
       const w = Math.min(W, c.measureText(label).width + 16);
       const [r, z, h] = WHERE[id];
@@ -60,7 +60,7 @@ export class Labels extends Mesh {
     g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
     g.setAttribute('aPart', new BufferAttribute(new Float32Array(part), 1));
     g.setIndex(index);
-    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null } };
+    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uDepth: { value: null }, uBehind: { value: 0 } };
     super(g, new ShaderMaterial({
       uniforms,
       transparent: true,
@@ -87,10 +87,13 @@ void main() {
 }`,
       fragmentShader: /* glsl */ `
 uniform sampler2D map;
+uniform highp sampler2D uDepth; // the scene's depth, when a lens pass has flattened it
+uniform float uBehind;
 varying vec2 vUv;
 void main() {
   vec4 t = texture2D(map, vUv);
   if (t.a < 0.02) discard;
+  if (uBehind > 0.5 && texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).x < gl_FragCoord.z) discard;
   gl_FragColor = vec4(pow(t.rgb, vec3(2.2)), t.a);
   #include <colorspace_fragment>
 }`,

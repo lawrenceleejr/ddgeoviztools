@@ -64,7 +64,7 @@ function inPage() {
 const contexts = new AsyncLocalStorage();
 
 async function open({ sw = 'block', route, full = !!shots } = {}) {
-  const context = await browser.newContext({ viewport: { width: 640, height: 400 }, serviceWorkers: sw });
+  const context = await browser.newContext({ viewport: { width: 640, height: 400 }, serviceWorkers: sw, reducedMotion: 'reduce' });
   const page = await context.newPage();
   contexts.getStore().push(context);
   page.setDefaultTimeout(20000);
@@ -78,7 +78,7 @@ async function open({ sw = 'block', route, full = !!shots } = {}) {
     xrd.installRuntime({ forceInstall: true });
   });
   await page.addInitScript(inPage);
-  await page.goto(URL_);
+  await page.goto(`${URL_}?nolens`);
   await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error);
   await page.evaluate((full) => {
     // Software rendering is far slower than 250 ms a frame at times, which the
@@ -88,6 +88,7 @@ async function open({ sw = 'block', route, full = !!shots } = {}) {
     // Most checks are about behaviour, not pixels. Drawing the detector in
     // software would stretch a 100 ms tap past the 300 ms that makes it a hold.
     app.detector.visible = full;
+    app.studio.visible = full;
     const resize = app.resize.bind(app);
     app.resize = () => { resize(); if (full || app.renderer.xr.isPresenting) return; app.renderer.setPixelRatio(1); app.renderer.setSize(160, 100, false); };
     app.resize();
@@ -313,7 +314,7 @@ const tests = {
   async 'passthrough opens at table scale with nothing behind it'() {
     const page = await open();
     await enter(page, 'ar');
-    const r = await page.evaluate(() => ({ bg: app.scene.background, alpha: app.renderer.getClearAlpha(), marks: app.marks.visible, s: app.scaleName, w: t.world(), e: t.eye() }));
+    const r = await page.evaluate(() => ({ bg: app.scene.background, alpha: app.renderer.getClearAlpha(), marks: app.studio.visible, s: app.scaleName, w: t.world(), e: t.eye() }));
     check(r.bg === null && r.alpha === 0 && !r.marks, 'something covers the room');
     check(r.s === 'table' && Math.abs(r.w.s - 0.1) < 1e-6, JSON.stringify(r.w));
     if (shots) await page.screenshot({ path: `${shots}/room.png` });

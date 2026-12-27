@@ -1,5 +1,7 @@
 // Frame timing. Starts at 90 Hz; if a headset cannot hold it, sheds load in
-// steps instead of stuttering: full foveation first, then 72 Hz.
+// steps instead of stuttering: full foveation, then simpler light, then 72 Hz.
+import { light } from './light.js';
+
 export class FrameStats {
   start(session) {
     this.last = 0;
@@ -45,7 +47,8 @@ export class FrameStats {
 
   shed(session, renderer) {
     if (this.step === 0) renderer.xr.setFoveation(1);
-    else if (this.step === 1) this.setRate(session, 72);
+    else if (this.step === 1) light.uFine.value = 0;
+    else if (this.step === 2) this.setRate(session, 72);
     else return;
     this.step++;
   }

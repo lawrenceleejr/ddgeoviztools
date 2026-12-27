@@ -2,7 +2,7 @@
 // start, so the first frame the headset shows is already the detector.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Color, Vector3, Euler, Quaternion,
-  InstancedMesh, BufferGeometry, BufferAttribute, MeshBasicMaterial, Matrix4,
+  Matrix4,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadDetector, Detector } from './detector.js';
@@ -11,12 +11,19 @@ import { Labels } from './labels.js';
 import { Panel } from './panel.js';
 import { Input } from './input.js';
 import { FrameStats } from './stats.js';
+import { light, Shadow } from './light.js';
+import { Studio } from './studio.js';
+import { Lens } from './lens.js';
 
 const BASE = import.meta.env.BASE_URL;
 const EVENTS = ['event_0000.json', 'event_0001.json', 'event_0002.json'];
-const VOID = new Color('#0b0d11');
+const VOID = new Color('#0a0a0b');
+const OVERLAY = 3; // layer of the labels, which the lens must not blur
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const WALK = 2.5; // m/s
 const RISE = 1.5;
+const FLAT_FLOOR = -5.98; // the page shows the whole detector; in VR the floor is where you stand
+const forceLens = new URLSearchParams(location.search).has('lens');
 const $ = (id) => document.getElementById(id);
 
 // Where the user stands, and how the detector is set down, for each scale.
@@ -27,13 +34,15 @@ const PLACES = {
 };
 
 class App {
+  light = light;
+
   async init() {
     const canvas = $('gl');
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-    this.renderer.info.autoReset = true;
+    this.renderer.info.autoReset = false; // one frame is several passes
     this.renderer.xr.enabled = true;
     this.renderer.xr.setReferenceSpaceType('local-floor');
-    this.renderer.xr.setFramebufferScaleFactor(1.2);
+    this.renderer.xr.setFramebufferScaleFactor(1.1);
     this.renderer.xr.setFoveation(0.5);
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
@@ -45,7 +54,8 @@ class App {
     this.scene = new Scene();
     this.scene.background = VOID;
     this.camera = new PerspectiveCamera(40, 1, 0.05, 80);
-    this.camera.position.set(12, 6, 9);
+    this.camera.position.set(13.6, 7.2, 10.2);
+    this.camera.layers.enable(OVERLAY);
     this.rig = new Group();
     this.rig.add(this.camera);
     this.world = new Group();
@@ -63,8 +73,13 @@ class App {
     this.labels = new Labels(this.groups);
     this.labels.uniforms.uShow = this.detector.uniforms.uShow;
     this.labels.material.uniforms.uShow = this.detector.uniforms.uShow;
-    this.marks = floorMarks();
-    this.world.add(this.detector, this.labels, this.marks);
+    this.labels.layers.set(OVERLAY);
+    this.shadow = new Shadow(this.detector);
+    this.world.add(this.detector, this.labels);
+    this.studio = new Studio(this.world);
+    this.scene.add(this.studio);
+    this.lens = new Lens();
+    this.labels.uniforms.uDepth.value = this.lens.sharp.depthTexture;
 
     this.events = [];
     this.eventIndex = 0;
@@ -90,9 +105,18 @@ class App {
     this.orbit = new OrbitControls(this.camera, canvas);
     this.orbit.enableDamping = true;
     this.orbit.minDistance = 0.3;
-    this.orbit.maxDistance = 40;
+    this.orbit.maxDistance = 24;
+    this.orbit.maxPolarAngle = 1.62;
+    // The camera drifts until someone takes hold of it.
+    this.orbit.autoRotate = !calm.matches;
+    this.orbit.autoRotateSpeed = 0.25;
+    this.orbit.addEventListener('start', () => { this.orbit.autoRotate = false; });
     this.setCut(90);
     this.setWorld('life');
+    this.studio.setRoom(true, FLAT_FLOOR);
+    this.lensOn = !new URLSearchParams(location.search).has('nolens');
+    this.slow = 0;
+    this.focus = calm.matches ? 0 : 4; // the opening focus pull starts here
     this.showCurrent();
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -101,7 +125,8 @@ class App {
     for (const e of this.events) e.view.visible = true;
     this.panel.visible = true;
     for (const h of this.input.hands) h.ray.visible = true;
-    this.renderer.render(this.scene, this.camera);
+    this.draw(false);
+    this.draw(this.lensOn);
     for (const h of this.input.hands) h.ray.visible = false;
     this.panel.visible = false;
     this.showCurrent();
@@ -161,6 +186,7 @@ class App {
     if (this.renderer.xr.isPresenting) return;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(innerWidth, innerHeight, false);
+    this.sizeLens();
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.fov = innerWidth < innerHeight ? 60 : 40;
     this.camera.updateProjectionMatrix();
@@ -180,7 +206,8 @@ class App {
       this.saved = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone() };
       this.orbit.enabled = false;
       this.scene.background = ar ? null : VOID;
-      this.marks.visible = !ar;
+      this.studio.setRoom(!ar, 0);
+      light.uFine.value = 1;
       this.stats.start(session);
       this.input.attach(session);
       this.pending = ar ? 'table' : 'life';
@@ -202,7 +229,8 @@ class App {
     this.input.reset();
     this.pending = null;
     this.panel.visible = false;
-    this.marks.visible = true;
+    this.studio.setRoom(true, FLAT_FLOOR);
+    light.uFine.value = 1;
     this.scene.background = VOID;
     this.rig.position.set(0, 0, 0);
     this.rig.rotation.set(0, 0, 0);
@@ -236,10 +264,49 @@ class App {
       }
       if (this.stats.tick(time, session, this.renderer) && this.panel.visible) this.panel.setFps(this.stats.fps);
     } else if (this.orbit.enabled) {
-      this.orbit.update();
+      this.orbit.update(dt);
+      this.watch(time);
     }
+    if (!calm.matches) light.uTime.value += dt;
     this.events[this.eventIndex]?.view.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.draw(!session && this.lensOn, dt);
+  }
+
+  draw(lens, dt = 0) {
+    const { renderer, scene, camera, labels } = this;
+    renderer.info.reset();
+    this.shadow.update(renderer);
+    if (!lens) { renderer.render(scene, camera); return; }
+    const want = camera.position.distanceTo(this.orbit.target);
+    this.focus = this.focus && !calm.matches ? this.focus + (want - this.focus) * Math.min(1, dt * 1.6) : want;
+    camera.layers.set(0);
+    this.lens.render(renderer, scene, camera, this.focus);
+    // Labels stay sharp: they are type, not scenery.
+    camera.layers.set(OVERLAY);
+    labels.uniforms.uBehind.value = 1;
+    scene.background = null;
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(scene, camera);
+    renderer.autoClear = true;
+    scene.background = VOID;
+    labels.uniforms.uBehind.value = 0;
+    camera.layers.set(0);
+    camera.layers.enable(OVERLAY);
+  }
+
+  sizeLens() {
+    const { width, height } = this.renderer.domElement;
+    this.lens.setSize(width, height);
+  }
+
+  /** The flat page gives up its lens on a machine that cannot keep up. */
+  watch(time) {
+    const ms = time - (this.seen ?? time);
+    this.seen = time;
+    if (!this.lensOn || forceLens || ms <= 0 || ms > 1000 || document.hidden) return;
+    this.slow = Math.max(0, this.slow + (ms > 34 ? ms : -ms));
+    if (this.slow > 2000) this.lensOn = false;
   }
 
   head = new Vector3(0, 1.6, 0); // in rig space
@@ -271,6 +338,7 @@ class App {
   moveWorld(m) {
     this.world.matrix.copy(m);
     this.world.matrixWorldNeedsUpdate = true;
+    this.studio.follow(m);
   }
 
   walk(x, y, dt) {
@@ -336,6 +404,7 @@ class App {
   toggleGroup(i) {
     this.shown[i] = !this.shown[i];
     this.detector.setVisible(i, this.shown[i]);
+    this.shadow.stale = true;
     this.panel.draw();
   }
 
@@ -344,30 +413,13 @@ class App {
   setCut(deg) {
     this.cut = deg;
     this.detector.setCut(deg);
+    this.shadow.stale = true;
     this.labels.setCut(deg);
     this.labels.visible = this.showLabels && deg > 0;
     $('cut').value = deg;
     $('cutval').textContent = `${deg}°`;
     this.panel.draw();
   }
-}
-
-/** Small crosses every metre at beam height, clear of the detector: they give
- *  the eye a level and a scale, and nothing else. */
-function floorMarks() {
-  const g = new BufferGeometry();
-  const a = 0.04;
-  const b = 0.004;
-  const quad = (x, z) => [-x, 0, -z, -x, 0, z, x, 0, z, -x, 0, -z, x, 0, z, x, 0, -z];
-  g.setAttribute('position', new BufferAttribute(new Float32Array([...quad(a, b), ...quad(b, a)]), 3));
-  const at = [];
-  for (let x = -14; x <= 14; x++) {
-    for (let z = -14; z <= 14; z++) if (Math.abs(x) > 6 || Math.abs(z) > 6) at.push([x, z]);
-  }
-  const m = new InstancedMesh(g, new MeshBasicMaterial({ color: 0x4a4f59 }), at.length);
-  at.forEach(([x, z], i) => m.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, z)));
-  m.frustumCulled = false;
-  return m;
 }
 
 const app = new App();
