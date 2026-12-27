@@ -35,6 +35,8 @@ function inPage() {
       const poll = () => (app.stats.frames + app.tests - from >= n ? done() : setTimeout(poll, 5));
       poll();
     }),
+    /** Stretch the page's clock, so a tap is a tap however slow this machine. */
+    slowClock() { const now = performance.now.bind(performance); const t0 = now(); performance.now = () => t0 + (now() - t0) / 50; },
     /** Midpoint of the two eyes: three.js sets its combined camera behind them. */
     eye: () => {
       const [e, r] = app.renderer.xr.getCamera().cameras.map((c) => c.matrixWorld.elements);
@@ -156,6 +158,7 @@ const tests = {
     const page = await open();
     await enter(page);
     const r = await page.evaluate(async () => {
+      t.slowClock();
       const out = [];
       const see = () => out.push([app.eventIndex, app.cut, app.panel.visible].join());
       await t.tap('right', 'a-button'); see();
@@ -250,11 +253,34 @@ const tests = {
     clean(page);
   },
 
+  async 'a held trigger drags; it neither jumps nor opens the panel'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      app.togglePanel(false);
+      const R = xrd.controllers.right;
+      R.position.set(0.2, 1.1, -0.4); await t.frames();
+      const w0 = t.world();
+      R.updateButtonValue('trigger', 1); await t.frames();
+      await new Promise((r) => setTimeout(r, 400)); await t.frames();
+      const w1 = t.world();
+      R.position.set(0.2, 1.3, -0.4); await t.frames();
+      const w2 = t.world();
+      R.updateButtonValue('trigger', 0); await t.frames();
+      return { w0, w1, w2, panel: app.panel.visible };
+    });
+    near(r.w1.y, r.w0.y, 1e-3, 'jump on hold');
+    near(r.w2.y - r.w1.y, 0.2, 0.01, 'followed the hand');
+    check(!r.panel, 'a drag opened the panel');
+    clean(page);
+  },
+
   async 'bare hands: pinch presses and recalls the panel'() {
     const page = await open();
     await page.evaluate(() => { xrd.primaryInputMode = 'hand'; });
     await enter(page);
     const r = await page.evaluate(async () => {
+      t.slowClock();
       const h = xrd.hands.right;
       const pinch = async () => { h.updatePinchValue(1); await t.frames(); h.updatePinchValue(0); await t.frames(); };
       // A hand's ray is offset from its wrist: search the pose that lands on it.
