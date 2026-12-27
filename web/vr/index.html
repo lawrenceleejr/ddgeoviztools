@@ -28,12 +28,23 @@
       <p id="status" role="status">Loading</p>
       <p id="error" role="alert"></p>
       <p class="enter">
+        <button id="explore">Explore MAIA</button>
         <button id="vr" hidden>Enter VR</button>
         <button id="ar" hidden>View in your room</button>
       </p>
       <p id="noxr" hidden>To walk through it, open this page in the browser on a Meta Quest.</p>
       <p id="session"></p>
     </header>
+    <section id="tour" aria-label="Tour" hidden>
+      <div aria-live="polite">
+        <p id="t-name"></p>
+        <h2 id="t-head"></h2>
+        <p id="t-text"></p>
+        <dl id="t-facts"></dl>
+      </div>
+      <div id="t-line"></div>
+      <p class="row"><button id="t-back">‹ Back</button><button id="t-play">Pause</button><button id="t-next">Next ›</button><button id="t-end">End tour</button></p>
+    </section>
     <footer>
       <p><span id="event"></span> <span id="source" class="dim"></span></p>
       <p class="row">
@@ -80,7 +91,7 @@
         <p class="row"><button id="copy">Copy</button><span id="copied" class="dim" role="status"></span></p>
       </section>
       <section>
-        <p class="row"><a href="https://arxiv.org/abs/2502.00181" target="_blank" rel="noopener">The MAIA paper</a><a href="../#story">The detector, taken apart</a></p>
+        <p class="row"><a href="https://arxiv.org/abs/2502.00181" target="_blank" rel="noopener">The MAIA paper</a></p>
         <p class="dim">Magnets: 10 TeV interaction region v09, from <a href="https://github.com/jchoi55/MINT" target="_blank" rel="noopener">MINT</a>.</p>
       </section>
     </aside>

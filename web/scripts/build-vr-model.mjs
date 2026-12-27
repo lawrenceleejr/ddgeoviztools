@@ -89,7 +89,7 @@ function readTriangles(name) {
   );
 }
 
-const key = (p) => p.map((c) => Math.round(c * 1000)).join();
+const key = (p) => p.slice(0, 3).map((c) => Math.round(c * 1000)).join();
 
 /** Connected components of a triangle list, welded by position. */
 function components(tris) {
@@ -474,6 +474,34 @@ for (const name of names) {
   try { build(name, prims); } catch (e) { throw new Error(`${name}: ${e.message}`); }
   source += n;
   console.log(`${name.padEnd(22)} ${String(n).padStart(8)} → ${String((index.length - before) / 3).padStart(6)} triangles`);
+}
+
+// ── pieces ─────────────────────────────────────────────────────────────────
+// So that the tour can take the detector apart, each vertex says which piece
+// it moves with: 0 the barrel, 1 the −z end, 2 the +z end, 3… the barrel
+// layers of a tracker, inside out. It shares a byte with the sector.
+const LAYERS = { vertex: [40, 62, 88], inner: [240, 450], outer: [1000, 1320] }; // radii between them, mm
+{
+  const parent = verts.map((_, i) => i);
+  const find = (a) => { while (parent[a] !== a) a = parent[a] = parent[parent[a]]; return a; };
+  for (let i = 0; i < index.length; i += 3) for (const k of [1, 2]) parent[find(index[i + k])] = find(index[i]);
+  const seen = new Map();
+  verts.forEach((v, i) => {
+    const k = `${v[10]}|${key(v)}`;
+    if (seen.has(k)) parent[find(i)] = find(seen.get(k)); else seen.set(k, i);
+  });
+  const solids = new Map();
+  verts.forEach((v, i) => {
+    const r = find(i);
+    const b = solids.get(r) ?? { z0: Infinity, z1: -Infinity, r0: Infinity };
+    solids.set(r, { z0: Math.min(b.z0, v[2]), z1: Math.max(b.z1, v[2]), r0: Math.min(b.r0, Math.hypot(v[0], v[1])) });
+  });
+  verts.forEach((v, i) => {
+    const { z0, z1, r0 } = solids.get(find(i));
+    const cuts = LAYERS[GROUPS[v[10]].id];
+    const piece = z1 <= 0 ? 1 : z0 >= 0 ? 2 : cuts ? 3 + cuts.filter((c) => r0 > c).length : 0;
+    v[11] += 32 * piece;
+  });
 }
 
 const STRIDE = 24;

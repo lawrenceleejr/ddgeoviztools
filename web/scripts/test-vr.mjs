@@ -195,7 +195,7 @@ const tests = {
       };
       const seen = [];
       for (const { id } of [...app.panel.targets]) {
-        if (id === 'exit' || id === 'hide') continue;
+        if (id === 'exit' || id === 'hide' || id === 'tour') continue; // the tour has a test of its own
         await press(id);
         seen.push(id);
       }
@@ -208,6 +208,81 @@ const tests = {
     check(r.hidden, 'panel did not hide');
     clean(page);
     return `${r.n + 1} buttons`;
+  },
+
+  async 'the tour takes the detector apart, and leaves everything as it was'() {
+    const page = await open();
+    const state = () => ({ cut: app.cut, ev: app.showEvent, event: app.eventIndex, vis: app.events[app.eventIndex].view.visible, labels: app.labels.visible, lat: app.lattice.there.value,
+      shown: [...app.detector.uniforms.uShow.value].join(), apart: [...app.detector.uniforms.uApart.value].join(), lit: [...app.detector.uniforms.uLit.value].join(), floor: app.studio.floor.position.y });
+    await page.evaluate(() => { app.setCut(45); app.toggleGroup(8); app.stepEvent(3); });
+    const before = await page.evaluate(state);
+    await page.click('#explore');
+    const seen = await page.evaluate(() => {
+      const { tour } = app;
+      const ids = app.groups.map((g) => g.id);
+      const u = app.detector.uniforms;
+      const out = [];
+      const n = document.getElementById('t-line').children.length;
+      for (let i = 0; i < n; i++) {
+        if (tour.i !== i) return `stop ${i} did not follow by itself`;
+        tour.t = tour.stop.time / 2; tour.pose(0);
+        out.push({ head: document.getElementById('t-head').textContent, shown: ids.filter((_, k) => u.uShow.value[k]), apart: ids.filter((_, k) => u.uApart.value[k] && u.uShow.value[k]), event: app.events[app.eventIndex].view.visible,
+          fits: ['t-name', 't-text', 't-end', 't-next'].every((id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.width > 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }) });
+        tour.t = tour.stop.time - 0.001; tour.step(0.002);
+      }
+      return { out, over: !tour.on };
+    });
+    check(seen.out, seen);
+    check(seen.over && new Set(seen.out.map((s) => s.head)).size === seen.out.length, 'the tour did not finish, or repeats itself');
+    check(seen.out.every((s) => s.fits), `words off the screen: ${seen.out.filter((s) => !s.fits).map((s) => s.head)}`);
+    check(seen.out[1].shown.join() === 'beampipe,vertex' && seen.out[1].apart.join() === 'beampipe,vertex', JSON.stringify(seen.out[1]));
+    check(seen.out[6].shown.length === 7 && seen.out[6].apart.join() === 'hcal', JSON.stringify(seen.out[6]));
+    check(seen.out[9].apart.join() === 'nozzle,ecal,hcal,yoke', JSON.stringify(seen.out[9]));
+    check(seen.out[10].event && seen.out[10].shown.length === 9 && !seen.out[10].apart.length && !seen.out[5].event, JSON.stringify(seen.out[10]));
+    const after = await page.evaluate(state);
+    check(JSON.stringify(after) === JSON.stringify(before), `left behind: ${JSON.stringify([before, after])}`);
+    // Taking the camera, or pressing Space, pauses it; Escape ends it.
+    await page.click('#explore');
+    await page.mouse.move(500, 120); await page.mouse.down(); await page.mouse.move(540, 130); await page.mouse.up();
+    check(await page.evaluate(() => app.tour.on && !app.tour.playing), 'dragging did not pause the tour');
+    await page.keyboard.press('Escape');
+    check(await page.evaluate(() => !app.tour.on && document.getElementById('explore').getBoundingClientRect().width > 0), 'Escape did not end the tour');
+    clean(page);
+  },
+
+  async 'the tour in a headset moves the detector and never the user'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const press = async (id) => {
+        t.aim('right', id); await t.frames();
+        if (app.panel.hover?.id !== id) throw new Error(`pointing at ${id} found ${app.panel.hover?.id}`);
+        await t.tap('right', 'trigger');
+      };
+      await press('tour');
+      const eye = t.eye();
+      const out = [];
+      for (let i = 0; i < 9; i++) {
+        await press('on');
+        const now = t.eye(); const w = t.world();
+        out.push({ i: app.tour.i, moved: Math.hypot(now.x - eye.x, now.y - eye.y, now.z - eye.z), size: Math.max(...app.tour.stop.size) * w.s, away: Math.hypot(eye.x - w.x, eye.z - w.z) });
+      }
+      await press('play');
+      const paused = !app.tour.playing;
+      await press('back'); await press('on'); await press('on'); // the collision, at full size
+      const last = { i: app.tour.i, s: t.world().s, event: app.events[app.eventIndex].view.visible };
+      await press('end');
+      return { out, paused, last, on: app.tour.on, s: t.world().s, whole: app.panel.targets.length > 20 };
+    });
+    r.out.forEach((o, k) => {
+      check(o.i === k + 1 && o.moved < 0.02, `stop ${k + 1}: ${JSON.stringify(o)}`);
+      near(o.size, 0.85, 0.01, 'half width of the model');
+      check(o.away - o.size > 1, `too close: ${JSON.stringify(o)}`);
+    });
+    check(r.paused && r.last.i === 10 && r.last.event && !r.on && r.whole, JSON.stringify(r));
+    near(r.last.s, 1, 1e-3, 'scale at the last stop');
+    near(r.s, 1, 1e-3, 'scale afterwards');
+    clean(page);
   },
 
   async 'sticks walk, rise and snap-turn about the head'() {
@@ -640,6 +715,7 @@ const tests = {
     await page.goto('http://example.test/');
     const frame = page.frames().find((f) => f.url().includes('?embed')) ?? await page.waitForEvent('framenavigated', (f) => f.url().includes('?embed'));
     await frame.waitForFunction(() => document.body?.dataset.ready, null, { timeout: 60000 });
+    await frame.evaluate(() => { app.detector.visible = app.studio.visible = app.lattice.visible = false; }); // as in open(): this is not about pixels
     const seen = await frame.evaluate(() => {
       const shown = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; };
       return { logo: shown('.title img'), link: shown('#credit a'), href: document.querySelector('#credit a').href, credit: shown('#credit small') && document.querySelector('#credit small').textContent, full: shown('#bigger'), controls: shown('footer') || shown('#vr') };
@@ -711,7 +787,7 @@ const only = opt('only');
 const shard = opt('shard')?.split('/').map(Number); // --shard 1/3: every third test
 if (shard && !(shard[0] >= 1 && shard[0] <= shard[1])) throw new Error('--shard wants k/n with 1 ≤ k ≤ n');
 // The longest first, so that no worker is left with one at the end.
-const long = ['every panel button', 'ten sessions', 'the options change', 'script time'];
+const long = ['every panel button', 'the tour in a headset', 'ten sessions', 'the options change', 'script time'];
 const rank = ([n]) => (long.findIndex((l) => n.startsWith(l)) + long.length) % (long.length + 1);
 const queue = Object.entries(tests).filter(([n]) => !only || n.includes(only)).sort((a, b) => rank(a) - rank(b))
   .filter((_, i) => !shard || i % shard[1] === shard[0] - 1);

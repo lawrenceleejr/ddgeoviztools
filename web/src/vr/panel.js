@@ -7,7 +7,9 @@ import {
 } from 'three';
 import { COLORS } from './event.js';
 import { SPEAKER } from './music.js';
+import { STOPS } from './tour.js';
 
+const TOTAL = STOPS.length;
 const W = 560;
 const H = 688;
 const DPR = 2;
@@ -73,6 +75,7 @@ export class Panel extends Group {
     };
     const rule = (y) => { c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(L, y, W - 2 * L, 1); };
 
+    if (app.tour?.on) { this.drawTour(c, text, button, rule); return; }
     const ev = app.event;
     if (ev) {
       text(`Event ${app.eventIndex + 1} of ${app.events.length}`, L, 52, { size: 28, weight: 500 });
@@ -92,6 +95,7 @@ export class Panel extends Group {
       }
       button('prev', '‹ Previous', L, 158, () => app.stepEvent(-1), { w: 130 });
       button('next', 'Next ›', L + 176, 158, () => app.stepEvent(1), { w: 110 });
+      button('tour', 'Explore MAIA', L + 330, 158, () => app.tour.start());
     } else {
       text('No event loaded', L, 52, { size: 28, weight: 500, color: DIM });
     }
@@ -150,8 +154,46 @@ export class Panel extends Group {
     button('hide', 'Hide', L + 136, H - 26, () => app.togglePanel(false));
     button('exit', 'Exit', L + 222, H - 26, () => app.exit());
     text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
+    this.finish();
+  }
+
+  finish() {
     this.tex.needsUpdate = true;
     this.setHover(this.targets.find((t) => t.id === this.hover?.id) ?? null, true);
+  }
+
+  /** The tour's words take the place of the controls. */
+  drawTour(c, text, button, rule) {
+    const { app } = this;
+    const { tour } = app;
+    const { stop, i } = tour;
+    const L = 32;
+    const wrap = (s, y, step, o) => {
+      let line = '';
+      for (const word of s.split(' ')) {
+        c.font = `${o.weight ?? 400} ${o.size}px ${SANS}`;
+        if (line && c.measureText(`${line} ${word}`).width > W - 2 * L) { text(line, L, y, o); y += step; line = word; } else line = line ? `${line} ${word}` : word;
+      }
+      text(line, L, y, o);
+      return y + step;
+    };
+    text(stop.name, L, 60, { size: 19, color: DIM });
+    let y = wrap(stop.head, 112, 44, { size: 36, weight: 500 });
+    y = wrap(stop.text, y + 10, 32, { size: 22 });
+    y += 14;
+    for (const [k, v] of app.tourFacts()) {
+      text(k, L, y, { size: 19, color: DIM });
+      text(v, L + 150, y, { size: 18, font: MONO });
+      y += 32;
+    }
+    text(`${i + 1} of ${TOTAL}`, W - L, 60, { size: 17, color: DIM, align: 'right' });
+    rule(H - 100);
+    button('back', '‹ Back', L, H - 50, () => tour.go(i - 1), { on: i > 0 });
+    button('play', tour.playing ? 'Pause' : 'Play', L + 110, H - 50, () => tour.play(), { w: 60 });
+    button('on', i === TOTAL - 1 ? 'Finish' : 'Next ›', L + 206, H - 50, () => tour.go(i + 1), { w: 64 });
+    button('end', 'End tour', L + 306, H - 50, () => tour.end());
+    text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
+    this.finish();
   }
 
   setFps(n) {

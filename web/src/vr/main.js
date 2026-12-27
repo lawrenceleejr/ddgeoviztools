@@ -17,6 +17,7 @@ import { Lens } from './lens.js';
 import { Lattice } from './lattice.js';
 import { Music } from './music.js';
 import { Options } from './options.js';
+import { Tour, STOPS } from './tour.js';
 
 const BASE = new URL('../', location.href).href; // the site may move to another address
 const EVENTS = Array.from({ length: 10 }, (_, i) => `event_000${i}.json`);
@@ -99,6 +100,7 @@ class App {
     this.showLattice = true;
     this.cut = 90;
     this.scaleName = 'life';
+    this.tour = new Tour(this, calm.matches);
     this.panel = new Panel(this);
     this.panel.visible = false;
     this.scene.add(this.panel);
@@ -155,6 +157,7 @@ class App {
     await this.page();
     $('status').textContent = '';
     document.body.dataset.ready = 'true';
+    if (query.has('tour') && !embedded) this.tour.start();
   }
 
   // ── flat page ────────────────────────────────────────────────────────────
@@ -166,7 +169,25 @@ class App {
     $('music').onclick = () => this.music.toggle();
     $('volume').oninput = (e) => this.music.set({ volume: Number(e.target.value) / 100 });
     $('file').onchange = (e) => this.openFiles([...e.target.files]).finally(() => { e.target.value = ''; });
+    $('explore').onclick = () => this.tour.start();
+    $('t-back').onclick = () => this.tour.go(this.tour.i - 1);
+    $('t-play').onclick = () => this.tour.play();
+    $('t-next').onclick = () => this.tour.go(this.tour.i + 1);
+    $('t-end').onclick = () => this.tour.end();
+    $('t-line').append(...STOPS.map((s, i) => {
+      const b = document.createElement('button');
+      b.title = s.name;
+      b.setAttribute('aria-label', s.name);
+      b.style.flexGrow = s.time;
+      b.onclick = () => this.tour.go(i);
+      b.append(document.createElement('i'));
+      return b;
+    }));
     addEventListener('keydown', (e) => {
+      if (this.tour.on && !this.renderer.xr.isPresenting) {
+        if (e.key === 'Escape' && !document.fullscreenElement) this.tour.end();
+        if (e.key === ' ' && !e.target.matches?.('button')) { e.preventDefault(); this.tour.play(); }
+      }
       if (e.target.matches?.('input[type=range], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'ArrowRight') this.stepEvent(1);
       if (e.key === 'ArrowLeft') this.stepEvent(-1);
@@ -215,31 +236,113 @@ class App {
   changed() {
     this.panel.draw();
     this.options?.sync();
+    this.tellTour();
     if (!this.music) return;
     $('music').setAttribute('aria-pressed', this.music.playing);
     $('volume').value = Math.round(this.music.volume * 100);
   }
 
+  // ── tour ─────────────────────────────────────────────────────────────────
+
+  /** The tour's words, on the page. */
+  tellTour() {
+    if (!this.tour.on) return;
+    const { i, stop, playing } = this.tour;
+    $('t-play').textContent = playing ? 'Pause' : 'Play';
+    $('t-back').disabled = i === 0;
+    $('t-next').textContent = i === STOPS.length - 1 ? 'Finish' : 'Next ›';
+    if (this.told === i) return;
+    this.told = i;
+    $('t-name').textContent = stop.name;
+    $('t-head').textContent = stop.head;
+    $('t-text').textContent = stop.text;
+    $('t-facts').replaceChildren(...this.tourFacts().flatMap(([k, v]) => ['dt', 'dd'].map((tag, n) => Object.assign(document.createElement(tag), { textContent: n ? v : k }))));
+    [...$('t-line').children].forEach((b, n) => {
+      b.firstChild.style.transform = `scaleX(${n < i ? 1 : 0})`;
+      if (n === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+    });
+  }
+
+  tourFacts() {
+    const { stop } = this.tour;
+    const ev = this.event;
+    return stop.event && ev ? [['Tracks', String(ev.tracks)], ['Hits', String(ev.hits.length)], ['Energy', `${ev.energy.toFixed(0)} GeV`]] : stop.facts;
+  }
+
+  /** The tour begins or ends. */
+  touring(on) {
+    document.body.classList.toggle('touring', on);
+    $('tour').hidden = !on;
+    this.told = -1;
+    this.labels.visible = !on && this.showLabels && this.cut > 0;
+    const xr = this.renderer.xr.isPresenting;
+    if (on) {
+      if (xr) this.togglePanel(true);
+      this.studio.setPit(false);
+    } else {
+      this.studio.setPit(true);
+      this.tourScene(1, 0, true);
+      if (xr) this.place(this.scaleName);
+      else { this.orbit.minDistance = 0.3; this.view([13.6, 7.2, 10.2]); this.orbit.autoRotate = this.tour.saved.spin && !calm.matches; this.held = false; }
+    }
+    this.resize();
+    this.changed();
+  }
+
+  /** The surroundings: the magnets come and go, and the floor makes room for the pieces. */
+  tourScene(magnets, dt, now) {
+    const { there } = this.lattice;
+    const k = now ? 1 : 1 - Math.exp(-dt * 2.5);
+    there.value += (magnets - there.value) * k;
+    if (Math.abs(magnets - there.value) < 0.01) there.value = magnets;
+    const xr = this.renderer.xr.isPresenting;
+    const room = !xr || !!this.scene.background;
+    this.lattice.visible = this.showLattice && there.value > 0.01 && room;
+    if (xr) return;
+    const y = this.tour.on && !this.tour.stop.event ? FLAT_FLOOR - 1.9 : FLAT_FLOOR;
+    this.studio.floor.position.y += (y - this.studio.floor.position.y) * k;
+    if (this.tour.on) this.labels.visible = !!this.tour.stop.event && this.showLabels && this.tour.t > 1;
+  }
+
+  /** Move the camera to see `size` (half width, half height, m) around `at`. */
+  fly(size, at, [azimuth, elevation], time) {
+    const [right, below] = this.options.covered;
+    const w = innerWidth - Math.abs(right);
+    const h = innerHeight - below;
+    const tan = Math.tan((this.camera.fov * Math.PI) / 360);
+    const far = Math.max((size[0] * innerHeight) / w, (size[1] * innerHeight) / h) / tan + size[1] * 0.6;
+    _s.set(far, Math.PI / 2 - (elevation * Math.PI) / 180, (azimuth * Math.PI) / 180);
+    this.glideTo(_s, _v.fromArray(at), time);
+  }
+
+  // ── camera ───────────────────────────────────────────────────────────────
+
   /** Someone has taken the camera. */
-  hold() { this.orbit.autoRotate = false; this.held = true; this.glide = null; this.options.sync(); }
+  hold() { this.tour?.play(false); this.orbit.autoRotate = false; this.held = true; this.glide = null; this.options.sync(); }
 
   /** Move the camera to look at the collision from `at`, without a cut. */
   view(at) {
     this.hold();
     const to = new Spherical().setFromVector3(_v.fromArray(at));
     to.radius = Math.max(to.radius, to.radius > 10 ? this.fitting() : 0);
+    this.glideTo(to, _v.set(0, 0, 0), 0.9);
+  }
+
+  glideTo(at, target, time) {
+    const to = at.clone();
+    const end = target.clone();
     const from = new Spherical().setFromVector3(_v.copy(this.camera.position).sub(this.orbit.target));
     to.theta = from.theta + Math.atan2(Math.sin(to.theta - from.theta), Math.cos(to.theta - from.theta)); // the short way round
-    this.glide = { t: calm.matches ? 1 : 0, from, to, target: this.orbit.target.clone() };
+    this.glide = { t: calm.matches || !time ? 1 : 0, time, from, to, target: this.orbit.target.clone(), end };
   }
 
   stepGlide(dt) {
     const g = this.glide;
-    g.t = Math.min(1, g.t + dt / 0.9);
+    g.t = Math.min(1, g.t + dt / (g.time || 1));
     const k = g.t * g.t * (3 - 2 * g.t);
     const mix = (a, b) => a + (b - a) * k;
-    this.orbit.target.copy(g.target).multiplyScalar(1 - k);
-    _s.set(mix(g.from.radius, g.to.radius), mix(g.from.phi, g.to.phi), mix(g.from.theta, g.to.theta)).makeSafe();
+    this.orbit.target.lerpVectors(g.target, g.end, k);
+    _s.set(g.from.radius * (g.to.radius / g.from.radius) ** k, mix(g.from.phi, g.to.phi), mix(g.from.theta, g.to.theta)).makeSafe();
     this.camera.position.setFromSpherical(_s).add(this.orbit.target);
     if (g.t === 1) this.glide = null;
   }
@@ -293,14 +396,32 @@ class App {
     this.sizeLens();
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.fov = innerWidth < innerHeight ? 50 : 40;
-    const [right, below] = this.options.covered;
-    if (right || below) this.camera.setViewOffset(innerWidth, innerHeight, right / 2, below / 2, innerWidth, innerHeight);
-    else this.camera.clearViewOffset();
+    if (this.shift[0] || this.shift[1]) this.camera.setViewOffset(innerWidth, innerHeight, ...this.shift, innerWidth, innerHeight);
+    this.makeRoom();
+    if (this.tour.on) this.tour.look();
     // Open with the whole detector in view on a narrow screen; once someone has
     // moved the camera, turning the phone leaves it where they put it.
-    if ((coarse.matches || embedded) && !this.held) this.camera.position.setLength(this.fitting());
+    if ((coarse.matches || embedded) && !this.held && !this.tour.on) this.camera.position.setLength(this.fitting());
     this.camera.updateProjectionMatrix();
   }
+
+  /** Keep the detector in the middle of what the words leave free. */
+  makeRoom() {
+    const [right, below] = this.options.covered;
+    this.room = [right / 2, below / 2];
+    if (calm.matches) this.stepRoom(1);
+  }
+
+  stepRoom(k) {
+    const { shift, room } = this;
+    if (shift[0] === room[0] && shift[1] === room[1]) return;
+    for (const c of [0, 1]) shift[c] = Math.abs(room[c] - shift[c]) < 0.5 ? room[c] : shift[c] + (room[c] - shift[c]) * k;
+    if (shift[0] || shift[1]) this.camera.setViewOffset(innerWidth, innerHeight, ...shift, innerWidth, innerHeight);
+    else this.camera.clearViewOffset();
+  }
+
+  shift = [0, 0]; // px, how far the view is moved over
+  room = [0, 0];
 
   // ── session ──────────────────────────────────────────────────────────────
 
@@ -309,6 +430,7 @@ class App {
     this.starting = true;
     $('error').textContent = '';
     this.options.toggle(false);
+    this.tour.end();
     let session;
     try {
       session = await navigator.xr.requestSession(mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['layers', 'hand-tracking'] });
@@ -337,6 +459,7 @@ class App {
   exit() { this.renderer.xr.getSession()?.end().catch(() => {}); }
 
   ended() {
+    this.tour.end();
     this.input.reset();
     this.pending = null;
     this.panel.visible = false;
@@ -352,6 +475,7 @@ class App {
       this.camera.quaternion.copy(this.saved.quaternion);
       this.camera.scale.setScalar(1);
     }
+    this.glide = null;
     this.orbit.enabled = true;
     this.resize();
     $('session').textContent = this.stats.summary();
@@ -372,11 +496,19 @@ class App {
         this.head.set(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z);
         const q = pose.transform.orientation;
         this.headQuat.set(q.x, q.y, q.z, q.w);
-        if (this.pending) { this.place(this.pending); this.pending = null; this.togglePanel(true); }
+        if (this.pending) {
+          if (this.tour.on) { this.tour.jump = true; this.tour.look(); } else this.place(this.pending);
+          this.pending = null;
+          this.togglePanel(true);
+        }
+        if (session.visibilityState === 'visible') this.tour.step(dt);
         if (session.visibilityState === 'visible') this.input.update(dt, frame, space, session);
       }
       if (this.stats.tick(time, session, this.renderer) && this.panel.visible) this.panel.setFps(this.stats.fps);
     } else if (this.orbit.enabled) {
+      this.tour.step(dt);
+      this.stepRoom(1 - Math.exp(-dt * 5));
+      if (this.tour.on) $('t-line').children[this.tour.i].firstChild.style.transform = `scaleX(${(this.tour.t / this.tour.stop.time).toFixed(4)})`;
       if (this.glide) this.stepGlide(dt);
       this.orbit.update(dt);
       this.watch(time);
@@ -432,7 +564,13 @@ class App {
   /** Set the detector down at a scale and stand the user in front of it. */
   place(name) {
     this.setWorld(name);
-    const { stand, look } = PLACES[name];
+    this.standAt(PLACES[name]);
+    if (this.panel.visible) this.placePanel();
+    this.changed();
+  }
+
+  /** Stand the user at `stand`, facing `look`, whichever way they had turned. */
+  standAt({ stand, look }) {
     const want = Math.atan2(stand[0] - look[0], stand[2] - look[2]);
     this.rig.rotation.y = want - this.headYaw();
     this.rig.position.set(0, 0, 0);
@@ -440,8 +578,6 @@ class App {
     const p = this.head.clone().applyMatrix4(this.rig.matrixWorld);
     this.rig.position.set(stand[0] - p.x, 0, stand[2] - p.z);
     this.rig.updateMatrixWorld();
-    if (this.panel.visible) this.placePanel();
-    this.changed();
   }
 
   setWorld(name) {
@@ -498,6 +634,7 @@ class App {
   }
 
   stepEvent(d) {
+    if (this.tour.on) { this.tour.go(this.tour.i + d); return; } // the same keys and buttons
     if (!this.events.length) return;
     this.eventIndex = (this.eventIndex + d + this.events.length) % this.events.length;
     this.showCurrent();
@@ -536,7 +673,7 @@ class App {
     this.detector.setCut(deg);
     this.shadow.stale = true;
     this.labels.setCut(deg);
-    this.labels.visible = this.showLabels && deg > 0;
+    this.labels.visible = this.showLabels && deg > 0 && !this.tour?.on;
     $('cut').value = deg;
     $('cutval').textContent = `${deg}°`;
     this.changed();

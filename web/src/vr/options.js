@@ -70,7 +70,7 @@ export class Options {
   get isOpen() { return !this.root.hidden; }
 
   toggle(on = !this.isOpen) {
-    if (on === this.isOpen) return;
+    if (on === this.isOpen || (on && this.app.tour.on)) return;
     this.root.hidden = !on;
     document.body.classList.toggle('options', on);
     $('open').setAttribute('aria-expanded', on);
@@ -79,8 +79,13 @@ export class Options {
     this.app.resize();
   }
 
-  /** Screen the options cover, so the detector can sit in the middle of the rest. */
+  /** Screen that words cover, so the detector can sit in the middle of the rest:
+   *  pixels on the right (negative: on the left), and at the bottom. */
   get covered() {
+    if (this.app.tour.on) {
+      const box = $('tour').getBoundingClientRect();
+      return innerWidth > innerHeight ? [-box.right, 0] : [0, innerHeight - box.top];
+    }
     if (!this.isOpen) return [0, 0];
     const { width, height } = this.root.getBoundingClientRect();
     return width < innerWidth - 1 ? [width, 0] : [0, height];

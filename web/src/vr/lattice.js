@@ -15,6 +15,8 @@ const PIER = [0.035, 0.034, 0.034];
 // Close in tone, like the detector: cool, neutral, a little warm.
 const SKIN = { focus: [0.085, 0.095, 0.115], defocus: [0.10, 0.10, 0.105], bend: [0.135, 0.10, 0.08] };
 
+const there = { value: 1 };
+
 export class Lattice extends Mesh {
   constructor() {
     const pos = [];
@@ -78,7 +80,7 @@ export class Lattice extends Mesh {
     const g = new BufferGeometry();
     for (const [name, data] of [['position', pos], ['normal', nor], ['aColor', col]]) g.setAttribute(name, new BufferAttribute(new Float32Array(data), 3));
     super(g, new ShaderMaterial({
-      uniforms: light,
+      uniforms: { ...light, uThere: there },
       vertexShader: /* glsl */ `
 attribute vec3 aColor;
 uniform mat4 uToLight;
@@ -95,6 +97,7 @@ void main() {
       fragmentShader: /* glsl */ `
 ${LIGHT}
 ${BACKDROP}
+uniform float uThere;
 varying vec3 vP, vEye, vN, vS, vColor;
 void main() {
   vec3 v = normalize(vEye - vP);
@@ -105,11 +108,12 @@ void main() {
   float under = mix(1.0, 0.35, smoothstep(0.0, -5.0, vP.y));
   vec3 c = shade(vP, n, v, vColor, 0.42, 0.55, sh, under);
   // The hall's light does not reach down the tunnel.
-  c = mix(backdrop(-v), c, exp(-max(away, 0.0) / 17.0));
+  c = mix(backdrop(-v), c, exp(-max(away, 0.0) / 17.0) * uThere);
   gl_FragColor = vec4(expose(c + haze(vEye, vP)), 1.0);
   gl_FragColor.rgb += grain();
 }`,
     }));
     this.frustumCulled = false;
+    this.there = there; // 0 lost in the dark … 1 as lit as it gets
   }
 }

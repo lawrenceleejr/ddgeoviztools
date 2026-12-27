@@ -9,7 +9,7 @@ export default defineConfig(({ command }) => ({
     target: 'es2022',
     sourcemap: false,
     assetsInlineLimit: 0,
-    rolldownOptions: { input: ['index.html', 'vr/index.html'] },
+    rolldownOptions: { input: ['index.html', 'vr/index.html', 'story.html'] },
   },
   server: { port: 5173, strictPort: true },
 }));
