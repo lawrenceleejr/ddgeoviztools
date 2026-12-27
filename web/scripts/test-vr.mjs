@@ -485,9 +485,14 @@ const tests = {
     const pinched = await state();
     near(pinched.d, seen.at(-1).d, 0.05, 'turning the phone lost the zoom');
     await page.setViewportSize({ width: 390, height: 844 });
+    // The touch below lands only once the page has laid itself out again.
+    await page.waitForFunction(() => innerWidth === 390 && document.getElementById('gl').clientWidth === 390);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    check(await page.evaluate(() => document.elementFromPoint(200, 420).id === 'gl'), 'the detector is not under the finger');
     await touch('touchStart', [[200, 420]]);
     for (let k = 1; k <= 6; k++) await touch('touchMove', [[200 + 15 * k, 420]]);
     await touch('touchEnd', []);
+    await page.waitForFunction((was) => Math.abs(app.orbit.getAzimuthalAngle() - was) > 0.2, pinched.turn, { timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(200);
     const turned = await state();
     check(Math.abs(turned.turn - pinched.turn) > 0.2, 'one finger does not turn the detector');
