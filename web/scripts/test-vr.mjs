@@ -463,29 +463,35 @@ const tests = {
     check(r === '1,1,1,0,0', r);
   },
 
-  async 'a phone sees the whole detector, turns it, and cannot zoom'() {
+  async 'on a phone, pinching moves the camera and never the page'() {
     const page = await open({ phone: true });
     const state = () => page.evaluate(() => ({ d: app.camera.position.length(), x: app.camera.position.x, page: visualViewport.scale, wide: document.documentElement.scrollWidth <= innerWidth }));
     const before = await state();
     check(before.wide, 'the page is wider than the phone');
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
-    for (const y of [420, 60]) { // over the detector, then over the page's text
+    const seen = [];
+    for (const y of [420, 125, 780]) { // over the detector, the title's buttons, the controls
       await touch('touchStart', [[180, y], [210, y]]);
       for (let k = 1; k <= 6; k++) await touch('touchMove', [[180 - 20 * k, y], [210 + 20 * k, y]]);
       await touch('touchEnd', []);
+      await page.waitForTimeout(300);
+      seen.push(await state());
+      near(seen.at(-1).page, 1, 1e-3, `pinch at ${y} zoomed the page`);
     }
+    check(seen[0].d < before.d * 0.8, `pinch did not bring the camera closer: ${before.d} → ${seen[0].d}`);
+    await page.setViewportSize({ width: 844, height: 390 });
     await page.waitForTimeout(200);
     const pinched = await state();
-    near(pinched.d, before.d, 1e-3, 'pinch changed the distance');
-    near(pinched.page, 1, 1e-3, 'pinch zoomed the page');
+    near(pinched.d, seen.at(-1).d, 0.05, 'turning the phone lost the zoom');
+    await page.setViewportSize({ width: 390, height: 844 });
     await touch('touchStart', [[200, 420]]);
     for (let k = 1; k <= 6; k++) await touch('touchMove', [[200 + 15 * k, 420]]);
     await touch('touchEnd', []);
     await page.waitForTimeout(200);
     const turned = await state();
-    check(Math.abs(turned.x - before.x) > 0.5, 'one finger does not turn the detector');
-    near(turned.d, before.d, 1e-3, 'turning changed the distance');
+    check(Math.abs(turned.x - pinched.x) > 0.3, 'one finger does not turn the detector');
+    near(turned.d, pinched.d, 0.05, 'turning changed the distance');
     clean(page);
   },
 

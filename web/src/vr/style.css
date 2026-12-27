@@ -1,9 +1,12 @@
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; overflow: hidden; touch-action: none; background: #0a0a0b; }
+/* It should feel like an app: no selection, no tap flash, no long-press menu. */
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+#error { -webkit-user-select: text; user-select: text; }
+html, body { height: 100%; overflow: hidden; touch-action: none; overscroll-behavior: none; background: #0a0a0b; }
 body { color: #f5eee6; font: 400 16px/1.5 Inter, sans-serif; }
 #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 header, footer { position: fixed; z-index: 1; left: max(24px, env(safe-area-inset-left)); right: 24px; pointer-events: none; }
-header { top: 24px; }
+header { top: max(24px, env(safe-area-inset-top)); }
 footer { bottom: max(20px, env(safe-area-inset-bottom)); }
 header > *, footer > * { max-width: 60ch; }
 header button, footer button, footer label { pointer-events: auto; }

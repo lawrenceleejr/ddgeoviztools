@@ -111,13 +111,12 @@ class App {
     this.orbit.minDistance = 0.3;
     this.orbit.maxDistance = 40;
     this.orbit.maxPolarAngle = 1.62;
-    // Touch turns the detector and never zooms: neither the view nor the page.
-    this.orbit.touches.TWO = null;
-    addEventListener('gesturestart', (e) => e.preventDefault()); // iOS ignores the viewport tag
+    // Pinching moves the camera, never the page. iOS ignores the viewport tag.
+    for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
     // The camera drifts until someone takes hold of it.
     this.orbit.autoRotate = !calm.matches;
     this.orbit.autoRotateSpeed = 0.25;
-    this.orbit.addEventListener('start', () => { this.orbit.autoRotate = false; });
+    this.orbit.addEventListener('start', () => { this.orbit.autoRotate = false; this.held = true; });
     this.setCut(90);
     this.setWorld('life');
     this.studio.setRoom(true, FLAT_FLOOR);
@@ -196,8 +195,9 @@ class App {
     this.sizeLens();
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.fov = innerWidth < innerHeight ? 50 : 40;
-    // A phone cannot zoom, so the whole detector has to fit its width.
-    if (coarse.matches) this.camera.position.setLength(Math.max(18.4, 13.5 / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect)));
+    // Open with the whole detector in view on a narrow screen; once someone has
+    // moved the camera, turning the phone leaves it where they put it.
+    if (coarse.matches && !this.held) this.camera.position.setLength(Math.max(18.4, 15 / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect)));
     this.camera.updateProjectionMatrix();
   }
 
