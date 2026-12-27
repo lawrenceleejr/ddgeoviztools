@@ -149,7 +149,7 @@ export class Panel extends Group {
     button('home', 'Recentre', L, H - 26, () => app.place(app.scaleName));
     button('hide', 'Hide', L + 136, H - 26, () => app.togglePanel(false));
     button('exit', 'Exit', L + 222, H - 26, () => app.exit());
-    text('Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
+    text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
     this.tex.needsUpdate = true;
     this.setHover(this.targets.find((t) => t.id === this.hover?.id) ?? null, true);
   }

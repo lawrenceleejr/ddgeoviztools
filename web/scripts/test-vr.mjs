@@ -548,7 +548,7 @@ const tests = {
       const get = (f) => page.evaluate(f);
       check(await get(() => {
         const shown = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; };
-        return ['music', 'volume', 'open', 'full', 'cut', 'next'].every((id) => shown(document.getElementById(id))) && shown(document.querySelector('footer small'));
+        return ['music', 'volume', 'open', 'full', 'cut', 'next'].every((id) => shown(document.getElementById(id))) && shown(document.querySelector('footer small')) && document.querySelector('footer small a').href === 'https://arxiv.org/abs/2502.00181';
       }), 'a control or the credit is off the screen');
       await press('#full');
       await page.waitForFunction(() => document.fullscreenElement);

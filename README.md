@@ -570,6 +570,8 @@ own page**, or paste this:
 The magnets around the detector are the 10 TeV interaction region v09 from
 [MINT](https://github.com/jchoi55/MINT) (MIT licence, © 2026 Matheus Hostert).
 
+The detector is described in [arXiv:2502.00181](https://arxiv.org/abs/2502.00181).
+
 ### A custom domain
 
 The site works at the root of a domain without changes. For
