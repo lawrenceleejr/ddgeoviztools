@@ -174,7 +174,7 @@ class App {
     $('error').textContent = '';
     let session;
     try {
-      session = await navigator.xr.requestSession(mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['layers'] });
+      session = await navigator.xr.requestSession(mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['layers', 'hand-tracking'] });
       session.addEventListener('end', () => this.ended());
       const ar = session.environmentBlendMode && session.environmentBlendMode !== 'opaque';
       this.saved = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone() };

@@ -34,7 +34,11 @@ function inPage() {
       const poll = () => (app.stats.frames + app.tests - from >= n ? done() : setTimeout(poll, 5));
       poll();
     }),
-    eye: () => { const e = app.renderer.xr.getCamera().matrixWorld.elements; return { x: e[12], y: e[13], z: e[14], fx: -e[8], fy: -e[9], fz: -e[10] }; },
+    /** Midpoint of the two eyes: three.js sets its combined camera behind them. */
+    eye: () => {
+      const [e, r] = app.renderer.xr.getCamera().cameras.map((c) => c.matrixWorld.elements);
+      return { x: (e[12] + r[12]) / 2, y: (e[13] + r[13]) / 2, z: (e[14] + r[14]) / 2, fx: -e[8], fy: -e[9], fz: -e[10] };
+    },
     async tap(hand, id) { const c = xrd.controllers[hand]; c.updateButtonValue(id, 1); await t.frames(); c.updateButtonValue(id, 0); await t.frames(); },
     /** Point a controller at a panel button from where the hand is. */
     aim(hand, id) {
@@ -54,7 +58,7 @@ function inPage() {
   };
 }
 
-async function open({ sw = 'block', route } = {}) {
+async function open({ sw = 'block', route, small = !shots } = {}) {
   const context = await browser.newContext({ viewport: { width: 640, height: 400 }, serviceWorkers: sw });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -70,13 +74,18 @@ async function open({ sw = 'block', route } = {}) {
   await page.addInitScript(inPage);
   await page.goto(URL_);
   await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error);
-  await page.evaluate(() => {
+  await page.evaluate((small) => {
     // Software rendering is far slower than 250 ms a frame at times, which the
     // app rightly does not count; count every frame here instead.
     app.tests = 0;
-    const update = app.input?.update;
-    if (update) app.input.update = function (...a) { app.tests++; return update.apply(this, a); };
-  });
+    if (!app.input) return;
+    // The checks are about behaviour, not pixels: draw few of them.
+    const resize = app.resize.bind(app);
+    app.resize = () => { resize(); if (!small || app.renderer.xr.isPresenting) return; app.renderer.setPixelRatio(1); app.renderer.setSize(160, 100, false); };
+    app.resize();
+    const update = app.input.update;
+    app.input.update = function (...a) { app.tests++; return update.apply(this, a); };
+  }, small);
   return page;
 }
 
