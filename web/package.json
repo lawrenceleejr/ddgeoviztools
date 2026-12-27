@@ -6,10 +6,12 @@
   "description": "Scroll-driven exploded view of the MAIA muon-collider detector",
   "scripts": {
     "models": "node scripts/build-models.mjs",
+    "vr:model": "node scripts/build-vr-model.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --port 4173 --strictPort",
-    "shots": "node scripts/screenshots.mjs"
+    "shots": "node scripts/screenshots.mjs",
+    "vr:test": "node scripts/test-vr.mjs"
   },
   "dependencies": {
     "@gltf-transform/core": "^4.5.0",
@@ -20,6 +22,7 @@
     "vite": "^8.2.2"
   },
   "devDependencies": {
+    "iwer": "^2.10.0",
     "playwright": "^1.56.1"
   }
 }

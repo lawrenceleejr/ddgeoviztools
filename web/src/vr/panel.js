@@ -1,0 +1,178 @@
+// The in-headset panel: text only, one canvas texture that is redrawn when
+// something changes and never otherwise. Hover moves a separate thin rule, so
+// pointing around costs no texture upload.
+import {
+  CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Raycaster, Vector3, Matrix4,
+  LinearMipmapLinearFilter, DoubleSide,
+} from 'three';
+import { COLORS } from './event.js';
+
+const W = 560;
+const H = 640;
+const DPR = 2;
+const M = 0.001; // metres per canvas unit
+const INK = '#f2f3f5';
+const DIM = '#7d828c';
+const SANS = 'Inter, sans-serif';
+const MONO = '"IBM Plex Mono", monospace';
+
+export class Panel extends Group {
+  constructor(app) {
+    super();
+    this.app = app;
+    this.targets = [];
+    this.hover = null;
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = W * DPR;
+    this.canvas.height = H * DPR;
+    this.tex = new CanvasTexture(this.canvas);
+    this.tex.colorSpace = 'srgb';
+    this.tex.minFilter = LinearMipmapLinearFilter;
+    this.tex.anisotropy = 4;
+    this.face = new Mesh(new PlaneGeometry(W * M, H * M), new MeshBasicMaterial({ map: this.tex, side: DoubleSide }));
+    this.rule = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: 0xffffff }));
+    this.rule.visible = false;
+
+    // Frame rate has its own tiny texture; it changes once a second.
+    this.fpsCanvas = document.createElement('canvas');
+    this.fpsCanvas.width = 256;
+    this.fpsCanvas.height = 48;
+    this.fpsTex = new CanvasTexture(this.fpsCanvas);
+    this.fpsTex.colorSpace = 'srgb';
+    this.fps = new Mesh(new PlaneGeometry(128 * M, 24 * M), new MeshBasicMaterial({ map: this.fpsTex }));
+    this.fps.position.set((W / 2 - 96) * M, (-H / 2 + 28) * M, 0.0008);
+    this.add(this.face, this.rule, this.fps);
+    this.ray = new Raycaster();
+    this.point = new Vector3();
+    this.inv = new Matrix4();
+    this.setFps(0);
+    this.draw();
+  }
+
+  draw() {
+    const { app } = this;
+    const c = this.canvas.getContext('2d');
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    c.fillStyle = '#0d0f13';
+    c.fillRect(0, 0, W, H);
+    this.targets = [];
+    const L = 32;
+    const text = (s, x, y, { size = 20, color = INK, font = SANS, weight = 400, align = 'left' } = {}) => {
+      c.font = `${weight} ${size}px ${font}`;
+      c.fillStyle = color;
+      c.textAlign = align;
+      c.textBaseline = 'alphabetic';
+      c.fillText(s, x, y);
+      return c.measureText(s).width;
+    };
+    const button = (id, s, x, y, run, { on = true, w = 0 } = {}) => {
+      const tw = text(s, x, y, { color: on ? INK : DIM, size: 21, weight: 500 });
+      const width = w || tw;
+      this.targets.push({ id, x: x - 10, y: y - 32, w: width + 20, h: 46, run, line: [x, y + 8, tw] });
+    };
+    const rule = (y) => { c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(L, y, W - 2 * L, 1); };
+
+    const ev = app.event;
+    if (ev) {
+      text(`Event ${app.eventIndex + 1} of ${app.events.length}`, L, 52, { size: 28, weight: 500 });
+      text(app.eventName, W - L, 52, { size: 15, color: DIM, align: 'right' });
+      let x = L;
+      const stat = (n, unit, color) => {
+        x += text(String(n), x, 88, { size: 19, font: MONO, color }) + 7;
+        x += text(unit, x, 88, { size: 17, color: DIM }) + 22;
+      };
+      stat(ev.tracks, 'tracks', INK);
+      stat(ev.hits.length, 'hits', COLORS.hit);
+      stat(ev.energy.toFixed(0), 'GeV', COLORS.hit);
+      x = L;
+      for (const [s, color] of [['positive', COLORS.positive], ['negative', COLORS.negative], ['neutral', COLORS.neutral]]) {
+        x += text(s, x, 114, { size: 16, color }) + 16;
+      }
+      button('prev', '‹ Previous', L, 158, () => app.stepEvent(-1), { w: 130 });
+      button('next', 'Next ›', L + 176, 158, () => app.stepEvent(1), { w: 110 });
+    } else {
+      text('No event loaded', L, 52, { size: 28, weight: 500, color: DIM });
+    }
+    rule(182);
+
+    const row = (title, y, options) => {
+      text(title, L, y, { size: 16, color: DIM });
+      let x = 132;
+      for (const [id, s, on, run] of options) {
+        button(id, s, x, y, run, { on });
+        c.font = `500 21px ${SANS}`;
+        x += c.measureText(s).width + 28;
+      }
+    };
+    row('Cutaway', 222, [0, 45, 90, 135, 180].map((d) => [`cut${d}`, `${d}°`, app.cut === d, () => app.setCut(d)]));
+    row('Scale', 270, [
+      ['life', 'Life-size', app.scaleName === 'life', () => app.place('life')],
+      ['table', 'Table-top 1:10', app.scaleName === 'table', () => app.place('table')],
+    ]);
+    rule(294);
+
+    const items = [
+      ...app.groups.map((g, i) => [`g${i}`, g.label, app.shown[i], () => app.toggleGroup(i), `rgb(${g.rgb})`]),
+      ['event', 'Event', app.showEvent, () => app.toggleEvent(), COLORS.hit],
+      ['labels', 'Labels', app.showLabels, () => app.toggleLabels(), INK],
+    ];
+    const rows = Math.ceil(items.length / 2);
+    items.forEach(([id, s, on, run, color], i) => {
+      const x = L + Math.floor(i / rows) * 252;
+      const y = 334 + (i % rows) * 42;
+      c.fillStyle = color;
+      c.globalAlpha = on ? 1 : 0.25;
+      c.fillRect(x, y - 14, 14, 14);
+      c.globalAlpha = 1;
+      button(id, s, x + 26, y, run, { on, w: 190 });
+    });
+
+    rule(570);
+    button('home', 'Recentre', L, H - 26, () => app.place(app.scaleName));
+    button('hide', 'Hide', L + 136, H - 26, () => app.togglePanel(false));
+    button('exit', 'Exit', L + 222, H - 26, () => app.exit());
+    this.tex.needsUpdate = true;
+    this.setHover(this.targets.find((t) => t.id === this.hover?.id) ?? null, true);
+  }
+
+  setFps(n) {
+    const c = this.fpsCanvas.getContext('2d');
+    c.fillStyle = '#0d0f13';
+    c.fillRect(0, 0, 256, 48);
+    c.font = `400 30px ${MONO}`;
+    c.textAlign = 'right';
+    c.fillStyle = DIM;
+    c.fillText(n ? `${n} fps` : '', 250, 34);
+    this.fpsTex.needsUpdate = true;
+  }
+
+  setHover(t, force = false) {
+    if (t === this.hover && !force) return;
+    this.hover = t;
+    this.rule.visible = !!t;
+    if (!t) return;
+    const [x, y, w] = t.line;
+    this.rule.scale.set(w * M, 2 * M, 1);
+    this.rule.position.set((x + w / 2 - W / 2) * M, (H / 2 - y) * M, 0.0008);
+  }
+
+  /** Distance to the panel along a world ray (or Infinity), and what it hits. */
+  hit(origin, dir) {
+    if (!this.visible) return null;
+    this.inv.copy(this.matrixWorld).invert();
+    const o = this.point.copy(origin).applyMatrix4(this.inv);
+    const d = _d.copy(dir).transformDirection(this.inv);
+    if (Math.abs(d.z) < 1e-6) return null;
+    const t = -o.z / d.z;
+    if (t <= 0) return null;
+    const x = (o.x + d.x * t) / M + W / 2;
+    const y = H / 2 - (o.y + d.y * t) / M;
+    if (x < 0 || x > W || y < 0 || y > H) return null;
+    _hit.distance = t * this.scale.x;
+    _hit.target = this.targets.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) ?? null;
+    return _hit;
+  }
+}
+
+const _d = new Vector3();
+const _hit = { distance: 0, target: null };
