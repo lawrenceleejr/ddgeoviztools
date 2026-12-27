@@ -43,6 +43,7 @@ export function parseEvent(json) {
   return {
     number: json.event_number ?? 0,
     run: json.run_number ?? 0,
+    title: typeof json.description === 'string' ? json.description.slice(0, 60) : '',
     tracks,
     hits,
     lines,
@@ -113,7 +114,9 @@ void main() {
   // Radii are in metres of detector but never thinner than ~2 px on a headset,
   // so tracks stay crisp from across the hall and at table scale.
   float far = -(modelViewMatrix * vec4(position, 1.0)).z / length(modelMatrix[0].xyz);
-  vP = position + aSide * max(aArc.y, far * 0.0012);
+  // Fine as a hair at the collision, where they crowd, and full by 1.4 m out.
+  float taper = mix(0.28, 1.0, min(length(position) / 1.4, 1.0));
+  vP = position + aSide * max(aArc.y, far * 0.0012) * taper;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
   vEye = cameraLocal();
   // A wire two pixels wide has no room for a highlight: it would break into

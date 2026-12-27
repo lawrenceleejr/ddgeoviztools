@@ -84,6 +84,7 @@ export class Panel extends Group {
       stat(ev.tracks, 'tracks', INK);
       stat(ev.hits.length, 'hits', COLORS.hit);
       stat(ev.energy.toFixed(0), 'GeV', COLORS.hit);
+      text(ev.title.slice(0, 26), W - L, 88, { size: 17, align: 'right' });
       x = L;
       for (const [s, color] of [['positive', COLORS.positive], ['negative', COLORS.negative], ['neutral', COLORS.neutral]]) {
         x += text(s, x, 114, { size: 16, color }) + 16;

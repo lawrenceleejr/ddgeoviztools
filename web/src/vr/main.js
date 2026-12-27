@@ -2,7 +2,7 @@
 // start, so the first frame the headset shows is already the detector.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Color, Vector3, Euler, Quaternion,
-  Matrix4,
+  Matrix4, Spherical,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadDetector, Detector } from './detector.js';
@@ -14,9 +14,10 @@ import { FrameStats } from './stats.js';
 import { light, Shadow } from './light.js';
 import { Studio } from './studio.js';
 import { Lens } from './lens.js';
+import { Options } from './options.js';
 
-const BASE = import.meta.env.BASE_URL;
-const EVENTS = ['event_0000.json', 'event_0001.json', 'event_0002.json'];
+const BASE = new URL('../', location.href).href; // the site may move to another address
+const EVENTS = Array.from({ length: 10 }, (_, i) => `event_000${i}.json`);
 const VOID = new Color('#0a0a0b');
 const OVERLAY = 3; // layer of the labels, which the lens must not blur
 const coarse = matchMedia('(pointer: coarse)');
@@ -24,8 +25,11 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const WALK = 2.5; // m/s
 const RISE = 1.5;
 const FLAT_FLOOR = -5.98; // the page shows the whole detector; in VR the floor is where you stand
-const forceLens = new URLSearchParams(location.search).has('lens');
+const query = new URLSearchParams(location.search);
+const embedded = query.has('embed'); // a small view inside someone else's page
 const $ = (id) => document.getElementById(id);
+const _v = new Vector3();
+const _s = new Spherical();
 
 // Where the user stands, and how the detector is set down, for each scale.
 // The detector's opening faces +x.
@@ -116,11 +120,14 @@ class App {
     // The camera drifts until someone takes hold of it.
     this.orbit.autoRotate = !calm.matches;
     this.orbit.autoRotateSpeed = 0.25;
-    this.orbit.addEventListener('start', () => { this.orbit.autoRotate = false; this.held = true; });
+    this.orbit.addEventListener('start', () => { this.hold(); });
+    this.options = new Options(this);
     this.setCut(90);
     this.setWorld('life');
     this.studio.setRoom(true, FLAT_FLOOR);
-    this.lensOn = !new URLSearchParams(location.search).has('nolens');
+    this.lensOn = !query.has('nolens');
+    this.keepLens = query.has('lens');
+    this.fine = true;
     this.slow = 0;
     this.focus = calm.matches ? 0 : 4; // the opening focus pull starts here
     this.showCurrent();
@@ -152,7 +159,7 @@ class App {
     $('cut').oninput = (e) => this.setCut(Number(e.target.value));
     $('file').onchange = (e) => this.openFiles([...e.target.files]).finally(() => { e.target.value = ''; });
     addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target.matches?.('input[type=range], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'ArrowRight') this.stepEvent(1);
       if (e.key === 'ArrowLeft') this.stepEvent(-1);
     });
@@ -162,6 +169,79 @@ class App {
       $(id).onclick = () => this.start(mode);
     }
     $('noxr').hidden = !($('vr').hidden && $('ar').hidden);
+    this.embed();
+  }
+
+  /** Full screen shows the whole page, options and all; an embed shrinks back. */
+  embed() {
+    const root = document.documentElement;
+    const can = document.fullscreenEnabled;
+    $('full').hidden = !can;
+    $('full').onclick = $('bigger').onclick = () => this.fullScreen();
+    if (!can) $('bigger').textContent = 'Open';
+    document.addEventListener('fullscreenchange', () => {
+      const on = !!document.fullscreenElement;
+      $('full').textContent = on ? 'Leave full screen' : 'Full screen';
+      if (!embedded) return;
+      if (!on) this.options.toggle(false);
+      root.classList.toggle('embed', !on);
+      this.resize();
+    });
+    if (!embedded) return;
+    // The page around it must keep scrolling: the wheel and an upward swipe are
+    // its own. Pinching, and the wheel with Ctrl, still move the camera.
+    document.addEventListener('wheel', (e) => { if (root.classList.contains('embed') && !e.ctrlKey) e.stopPropagation(); }, { capture: true });
+    $('gl').style.touchAction = 'pan-y';
+    new IntersectionObserver(([e]) => { this.onScreen = e.isIntersecting; }).observe($('gl'));
+  }
+
+  fullScreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.fullscreenEnabled) document.documentElement.requestFullscreen().catch((e) => console.warn(e));
+    else open(new URL('./', location.href), '_blank', 'noopener'); // iPhones have no full screen for pages
+  }
+
+  onScreen = true;
+
+  changed() { this.panel.draw(); this.options?.sync(); }
+
+  /** Someone has taken the camera. */
+  hold() { this.orbit.autoRotate = false; this.held = true; this.glide = null; this.options.sync(); }
+
+  /** Move the camera to look at the collision from `at`, without a cut. */
+  view(at) {
+    this.hold();
+    const to = new Spherical().setFromVector3(_v.fromArray(at));
+    to.radius = Math.max(to.radius, to.radius > 10 ? this.fitting() : 0);
+    const from = new Spherical().setFromVector3(_v.copy(this.camera.position).sub(this.orbit.target));
+    to.theta = from.theta + Math.atan2(Math.sin(to.theta - from.theta), Math.cos(to.theta - from.theta)); // the short way round
+    this.glide = { t: calm.matches ? 1 : 0, from, to, target: this.orbit.target.clone() };
+  }
+
+  stepGlide(dt) {
+    const g = this.glide;
+    g.t = Math.min(1, g.t + dt / 0.9);
+    const k = g.t * g.t * (3 - 2 * g.t);
+    const mix = (a, b) => a + (b - a) * k;
+    this.orbit.target.copy(g.target).multiplyScalar(1 - k);
+    _s.set(mix(g.from.radius, g.to.radius), mix(g.from.phi, g.to.phi), mix(g.from.theta, g.to.theta)).makeSafe();
+    this.camera.position.setFromSpherical(_s).add(this.orbit.target);
+    if (g.t === 1) this.glide = null;
+  }
+
+  setLens(on) { this.lensOn = this.keepLens = on; this.slow = 0; this.changed(); }
+  setFine(on) { this.fine = on; light.uFine.value = on ? 1 : 0; this.changed(); }
+  setHaze(on) { this.studio.haze = on; this.studio.setRoom(true, FLAT_FLOOR); this.changed(); }
+
+  savePicture() {
+    this.draw(this.lensOn); // the canvas is only readable straight after a frame
+    this.renderer.domElement.toBlob((blob) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `MAIA event ${this.eventIndex + 1}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    });
   }
 
   async openFiles(files) {
@@ -188,6 +268,9 @@ class App {
     document.body.dataset.error = 'true';
   }
 
+  /** The distance at which the detector fits the width of the screen. */
+  fitting() { return Math.max(18.4, 15 / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect)); }
+
   resize() {
     if (this.renderer.xr.isPresenting) return;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -195,9 +278,12 @@ class App {
     this.sizeLens();
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.fov = innerWidth < innerHeight ? 50 : 40;
+    const [right, below] = this.options.covered;
+    if (right || below) this.camera.setViewOffset(innerWidth, innerHeight, right / 2, below / 2, innerWidth, innerHeight);
+    else this.camera.clearViewOffset();
     // Open with the whole detector in view on a narrow screen; once someone has
     // moved the camera, turning the phone leaves it where they put it.
-    if (coarse.matches && !this.held) this.camera.position.setLength(Math.max(18.4, 15 / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect)));
+    if ((coarse.matches || embedded) && !this.held) this.camera.position.setLength(this.fitting());
     this.camera.updateProjectionMatrix();
   }
 
@@ -207,6 +293,7 @@ class App {
     if (this.starting || this.renderer.xr.isPresenting) return;
     this.starting = true;
     $('error').textContent = '';
+    this.options.toggle(false);
     let session;
     try {
       session = await navigator.xr.requestSession(mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['layers', 'hand-tracking'] });
@@ -238,7 +325,7 @@ class App {
     this.pending = null;
     this.panel.visible = false;
     this.studio.setRoom(true, FLAT_FLOOR);
-    light.uFine.value = 1;
+    light.uFine.value = this.fine ? 1 : 0;
     this.scene.background = VOID;
     this.rig.position.set(0, 0, 0);
     this.rig.rotation.set(0, 0, 0);
@@ -256,6 +343,7 @@ class App {
   // ── frame ────────────────────────────────────────────────────────────────
 
   frame(time, frame) {
+    if (!frame && !this.onScreen) return; // scrolled out of the page around it
     // After a pause (headset off, system menu) carry on without a jump.
     const dt = Math.min(0.05, Math.max(0, (time - this.last) / 1000));
     this.last = time;
@@ -272,6 +360,7 @@ class App {
       }
       if (this.stats.tick(time, session, this.renderer) && this.panel.visible) this.panel.setFps(this.stats.fps);
     } else if (this.orbit.enabled) {
+      if (this.glide) this.stepGlide(dt);
       this.orbit.update(dt);
       this.watch(time);
     }
@@ -312,9 +401,9 @@ class App {
   watch(time) {
     const ms = time - (this.seen ?? time);
     this.seen = time;
-    if (!this.lensOn || forceLens || ms <= 0 || ms > 1000 || document.hidden) return;
+    if (!this.lensOn || this.keepLens || ms <= 0 || ms > 1000 || document.hidden) return;
     this.slow = Math.max(0, this.slow + (ms > 34 ? ms : -ms));
-    if (this.slow > 2000) this.lensOn = false;
+    if (this.slow > 2000) { this.lensOn = false; this.changed(); }
   }
 
   head = new Vector3(0, 1.6, 0); // in rig space
@@ -334,7 +423,7 @@ class App {
     this.rig.position.set(stand[0] - p.x, 0, stand[2] - p.z);
     this.rig.updateMatrixWorld();
     if (this.panel.visible) this.placePanel();
-    this.panel.draw();
+    this.changed();
   }
 
   setWorld(name) {
@@ -401,10 +490,10 @@ class App {
     this.events[this.eventIndex]?.view.play();
     const ev = this.event;
     $('event').textContent = ev
-      ? `Event ${this.eventIndex + 1} of ${this.events.length} · ${ev.tracks} tracks · ${ev.hits.length} hits · ${ev.energy.toFixed(0)} GeV`
+      ? `Event ${this.eventIndex + 1} of ${this.events.length} · ${ev.title ? `${ev.title} · ` : ''}${ev.tracks} tracks · ${ev.hits.length} hits · ${ev.energy.toFixed(0)} GeV`
       : 'No event loaded';
     $('source').textContent = this.eventName;
-    this.panel.draw();
+    this.changed();
   }
 
   toggleEvent() { this.showEvent = !this.showEvent; this.showCurrent(); }
@@ -413,7 +502,7 @@ class App {
     this.shown[i] = !this.shown[i];
     this.detector.setVisible(i, this.shown[i]);
     this.shadow.stale = true;
-    this.panel.draw();
+    this.changed();
   }
 
   toggleLabels() { this.showLabels = !this.showLabels; this.setCut(this.cut); }
@@ -426,7 +515,7 @@ class App {
     this.labels.visible = this.showLabels && deg > 0;
     $('cut').value = deg;
     $('cutval').textContent = `${deg}°`;
-    this.panel.draw();
+    this.changed();
   }
 }
 
@@ -438,7 +527,7 @@ app.init().catch((e) => {
   app.fail(`The detector could not be loaded (${e.message}). Check the connection and reload.`);
 });
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if (!embedded && 'serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register(`${BASE}vr/sw.js`).then(saveOffline).catch((e) => console.warn('offline copy unavailable', e));
 }
 

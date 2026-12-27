@@ -13,6 +13,7 @@ self.addEventListener('fetch', (e) => {
     const cache = await caches.open(CACHE);
     const saved = await cache.match(request, { ignoreVary: true });
     const fresh = fetch(request).then((r) => {
+      if (r.type === 'opaqueredirect') return r; // the site has moved: follow it
       if (r.status === 200) cache.put(request, r.clone()).catch(() => {});
       return r.ok ? r : saved ?? r; // a failing server must not beat a good copy
     });

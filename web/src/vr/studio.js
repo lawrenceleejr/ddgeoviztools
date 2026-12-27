@@ -150,10 +150,12 @@ export class Studio extends Group {
   }
 
   /** `on` is false over passthrough: the user's own room is the studio. */
+  haze = true; // light and dust in the air
+
   setRoom(on, floorY) {
     this.visible = on;
-    this.dust.visible = on;
-    light.uHaze.value = on ? 1 : 0;
+    this.dust.visible = on && this.haze;
+    light.uHaze.value = on && this.haze ? 1 : 0;
     this.floor.position.y = floorY;
   }
 

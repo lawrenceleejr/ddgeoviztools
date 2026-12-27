@@ -10,6 +10,7 @@ header { top: max(24px, env(safe-area-inset-top)); }
 footer { bottom: max(20px, env(safe-area-inset-bottom)); }
 header > *, footer > * { max-width: 60ch; }
 header button, footer button, footer label { pointer-events: auto; }
+body.options footer { right: 384px; }
 h1 { font: 300 41px/1.05 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02em; }
 .title { display: flex; align-items: center; gap: 18px; }
 .title a { display: block; pointer-events: auto; }
@@ -17,7 +18,7 @@ h1 { font: 300 41px/1.05 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02
 p:empty { display: none; }
 #status, #noxr, #session, .dim { color: #a89f96; }
 #error { color: #ff9b7a; }
-button {
+button, .row a {
   font: 500 16px Inter, sans-serif; color: inherit; background: none; border: 0;
   padding: 12px 0; margin-right: 24px; min-height: 44px; cursor: pointer;
   text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 6px;
@@ -32,3 +33,53 @@ input[type='range'] { accent-color: #f5eee6; width: 150px; }
 output { font: 400 15px 'IBM Plex Mono', monospace; min-width: 4ch; }
 .file { cursor: pointer; font-weight: 500; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 6px; }
 .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+/* Options: a column beside the detector, or a sheet below it on a phone. */
+#options {
+  position: fixed; z-index: 2; top: 0; right: 0; bottom: 0; width: 360px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) 24px;
+  background: rgba(10, 10, 11, 0.88); font-size: 15px; scrollbar-width: thin; scrollbar-color: #4a4540 transparent;
+}
+#options .top { display: flex; justify-content: space-between; align-items: baseline; }
+#options .top button { margin: 0; }
+h2 { font: 300 28px/1.1 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02em; }
+h3, th { font: 400 15px/1.5 Inter, sans-serif; color: #a89f96; text-align: left; }
+#options section { border-top: 1px solid rgba(255, 255, 255, 0.14); padding: 12px 0 8px; }
+#options button, #options .row a { font-size: 15px; margin-right: 12px; padding: 10px 0; }
+#options table { width: 100%; border-collapse: collapse; }
+#options td { padding: 0; }
+#options th + th, #options td + td { text-align: right; width: 58px; }
+#options td + td { font: 400 14px 'IBM Plex Mono', monospace; color: #a89f96; }
+#options td button { width: 100%; margin: 0; padding: 5px 0; min-height: 32px; text-align: left; }
+[aria-pressed] { text-decoration-color: transparent; }
+[aria-pressed='false'] { color: #a89f96; font-weight: 400; }
+[aria-pressed='true'] { text-decoration-color: #f5eee6; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; }
+.checks.wide { grid-template-columns: 1fr; }
+.checks label { margin: 0; min-height: 34px; cursor: pointer; }
+input[type='checkbox'] { width: 16px; height: 16px; accent-color: #f5eee6; }
+textarea {
+  width: 100%; margin-top: 8px; padding: 8px 10px; resize: none; color: inherit; background: none; border: 1px solid rgba(255, 255, 255, 0.22);
+  font: 400 12px/1.5 'IBM Plex Mono', monospace; -webkit-user-select: text; user-select: text;
+}
+@media (pointer: coarse) {
+  #options td button, .checks label { min-height: 44px; }
+  textarea { font-size: 16px; } /* smaller type makes iOS zoom the page on focus */
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  #options { top: auto; left: 0; width: auto; height: 56vh; height: 56dvh; padding-top: 12px; background: rgba(10, 10, 11, 0.94); }
+  body.options footer { display: none; }
+}
+
+/* A small view inside another page. */
+#credit { display: none; }
+.embed, .embed body { overscroll-behavior: auto; touch-action: pan-y; }
+.embed header { top: 12px; left: 14px; }
+.embed .title { gap: 10px; }
+.embed .title img { width: 31px; height: 38px; }
+.embed h1 { font-size: 24px; }
+.embed footer, .embed .enter, .embed #noxr, .embed #session, .embed #options { display: none; }
+.embed #credit { position: fixed; z-index: 1; left: 14px; right: 14px; bottom: 6px; display: flex; align-items: baseline; gap: 10px; font-size: 13px; pointer-events: none; }
+#credit a, #credit button { pointer-events: auto; font-size: 13px; color: inherit; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 4px; }
+#credit small { font-size: 9px; color: #a89f96; white-space: nowrap; }
+#credit button { margin: 0 0 0 auto; padding: 10px 0; white-space: nowrap; }

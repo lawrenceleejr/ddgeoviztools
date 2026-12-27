@@ -552,9 +552,28 @@ one visit it also opens without a network.
 | Cutaway on, off | X | panel |
 | Panel on, off | Y | tap a pinch to bring it back |
 
-The three events are generated samples. To see your own, convert them with
-`ColliderVis/Tools/edm4hep_to_json.py` and choose **Open event files** on the
-page before entering VR. The files stay in the browser.
+On a laptop or a phone, **Options** has the event list, cutaway, detector parts,
+viewpoints, picture settings, full screen and *Save picture*.
+
+The ten events are illustrations from a small generator (`npm run vr:events`),
+not simulation. To see your own, convert them with
+`ColliderVis/Tools/edm4hep_to_json.py` and choose **Options → Open event files**
+before entering VR. The files stay in the browser.
+
+To put MAIA on another page, copy the snippet under **Options → Put MAIA on your
+own page**, or paste this:
+
+```html
+<iframe src="https://lawrenceleejr.github.io/ddgeoviztools/vr/?embed" title="MAIA, a muon collider detector, in 3D" loading="lazy" allow="fullscreen *; xr-spatial-tracking *" style="width:100%;max-width:720px;aspect-ratio:4/3;border:0"></iframe>
+```
+
+### A custom domain
+
+The site works at the root of a domain without changes. For
+`maiavr.muoncollider.us`: add a DNS `CNAME` record `maiavr` →
+`lawrenceleejr.github.io`, set the domain under *Settings → Pages → Custom
+domain*, and turn on *Enforce HTTPS* once GitHub offers it (WebXR needs HTTPS).
+The old addresses then redirect.
 
 ```bash
 cd web

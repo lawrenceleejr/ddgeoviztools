@@ -16,12 +16,13 @@
     <link rel="icon" type="image/png" href="/vr/icon-192.png" />
     <link rel="stylesheet" href="/fonts/fonts.css" />
     <link rel="stylesheet" href="/src/vr/style.css" />
+    <script>if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');</script>
   </head>
   <body>
     <canvas id="gl" aria-label="The MAIA detector with a collision event; drag to orbit"></canvas>
     <header>
       <div class="title">
-        <a href="https://www.muoncollider.us/"><img src="/vr/usmcc.png" width="52" height="64" alt="US Muon Collider Collaboration" /></a>
+        <a href="https://www.muoncollider.us/" target="_blank" rel="noopener"><img src="/vr/usmcc.png" width="52" height="64" alt="US Muon Collider Collaboration" /></a>
         <h1>MAIA</h1>
       </div>
       <p id="status" role="status">Loading</p>
@@ -39,9 +40,49 @@
         <button id="prev">‹ Previous</button>
         <button id="next">Next ›</button>
         <label>Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
-        <label class="file">Open event files<input id="file" type="file" accept=".json,application/json" multiple /></label>
+        <button id="open" aria-expanded="false" aria-controls="options">Options</button>
       </p>
     </footer>
+    <aside id="options" aria-label="Options" hidden>
+      <div class="top"><h2>Options</h2><button id="close">Close</button></div>
+      <section>
+        <table>
+          <thead><tr><th scope="col">Event</th><th scope="col">tracks</th><th scope="col">GeV</th></tr></thead>
+          <tbody id="events"></tbody>
+        </table>
+        <p class="row">
+          <button id="replay">Replay</button>
+          <label class="file">Open event files<input id="file" type="file" accept=".json,application/json" multiple /></label>
+        </p>
+      </section>
+      <section><h3>Cutaway</h3><p class="row" id="cuts"></p></section>
+      <section>
+        <h3>Show</h3>
+        <div id="parts" class="checks"></div>
+        <p class="row"><button id="all">Whole detector</button><button id="none">No detector</button></p>
+      </section>
+      <section>
+        <h3>Look from</h3>
+        <p class="row" id="views"></p>
+        <div id="turning" class="checks wide"></div>
+      </section>
+      <section>
+        <h3>Picture</h3>
+        <div id="picture" class="checks wide"></div>
+        <p class="row"><button id="full">Full screen</button><button id="save">Save picture</button></p>
+      </section>
+      <section>
+        <h3>Put MAIA on your own page</h3>
+        <textarea id="snippet" readonly rows="6" spellcheck="false" aria-label="HTML to paste into your page"></textarea>
+        <p class="row"><button id="copy">Copy</button><span id="copied" class="dim" role="status"></span></p>
+      </section>
+      <section><p class="row"><a href="../#story">The detector, taken apart</a></p></section>
+    </aside>
+    <p id="credit">
+      <a href="https://maiavr.muoncollider.us/" target="_blank" rel="noopener">maiavr.muoncollider.us</a>
+      <small>Lawrence Lee (UTK)</small>
+      <button id="bigger">Full screen</button>
+    </p>
     <noscript>This page needs JavaScript and WebGL 2.</noscript>
     <script type="module" src="/src/vr/main.js"></script>
   </body>

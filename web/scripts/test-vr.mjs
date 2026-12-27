@@ -384,11 +384,11 @@ const tests = {
 
   async 'bad and missing event files are reported, good ones load'() {
     const page = await open({ route: (p) => p.route('**/event_0001.json', (r) => r.abort()) });
-    check(await page.evaluate(() => app.events.length === 2 && document.body.dataset.ready === 'true'), 'one missing sample stopped the page');
+    check(await page.evaluate(() => app.events.length === 9 && document.body.dataset.ready === 'true'), 'one missing sample stopped the page');
     const file = (name, text) => ({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
     await page.setInputFiles('#file', [file('broken.json', '{'), file('other.json', '{"a":1}')]);
     await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event/.test(document.getElementById('error').textContent));
-    check(await page.evaluate(() => app.events.length === 2), 'bad files replaced the events');
+    check(await page.evaluate(() => app.events.length === 9), 'bad files replaced the events');
     const messy = { event_number: 7, tracks: [{ points: [[0, 0, 0]] }, null, { points: [[0, 0, 0], [0, 'x', 0], [0, 900, 0]], charge: 1 }, { points: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }], calo_hits: [{ position: [0, 2000, 0], energy_gev: 1 }, { position: null }, { position: [1, 2, 3], energy_gev: -1 }] };
     await page.setInputFiles('#file', [file('messy.json', JSON.stringify(messy)), file('empty.json', '{"tracks":[]}')]);
     await page.waitForFunction(() => app.eventName === 'messy.json');
@@ -500,6 +500,99 @@ const tests = {
     clean(page);
   },
 
+  async 'every example hit is inside the detector, every track starts at the collision'() {
+    const page = await open();
+    const r = await page.evaluate(() => app.events.map(({ view: { event: e } }) => ({
+      title: e.title,
+      out: e.hits.filter(({ p }) => { const r = Math.hypot(p.x, p.y); return r > 5.9 || Math.abs(p.z) > 5.97 || (r < 1.85 && Math.abs(p.z) < 2.3); }).length,
+      off: e.lines.filter((l) => l.pts[0].length() > 0.001).length,
+      energy: e.energy,
+    })));
+    check(r.length === 10 && new Set(r.map((e) => e.title)).size === 10, 'not ten different events');
+    for (const e of r) check(e.title && !e.out && !e.off && e.energy > 0, `bad example: ${JSON.stringify(e)}`);
+    clean(page);
+  },
+
+  async 'the options change the picture, on a laptop and on a phone'() {
+    for (const phone of [false, true]) {
+      const page = await open({ phone, query: '' });
+      const press = (sel) => (phone ? page.tap(sel) : page.click(sel));
+      const get = (f) => page.evaluate(f);
+      await press('#open');
+      const seen = await page.evaluate(() => { const b = document.getElementById('options').getBoundingClientRect(); return { b: [b.left, b.top, b.right, b.bottom], w: innerWidth, h: innerHeight, off: app.camera.view?.enabled, focus: document.activeElement.id }; });
+      check(seen.b[0] >= 0 && seen.b[1] >= 0 && seen.b[2] <= seen.w + 0.5 && seen.b[3] <= seen.h + 0.5, `options off the screen: ${JSON.stringify(seen)}`);
+      check(seen.off && seen.focus === 'close', 'the detector did not make room, or focus was left behind');
+      await press('#events tr:nth-child(3) button');
+      check(await get(() => app.eventIndex === 2 && /Two photons/.test(document.getElementById('event').textContent)), 'event list');
+      await press('#cuts button:nth-child(4)');
+      check(await get(() => app.cut === 135 && document.getElementById('cut').value === '135'), 'cutaway');
+      await press('#parts label:nth-child(8)');
+      check(await get(() => !app.shown[7] && app.detector.uniforms.uShow.value[7] === 0), 'hiding the HCal');
+      await press('#none');
+      check(await get(() => app.shown.every((s) => !s) && [...document.querySelectorAll('#parts input')].slice(0, 9).every((c) => !c.checked)), 'no detector');
+      await press('#all');
+      check(await get(() => app.shown.every(Boolean)), 'whole detector');
+      await press('#views button:nth-child(5)');
+      check(await get(() => { app.stepGlide(1); app.orbit.update(0); return app.orbit.getDistance() < 3.5; }), 'view of the collision');
+      for (const [n, f] of [[1, () => app.lensOn], [2, () => app.light.uFine.value === 1], [3, () => app.light.uHaze.value === 1 && app.studio.dust.visible]]) {
+        const before = await get(f);
+        await press(`#picture label:nth-child(${n})`);
+        check(await get(f) === !before, `picture option ${n}`);
+      }
+      const [download] = await Promise.all([page.waitForEvent('download'), press('#save')]);
+      check(/^MAIA event 3\.png$/.test(download.suggestedFilename()), 'saved picture');
+      check(await get(() => { const t = document.getElementById('snippet').value; return t.includes(`src="${location.origin}`) && t.includes('?embed"'); }), 'snippet address');
+      await press('#close');
+      check(await get(() => document.getElementById('options').hidden && !app.camera.view?.enabled), 'close');
+      clean(page);
+    }
+  },
+
+  async 'the pasted snippet works in another site'() {
+    const page = await open();
+    const snippet = await page.inputValue('#snippet');
+    // Another origin, as it will be for whoever pastes it.
+    await page.route('http://example.test/**', (r) => r.fulfill({ contentType: 'text/html', body: `<body style="margin:0;height:3000px"><h1>Mine</h1>${snippet}` }));
+    await page.goto('http://example.test/');
+    const frame = page.frames().find((f) => f.url().includes('?embed')) ?? await page.waitForEvent('framenavigated', (f) => f.url().includes('?embed'));
+    await frame.waitForFunction(() => document.body?.dataset.ready, null, { timeout: 60000 });
+    const seen = await frame.evaluate(() => {
+      const shown = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; };
+      return { logo: shown('.title img'), link: shown('#credit a'), href: document.querySelector('#credit a').href, credit: shown('#credit small') && document.querySelector('#credit small').textContent, full: shown('#bigger'), controls: shown('footer') || shown('#vr') };
+    });
+    check(seen.logo && seen.link && seen.full && !seen.controls, `embed layout: ${JSON.stringify(seen)}`);
+    check(seen.href === 'https://maiavr.muoncollider.us/' && seen.credit === 'Lawrence Lee (UTK)', 'link or credit');
+    const distance = await frame.evaluate(() => app.orbit.getDistance());
+    await page.mouse.move(300, 300);
+    await page.mouse.wheel(0, 240);
+    await page.waitForFunction(() => scrollY > 100);
+    near(await frame.evaluate(() => app.orbit.getDistance()), distance, 0.01, 'the wheel moved the camera');
+    await page.evaluate(() => scrollTo(0, 0));
+    await frame.click('#bigger');
+    await frame.waitForFunction(() => document.fullscreenElement && !document.documentElement.classList.contains('embed'));
+    check(await frame.evaluate(() => document.getElementById('open').getBoundingClientRect().width > 0), 'no options in full screen');
+    await frame.evaluate(() => document.exitFullscreen());
+    await frame.waitForFunction(() => document.documentElement.classList.contains('embed'));
+    await page.evaluate(() => scrollTo(0, 2000));
+    await frame.waitForFunction(() => !app.onScreen);
+    clean(page);
+  },
+
+  async 'the same build works at the root of a domain'() {
+    const page = await open();
+    const at = new URL(URL_);
+    // The custom domain, served from the files the sub-path server has.
+    await page.context().route('https://maiavr.muoncollider.us/**', async (r) => {
+      const u = new URL(r.request().url());
+      const res = await fetch(`${at.origin}/ddgeoviztools${u.pathname}`);
+      await r.fulfill({ status: res.status, contentType: res.headers.get('content-type') ?? undefined, body: Buffer.from(await res.arrayBuffer()) });
+    });
+    await page.goto('https://maiavr.muoncollider.us/');
+    await page.waitForFunction(() => document.body?.dataset.ready, null, { timeout: 60000 });
+    check(page.url() === 'https://maiavr.muoncollider.us/vr/' && await page.evaluate(() => app.events.length === 10), `opened ${page.url()}`);
+    clean(page);
+  },
+
   async 'opens again without a network'() {
     const page = await open({ sw: 'allow' });
     // One visit has to be enough.
@@ -507,7 +600,7 @@ const tests = {
     await page.context().setOffline(true);
     await page.reload();
     await page.waitForFunction(() => document.body.dataset.ready);
-    check(await page.evaluate(() => app.events.length === 3 && document.fonts.check('500 21px Inter')), 'incomplete offline copy');
+    check(await page.evaluate(() => app.events.length === 10 && document.fonts.check('500 21px Inter')), 'incomplete offline copy');
   },
 
   async 'script time per frame is a small part of 11 ms'() {

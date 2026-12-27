@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite';
 
-// Served from https://lawrenceleejr.github.io/ddgeoviztools/ — a project page,
-// hence the sub-path base. Override with VITE_BASE=/ for a user/root site.
-export default defineConfig({
-  base: process.env.VITE_BASE ?? '/ddgeoviztools/',
+// The build uses relative paths, so the same files work under
+// lawrenceleejr.github.io/ddgeoviztools/ and at the root of a custom domain.
+// The local servers keep the sub-path, which is the stricter of the two.
+export default defineConfig(({ command }) => ({
+  base: command === 'build' ? './' : '/ddgeoviztools/',
   build: {
     target: 'es2022',
     sourcemap: false,
@@ -11,4 +12,4 @@ export default defineConfig({
     rolldownOptions: { input: ['index.html', 'vr/index.html'] },
   },
   server: { port: 5173, strictPort: true },
-});
+}));
