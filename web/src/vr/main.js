@@ -19,6 +19,7 @@ const BASE = import.meta.env.BASE_URL;
 const EVENTS = ['event_0000.json', 'event_0001.json', 'event_0002.json'];
 const VOID = new Color('#0a0a0b');
 const OVERLAY = 3; // layer of the labels, which the lens must not blur
+const coarse = matchMedia('(pointer: coarse)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const WALK = 2.5; // m/s
 const RISE = 1.5;
@@ -108,8 +109,11 @@ class App {
     this.orbit = new OrbitControls(this.camera, canvas);
     this.orbit.enableDamping = true;
     this.orbit.minDistance = 0.3;
-    this.orbit.maxDistance = 24;
+    this.orbit.maxDistance = 40;
     this.orbit.maxPolarAngle = 1.62;
+    // Touch turns the detector and never zooms: neither the view nor the page.
+    this.orbit.touches.TWO = null;
+    addEventListener('gesturestart', (e) => e.preventDefault()); // iOS ignores the viewport tag
     // The camera drifts until someone takes hold of it.
     this.orbit.autoRotate = !calm.matches;
     this.orbit.autoRotateSpeed = 0.25;
@@ -191,7 +195,9 @@ class App {
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.sizeLens();
     this.camera.aspect = innerWidth / innerHeight;
-    this.camera.fov = innerWidth < innerHeight ? 60 : 40;
+    this.camera.fov = innerWidth < innerHeight ? 50 : 40;
+    // A phone cannot zoom, so the whole detector has to fit its width.
+    if (coarse.matches) this.camera.position.setLength(Math.max(18.4, 13.5 / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect)));
     this.camera.updateProjectionMatrix();
   }
 

@@ -127,7 +127,7 @@ export class Panel extends Group {
       button(id, s, x + 26, y, run, { on, w: 190 });
     });
 
-    if (app.logo) c.drawImage(app.logo, W - L - 40, 516, 40, 40);
+    if (app.logo) c.drawImage(app.logo, W - L - 44, 504, 44, 54);
 
     rule(570);
     button('home', 'Recentre', L, H - 26, () => app.place(app.scaleName));

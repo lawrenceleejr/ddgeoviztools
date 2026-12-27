@@ -182,8 +182,8 @@ the palette and typefaces and nothing else: the exploded view's materials and
   for hits (volume ∝ energy). A hidden stretch of track is drawn faint, because
   a gap would read as a break. Labels sit on the parts; the panel is text, with
   no boxes.
-- **The USMCC mark** (`public/vr/usmcc.png`) is the collaboration's own artwork
-  from muoncollider.us, trimmed and resized, never recoloured. It is on the
+- **The USMCC mark** (`public/vr/usmcc.png`) is the collaboration's own white
+  logo from muoncollider.us/resources, with its empty margin trimmed. It is on the
   page, the panel and the app icon.
 - **One studio lights everything** (`src/vr/light.js`): a slightly warm key, a
   cool soft fill, a near-white rim. The lights are soft boxes evaluated in the

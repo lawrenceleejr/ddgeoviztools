@@ -63,8 +63,8 @@ function inPage() {
 
 const contexts = new AsyncLocalStorage();
 
-async function open({ sw = 'block', route, full = !!shots, query = '?nolens' } = {}) {
-  const context = await browser.newContext({ viewport: { width: 640, height: 400 }, serviceWorkers: sw, reducedMotion: 'reduce' });
+async function open({ sw = 'block', route, full = !!shots, query = '?nolens', phone = false } = {}) {
+  const context = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 400 } }), serviceWorkers: sw, reducedMotion: 'reduce' });
   const page = await context.newPage();
   contexts.getStore().push(context);
   page.setDefaultTimeout(20000);
@@ -461,6 +461,32 @@ const tests = {
       return out.join();
     });
     check(r === '1,1,1,0,0', r);
+  },
+
+  async 'a phone sees the whole detector, turns it, and cannot zoom'() {
+    const page = await open({ phone: true });
+    const state = () => page.evaluate(() => ({ d: app.camera.position.length(), x: app.camera.position.x, page: visualViewport.scale, wide: document.documentElement.scrollWidth <= innerWidth }));
+    const before = await state();
+    check(before.wide, 'the page is wider than the phone');
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    for (const y of [420, 60]) { // over the detector, then over the page's text
+      await touch('touchStart', [[180, y], [210, y]]);
+      for (let k = 1; k <= 6; k++) await touch('touchMove', [[180 - 20 * k, y], [210 + 20 * k, y]]);
+      await touch('touchEnd', []);
+    }
+    await page.waitForTimeout(200);
+    const pinched = await state();
+    near(pinched.d, before.d, 1e-3, 'pinch changed the distance');
+    near(pinched.page, 1, 1e-3, 'pinch zoomed the page');
+    await touch('touchStart', [[200, 420]]);
+    for (let k = 1; k <= 6; k++) await touch('touchMove', [[200 + 15 * k, 420]]);
+    await touch('touchEnd', []);
+    await page.waitForTimeout(200);
+    const turned = await state();
+    check(Math.abs(turned.x - before.x) > 0.5, 'one finger does not turn the detector');
+    near(turned.d, before.d, 1e-3, 'turning changed the distance');
+    clean(page);
   },
 
   async 'opens again without a network'() {
