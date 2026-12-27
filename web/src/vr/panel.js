@@ -114,6 +114,7 @@ export class Panel extends Group {
 
     const items = [
       ...app.groups.map((g, i) => [`g${i}`, g.label, app.shown[i], () => app.toggleGroup(i), `rgb(${g.rgb})`]),
+      ['lattice', 'Accelerator', app.showLattice, () => app.toggleLattice(), 'rgb(116, 128, 146)'],
       ['event', 'Event', app.showEvent, () => app.toggleEvent(), COLORS.hit],
       ['labels', 'Labels', app.showLabels, () => app.toggleLabels(), INK],
     ];

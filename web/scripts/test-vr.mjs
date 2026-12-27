@@ -21,7 +21,8 @@ const server = await preview({ root: fileURLToPath(new URL('..', import.meta.url
 const URL_ = `${server.resolvedUrls.local[0]}vr/`;
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+    '--disable-features=LocalNetworkAccessChecks'], // another site may frame this local server
 });
 
 function check(ok, what) { if (!ok) throw new Error(what); }
@@ -89,6 +90,7 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
     // software would stretch a 100 ms tap past the 300 ms that makes it a hold.
     app.detector.visible = full;
     app.studio.visible = full;
+    app.lattice.visible = full;
     if (!full) app.shadow.update = () => {};
     const resize = app.resize.bind(app);
     app.resize = () => { resize(); if (full || app.renderer.xr.isPresenting) return; app.renderer.setPixelRatio(1); app.renderer.setSize(160, 100, false); };
@@ -500,6 +502,29 @@ const tests = {
     clean(page);
   },
 
+  async 'the magnets start where the detector ends, and stay out of a real room'() {
+    const page = await open();
+    const r = await page.evaluate(async () => {
+      const g = app.lattice.geometry;
+      g.computeBoundingBox();
+      const p = g.attributes.position;
+      let near = 1e9;
+      for (let i = 0; i < p.count; i++) near = Math.min(near, Math.abs(p.getZ(i)));
+      app.toggleLattice(false);
+      const off = !app.lattice.visible && app.labels.uniforms.uLattice.value === 0;
+      app.toggleLattice(true);
+      return { near, far: g.boundingBox.max.z, both: g.boundingBox.min.z, wide: g.boundingBox.max.x, off, tris: p.count / 3, nan: p.array.some(Number.isNaN) };
+    });
+    check(r.near > 5.96 && r.far > 60 && Math.abs(r.both + r.far) < 1e-4 && r.wide < 0.7 && r.off && !r.nan && r.tris < 60000, JSON.stringify(r));
+    await page.evaluate(() => app.start('immersive-ar'));
+    await page.waitForFunction(() => app.panel.visible);
+    check(await page.evaluate(() => !app.lattice.visible), 'magnets over passthrough');
+    await page.evaluate(() => app.exit());
+    await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.lattice.visible);
+    clean(page);
+    return `${(r.tris / 1000).toFixed(0)}k triangles`;
+  },
+
   async 'every example hit is inside the detector, every track starts at the collision'() {
     const page = await open();
     const r = await page.evaluate(() => app.events.map(({ view: { event: e } }) => ({
@@ -533,7 +558,7 @@ const tests = {
       await press('#all');
       check(await get(() => app.shown.every(Boolean)), 'whole detector');
       await press('#views button:nth-child(5)');
-      check(await get(() => { app.stepGlide(1); app.orbit.update(0); return app.orbit.getDistance() < 3.5; }), 'view of the collision');
+      check(await get(() => { if (app.glide) app.stepGlide(1); app.orbit.update(0); return app.orbit.getDistance() < 3.5; }), 'view of the collision');
       for (const [n, f] of [[1, () => app.lensOn], [2, () => app.light.uFine.value === 1], [3, () => app.light.uHaze.value === 1 && app.studio.dust.visible]]) {
         const before = await get(f);
         await press(`#picture label:nth-child(${n})`);

@@ -199,6 +199,13 @@ the palette and typefaces and nothing else: the exploded view's materials and
   vignette. In a headset the eye does the focusing, and a blur it did not ask
   for is uncomfortable. The page drops the lens by itself if frames take longer
   than 34 ms for 2 s; `?nolens` turns it off, `?lens` keeps it on.
+- **The machine is context** (`src/vr/lattice.js`): the final-focus magnets of the
+  10 TeV interaction region v09, from the TWISS table in
+  [MINT](https://github.com/jchoi55/MINT) (MIT, © 2026 Matheus Hostert), read by
+  `scripts/make-lattice.mjs`. Position, length and kind are the table's; the
+  first starts 6.0 m out, just past MAIA. The outsides are drawn, wider where
+  the beam is wider, and fade into the dark. One draw call; hidden over
+  passthrough.
 - **The ten example events are drawn, not simulated** (`scripts/make-events.mjs`):
   helices in 5 T and showers from textbook profiles, placed in MAIA's real
   dimensions. The page and the panel call them *generated sample*.

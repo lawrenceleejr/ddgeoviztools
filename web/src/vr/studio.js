@@ -7,7 +7,7 @@ const glsl = (a) => `vec3(${[...a].map((x) => x.toFixed(5)).join(', ')})`;
 
 const toDetector = { value: new Matrix4() };
 
-const BACKDROP = /* glsl */ `
+export const BACKDROP = /* glsl */ `
 vec3 backdrop(vec3 d) {
   float up = d.y;
   vec3 c = mix(vec3(0.0155, 0.0145, 0.0145), vec3(0.0050, 0.0050, 0.0055), smoothstep(-0.05, 0.75, up));
@@ -38,6 +38,9 @@ void main() {
   if (half2 > 0.0) {
     vec2 e = abs(vP.xz) - vec2(sqrt(half2) + 0.10, 6.07);
     float gap = max(e.x, e.y);
+    // ... and a trench for the machine, where it runs at floor level.
+    float trench = 0.66 * 0.66 - vP.y * vP.y;
+    if (trench > 0.0) gap = min(gap, abs(vP.x) - sqrt(trench) - 0.10);
     if (gap < 0.0) discard;
     trim = 1.0 - smoothstep(0.05, 0.05 + max(fwidth(gap), 0.004), gap);
   }

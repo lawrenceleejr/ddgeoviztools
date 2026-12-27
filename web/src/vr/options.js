@@ -14,6 +14,7 @@ const VIEWS = {
   'Along the beam': [2.4, 1.6, 18],
   Above: [0.6, 18.4, 0],
   Collision: [2.3, 1.7, 1.5],
+  'The tunnel': [7.5, 3.4, 27],
 };
 
 export class Options {
@@ -31,6 +32,7 @@ export class Options {
       this.checks.push([box, get]);
     };
     app.groups.forEach((g, i) => check('parts', g.label, () => app.shown[i], () => app.toggleGroup(i), `rgb(${g.rgb})`));
+    check('parts', 'Accelerator', () => app.showLattice, () => app.toggleLattice(), 'rgb(116, 128, 146)');
     check('parts', 'Event', () => app.showEvent, () => app.toggleEvent(), '#edd2a4');
     check('parts', 'Labels', () => app.showLabels, () => app.toggleLabels());
     check('turning', 'Turn slowly', () => app.orbit.autoRotate, (on) => { app.orbit.autoRotate = on; });

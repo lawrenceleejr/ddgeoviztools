@@ -46,6 +46,7 @@ h2 { font: 300 28px/1.1 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02e
 h3, th { font: 400 15px/1.5 Inter, sans-serif; color: #a89f96; text-align: left; }
 #options section { border-top: 1px solid rgba(255, 255, 255, 0.14); padding: 12px 0 8px; }
 #options button, #options .row a { font-size: 15px; margin-right: 12px; padding: 10px 0; }
+#options .dim, #options .dim a { font-size: 13px; color: #a89f96; }
 #options table { width: 100%; border-collapse: collapse; }
 #options td { padding: 0; }
 #options th + th, #options td + td { text-align: right; width: 58px; }
@@ -68,7 +69,7 @@ textarea {
 }
 @media (max-width: 700px) and (orientation: portrait) {
   #options { top: auto; left: 0; width: auto; height: 56vh; height: 56dvh; padding-top: 12px; background: rgba(10, 10, 11, 0.94); }
-  body.options footer { display: none; }
+  body.options footer, body.options .enter, body.options #noxr, body.options #session { display: none; }
 }
 
 /* A small view inside another page. */

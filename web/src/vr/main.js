@@ -14,6 +14,7 @@ import { FrameStats } from './stats.js';
 import { light, Shadow } from './light.js';
 import { Studio } from './studio.js';
 import { Lens } from './lens.js';
+import { Lattice } from './lattice.js';
 import { Options } from './options.js';
 
 const BASE = new URL('../', location.href).href; // the site may move to another address
@@ -58,7 +59,7 @@ class App {
 
     this.scene = new Scene();
     this.scene.background = VOID;
-    this.camera = new PerspectiveCamera(40, 1, 0.05, 80);
+    this.camera = new PerspectiveCamera(40, 1, 0.05, 120);
     this.camera.position.set(13.6, 7.2, 10.2);
     this.camera.layers.enable(OVERLAY);
     this.rig = new Group();
@@ -83,7 +84,8 @@ class App {
     this.labels.material.uniforms.uShow = this.detector.uniforms.uShow;
     this.labels.layers.set(OVERLAY);
     this.shadow = new Shadow(this.detector);
-    this.world.add(this.detector, this.labels);
+    this.lattice = new Lattice();
+    this.world.add(this.detector, this.lattice, this.labels);
     this.studio = new Studio(this.world);
     this.scene.add(this.studio);
     this.lens = new Lens();
@@ -93,6 +95,7 @@ class App {
     this.eventIndex = 0;
     this.showEvent = true;
     this.showLabels = true;
+    this.showLattice = true;
     this.cut = 90;
     this.scaleName = 'life';
     this.panel = new Panel(this);
@@ -303,6 +306,8 @@ class App {
       this.orbit.enabled = false;
       this.scene.background = ar ? null : VOID;
       this.studio.setRoom(!ar, 0);
+      this.lattice.visible = this.showLattice && !ar; // it would run through the walls
+      this.labels.uniforms.uLattice.value = this.lattice.visible ? 1 : 0;
       this.stats.start(session);
       this.input.attach(session);
       this.pending = ar ? 'table' : 'life';
@@ -325,6 +330,7 @@ class App {
     this.pending = null;
     this.panel.visible = false;
     this.studio.setRoom(true, FLAT_FLOOR);
+    this.toggleLattice(this.showLattice);
     light.uFine.value = this.fine ? 1 : 0;
     this.scene.background = VOID;
     this.rig.position.set(0, 0, 0);
@@ -502,6 +508,13 @@ class App {
     this.shown[i] = !this.shown[i];
     this.detector.setVisible(i, this.shown[i]);
     this.shadow.stale = true;
+    this.changed();
+  }
+
+  toggleLattice(on = !this.showLattice) {
+    this.showLattice = on;
+    this.lattice.visible = on;
+    this.labels.uniforms.uLattice.value = on ? 1 : 0;
     this.changed();
   }
 

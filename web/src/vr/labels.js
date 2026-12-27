@@ -14,6 +14,7 @@ const WHERE = {
   hcal: [3.2, 0, 0.32],
   yoke: [4.93, 0, 0.36],
   nozzle: [0.27, 3.6, 0.18],
+  lattice: [0.75, -11.2, 0.3], // not part of the detector: shown with the machine
 };
 const ROW = 64;
 const W = 512;
@@ -33,7 +34,7 @@ export class Labels extends Mesh {
     const uv = [];
     const part = [];
     const index = [];
-    groups.forEach(({ id, label }, i) => {
+    [...groups, { id: 'lattice', label: 'Final-focus magnets' }].forEach(({ id, label }, i) => {
       const y = ROW * i + ROW / 2;
       c.strokeStyle = 'rgba(10,7,5,0.55)';
       c.lineWidth = 6;
@@ -61,7 +62,7 @@ export class Labels extends Mesh {
     g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
     g.setAttribute('aPart', new BufferAttribute(new Float32Array(part), 1));
     g.setIndex(index);
-    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uDepth: { value: null }, uBehind: { value: 0 } };
+    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uDepth: { value: null }, uBehind: { value: 0 }, uLattice: { value: 1 } };
     super(g, new ShaderMaterial({
       uniforms,
       transparent: true,
@@ -69,12 +70,13 @@ export class Labels extends Mesh {
       vertexShader: /* glsl */ `
 attribute vec2 aCorner;
 attribute float aPart;
-uniform float uPhi;
+uniform float uPhi, uLattice;
 uniform float uShow[${groups.length}];
 varying vec2 vUv;
 void main() {
   vUv = uv;
-  if (uShow[int(aPart + 0.5)] < 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  int part = int(aPart + 0.5);
+  if ((part < ${groups.length} ? uShow[min(part, ${groups.length - 1})] : uLattice) < 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   // Float just off the face at phi = uPhi, turned to the viewer, upright.
   vec3 p = vec3(position.x * cos(uPhi), position.x * sin(uPhi), position.y);
   p += vec3(sin(uPhi), -cos(uPhi), 0.0) * abs(aCorner.y) * 2.0;
