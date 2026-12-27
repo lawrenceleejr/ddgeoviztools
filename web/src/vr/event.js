@@ -27,13 +27,13 @@ export function parseEvent(json) {
     if (pts.length < 2) continue;
     tracks++;
     const c = t.charge > 0 ? COLORS.positive : t.charge < 0 ? COLORS.negative : COLORS.neutral;
-    lines.push({ pts: thin(pts), color: rgb(c), radius: 0.004 });
+    lines.push({ pts: thin(pts), color: rgb(c), radius: 0.0015 });
   }
   for (const p of list('mc_particles')) {
     // Charged truth particles already appear as tracks.
     if (p?.charge || !isPoint(p?.vertex) || !isPoint(p?.end_vertex)) continue;
     const pts = [m(p.vertex), m(p.end_vertex)];
-    if (pts[0].distanceTo(pts[1]) > 1e-4) lines.push({ pts, color: rgb(COLORS.neutral), radius: 0.0025 });
+    if (pts[0].distanceTo(pts[1]) > 1e-4) lines.push({ pts, color: rgb(COLORS.neutral), radius: 0.001 });
   }
   const hits = list('calo_hits')
     .filter((h) => isPoint(h?.position) && h.energy_gev > 0)

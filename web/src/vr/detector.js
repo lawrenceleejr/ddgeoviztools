@@ -123,6 +123,8 @@ void main() {
   vec2 e = vU + vec2(-0.5, 0.5) * w;
   vec2 f = floor(e) * vLine + min(fract(e), vLine);
   float line = clamp((f.y - f.x) / w, 0.0, 1.0);
+  // A box filter still beats against the pixel grid near one line per pixel.
+  line = mix(line, vLine, smoothstep(0.25, 0.7, w));
   gl_FragColor = vec4(vColor * (1.0 - 0.55 * line), 1.0);
   #include <colorspace_fragment>
 }`;

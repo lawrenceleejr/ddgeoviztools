@@ -6,13 +6,13 @@ import { BufferGeometry, BufferAttribute, CanvasTexture, Mesh, ShaderMaterial, L
 const WHERE = {
   beampipe: [0.024, 0.05, 0.007],
   vertex: [0.085, 0, 0.012],
-  inner: [0.42, 0, 0.055],
-  outer: [1.3, 0, 0.11],
-  solenoid: [1.68, 0, 0.13],
-  ecal: [1.99, 0, 0.13],
-  hcal: [3.2, 0, 0.2],
-  yoke: [4.93, 0, 0.24],
-  nozzle: [0.27, 3.6, 0.12],
+  inner: [0.42, 0, 0.08],
+  outer: [1.3, 0, 0.18],
+  solenoid: [1.68, 0, 0.2],
+  ecal: [1.99, 0, 0.2],
+  hcal: [3.2, 0, 0.32],
+  yoke: [4.93, 0, 0.36],
+  nozzle: [0.27, 3.6, 0.18],
 };
 const ROW = 64;
 const W = 512;
