@@ -9,7 +9,7 @@ import { light, LIGHT, CAMERA_LOCAL } from './light.js';
 // Metals, not markers: rose gold, platinum, silver, champagne.
 export const COLORS = { positive: '#ecbfa3', negative: '#abc3e0', neutral: '#c9c7c1', hit: '#edd2a4' };
 const SPEED = 6; // m/s of the front that draws the event outward from the collision
-const SIDES = 8;
+const SIDES = 6;
 const CUBE_1GEV = 0.055; // edge of a 1 GeV hit, m
 
 const rgb = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
@@ -43,6 +43,7 @@ export function parseEvent(json) {
   return {
     number: json.event_number ?? 0,
     run: json.run_number ?? 0,
+    title: typeof json.description === 'string' ? json.description.slice(0, 60) : '',
     tracks,
     hits,
     lines,
@@ -50,7 +51,7 @@ export function parseEvent(json) {
   };
 }
 
-/** Drop points until the line would bend more than ~3° or move 0.5 mm. */
+/** Drop points until the line would bend more than ~6° or move 0.5 mm. */
 function thin(pts) {
   const out = [pts[0]];
   const a = new Vector3();
@@ -59,7 +60,7 @@ function thin(pts) {
     a.subVectors(pts[i], out.at(-1));
     b.subVectors(pts[i + 1], pts[i]);
     if (a.lengthSq() < 1e-10) continue;
-    if (a.angleTo(b) > 0.05 || a.length() > 0.25) out.push(pts[i]);
+    if (a.angleTo(b) > 0.1 || a.length() > 0.25) out.push(pts[i]);
   }
   out.push(pts.at(-1));
   return out;
@@ -113,7 +114,9 @@ void main() {
   // Radii are in metres of detector but never thinner than ~2 px on a headset,
   // so tracks stay crisp from across the hall and at table scale.
   float far = -(modelViewMatrix * vec4(position, 1.0)).z / length(modelMatrix[0].xyz);
-  vP = position + aSide * max(aArc.y, far * 0.0012);
+  // Fine as a hair at the collision, where they crowd, and full by 1.4 m out.
+  float taper = mix(0.28, 1.0, min(length(position) / 1.4, 1.0));
+  vP = position + aSide * max(aArc.y, far * 0.0012) * taper;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
   vEye = cameraLocal();
   // A wire two pixels wide has no room for a highlight: it would break into

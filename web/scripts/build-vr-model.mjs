@@ -14,8 +14,8 @@
 //   sensor staves            one box + a module coordinate
 //   disk modules             kept as exported
 //
-// The glTF holds only the active sheets of the HCal and yoke; the steel
-// between them is filled in, as in the real detector. Layers are drawn by the
+// The glTF holds only the active sheets of the HCal and muon system; the
+// space between them (iron in the first, air in the second) is filled in. Layers are drawn by the
 // fragment shader from the layer coordinate, so they are anti-aliased
 // analytically and cost no triangles.
 //
@@ -53,7 +53,7 @@ const GROUPS = [
   { id: 'solenoid', label: 'Solenoid', rgb: [160, 158, 156] },
   { id: 'ecal', label: 'ECal', rgb: [134, 164, 152] },
   { id: 'hcal', label: 'HCal', rgb: [158, 142, 120] },
-  { id: 'yoke', label: 'Yoke', rgb: [112, 110, 110] },
+  { id: 'yoke', label: 'Muon detector', rgb: [112, 110, 110] },
 ];
 const G = Object.fromEntries(GROUPS.map((g, i) => [g.id, i]));
 const COPPER = [178, 126, 96];
@@ -89,7 +89,7 @@ function readTriangles(name) {
   );
 }
 
-const key = (p) => p.map((c) => Math.round(c * 1000)).join();
+const key = (p) => p.slice(0, 3).map((c) => Math.round(c * 1000)).join();
 
 /** Connected components of a triangle list, welded by position. */
 function components(tris) {
@@ -423,7 +423,9 @@ function rings(tris, style) {
 const style = (id, rgb) => ({ group: G[id], rgb: rgb ?? GROUPS[G[id]].rgb });
 
 // Line widths: ECal 2.2 mm W in a 5.35 mm layer; HCal 7.5 mm gap in 26.5 mm.
-// The yoke chambers are 1 mm in 436 mm, drawn wider so they can be seen.
+// The muon chambers are
+// 1 mm in 436 mm, drawn wider so they can be seen; the rest is air (the
+// geometry calls the system YokeBarrel and YokeEndcap), drawn solid.
 const CALO = {
   ECalBarrel: [barrel, 'ecal', { layers: 50, line: 0.41 }],
   ECalEndcap: [endcap, 'ecal', { layers: 50, line: 0.41 }],
@@ -474,6 +476,34 @@ for (const name of names) {
   try { build(name, prims); } catch (e) { throw new Error(`${name}: ${e.message}`); }
   source += n;
   console.log(`${name.padEnd(22)} ${String(n).padStart(8)} → ${String((index.length - before) / 3).padStart(6)} triangles`);
+}
+
+// ── pieces ─────────────────────────────────────────────────────────────────
+// So that the tour can take the detector apart, each vertex says which piece
+// it moves with: 0 the barrel, 1 the −z end, 2 the +z end, 3… the barrel
+// layers of a tracker, inside out. It shares a byte with the sector.
+const LAYERS = { vertex: [40, 62, 88], inner: [240, 450], outer: [1000, 1320] }; // radii between them, mm
+{
+  const parent = verts.map((_, i) => i);
+  const find = (a) => { while (parent[a] !== a) a = parent[a] = parent[parent[a]]; return a; };
+  for (let i = 0; i < index.length; i += 3) for (const k of [1, 2]) parent[find(index[i + k])] = find(index[i]);
+  const seen = new Map();
+  verts.forEach((v, i) => {
+    const k = `${v[10]}|${key(v)}`;
+    if (seen.has(k)) parent[find(i)] = find(seen.get(k)); else seen.set(k, i);
+  });
+  const solids = new Map();
+  verts.forEach((v, i) => {
+    const r = find(i);
+    const b = solids.get(r) ?? { z0: Infinity, z1: -Infinity, r0: Infinity };
+    solids.set(r, { z0: Math.min(b.z0, v[2]), z1: Math.max(b.z1, v[2]), r0: Math.min(b.r0, Math.hypot(v[0], v[1])) });
+  });
+  verts.forEach((v, i) => {
+    const { z0, z1, r0 } = solids.get(find(i));
+    const cuts = LAYERS[GROUPS[v[10]].id];
+    const piece = z1 <= 0 ? 1 : z0 >= 0 ? 2 : cuts ? 3 + cuts.filter((c) => r0 > c).length : 0;
+    v[11] += 32 * piece;
+  });
 }
 
 const STRIDE = 24;

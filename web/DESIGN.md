@@ -1,5 +1,8 @@
 # MAIA exploded view — look and tool stack
 
+> The tour in `vr/` has replaced this page as the front of the site. It is
+> still built, at `story.html`. The section on the VR page is further down.
+
 A single scrolling page that takes the MAIA muon-collider detector apart,
 one system at a time, from the beam pipe outward. It is built like an
 Apple hardware page: one object on a near-black stage, a camera that
@@ -177,10 +180,12 @@ the palette and typefaces and nothing else: the exploded view's materials and
 - **The cutaway is 24 sectors of 15°.** The vertex shader collapses hidden ones,
   so nothing is discarded per pixel. Section faces are in the mesh.
 - **Ink goes to the event.** The detector is dark satin metal, close in tone;
-  the event is the only bright metal in it. Charge is a tint, not a marker:
+  the event is the only bright metal in it. Tracks taper to a hair at the
+  collision, where they crowd. Charge is a tint, not a marker:
   rose gold for positive, platinum for negative, silver for neutral, champagne
   for hits (volume ∝ energy). A hidden stretch of track is drawn faint, because
-  a gap would read as a break. Labels sit on the parts; the panel is text, with
+  a gap would read as a break. Labels are one size of type in one column, with a
+  hairline to each part; vertex and beam pipe appear only up close. The panel is text, with
   no boxes.
 - **The USMCC mark** (`public/vr/usmcc.png`) is the collaboration's own white
   logo from muoncollider.us/resources, with its empty margin trimmed. It is on the
@@ -198,6 +203,35 @@ the palette and typefaces and nothing else: the exploded view's materials and
   vignette. In a headset the eye does the focusing, and a blur it did not ask
   for is uncomfortable. The page drops the lens by itself if frames take longer
   than 34 ms for 2 s; `?nolens` turns it off, `?lens` keeps it on.
+- **The machine is context** (`src/vr/lattice.js`): the final-focus magnets of the
+  10 TeV interaction region v09, from the TWISS table in
+  [MINT](https://github.com/jchoi55/MINT) (MIT, © 2026 Matheus Hostert), read by
+  `scripts/make-lattice.mjs`. Position, length and kind are the table's; the
+  first starts 6.0 m out, just past MAIA. The outsides are drawn, wider where
+  the beam is wider, and fade into the dark. One draw call; hidden over
+  passthrough.
+- **Music** (`src/vr/music.js`) is synthesised as it plays: major ninths whose
+  roots alternate a major third and a fifth, with sparse bells. It starts with
+  the first touch, because browsers allow no sound before it, and stays silent in
+  an embedded view until that goes full screen. Audio has its own thread.
+- **The ten example events are drawn, not simulated** (`scripts/make-events.mjs`):
+  helices in 5 T and showers from textbook profiles, placed in MAIA's real
+  dimensions. The page and the panel call them *generated sample*.
+- **Options** (`src/vr/options.js`) are a column on a laptop and a sheet on a
+  phone. The camera's view is offset so the detector sits in the middle of
+  what is left. State lives in `App`; the headset panel and the options both
+  only read it.
+- **`?embed`** is the same page with everything but the detector, the mark, a
+  link, a credit and *Full screen* taken away. It leaves the wheel and an upward
+  swipe to the page around it, and stops drawing when scrolled out of view.
+- **Paths are relative**, so one build works in a sub-path and at the root of
+  maiavr.muoncollider.us, where `/` opens `/vr/`.
+- **The tour** (`tour.js`) is a table of stops and a function of time that gives,
+  for each part, how far apart it is and how lit. The vertex shader moves the
+  pieces: each vertex knows its stave (two of the 24 sectors) and its piece
+  (barrel, either end, tracker layer), so the detector stays one draw call and
+  nothing more is downloaded. On a screen the camera flies; in a headset only the
+  model moves, because moving the viewer makes people ill.
 - **Nothing loads during a session.** Buffers, textures and shaders are on the
   GPU before the Enter buttons appear. If 90 Hz is missed for 2 s running, the
   page raises foveation, then simplifies the light (no shafts, single-tap

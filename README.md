@@ -12,13 +12,12 @@ CLI tools for working with ddsim/DD4hep GDML detector geometries:
 Everything runs inside a Docker container — no local Python environment or
 library installation required.
 
-There is also a **web page**: a scroll-driven exploded view of MAIA built
-with three.js from the converted meshes, deployed to GitHub Pages from
-`web/`. See [`web/DESIGN.md`](web/DESIGN.md) for the look, the stack and
+There is also a **web page** built with three.js from the converted meshes,
+deployed to GitHub Pages from `web/`: MAIA with example collisions and a timed
+tour that takes it apart. See [`web/DESIGN.md`](web/DESIGN.md) for the look, the stack and
 the asset pipeline, and the *Web page* section at the end of this file.
 
-And there is **MAIA in VR**, for Meta Quest headsets: a web page, so there is
-nothing to install. See *MAIA in VR* at the end of this file.
+The same page is **MAIA in VR** on a Meta Quest headset, with nothing to install. See *MAIA in VR* at the end of this file.
 
 ---
 
@@ -509,19 +508,20 @@ stacks.
 
 ---
 
-## Web page (exploded view)
+## Web page
 
-`web/` is a small Vite + three.js site that takes the detector apart one
-system at a time as you scroll. It is published to GitHub Pages by
+`web/` is a small Vite + three.js site. Its front page opens `vr/`, described
+below. The first, scroll-driven exploded view, which the tour in `vr/` has
+replaced, is still built at `story.html`; nothing links to it. The site is published to GitHub Pages by
 `.github/workflows/pages.yml` on every push to `main` that touches `web/`.
 
 ```bash
 cd web
 npm ci
-npm run models      # data/output/*.gltf → public/models/*.glb + parts.json (4.7 MB)
+npm run models      # for story.html: data/output/*.gltf → public/models/*.glb + parts.json (4.7 MB)
 npm run dev         # http://localhost:5173/ddgeoviztools/
 npm run build && npm run preview
-npm run shots       # Playwright screenshots of every chapter → web/shots/
+npm run shots       # Playwright screenshots of every chapter of story.html → web/shots/
 ```
 
 The site is built and published by GitHub Actions on every push that
@@ -537,8 +537,7 @@ site is live at <https://lawrenceleejr.github.io/ddgeoviztools/>.
 
 Open <https://lawrenceleejr.github.io/ddgeoviztools/vr/> in the headset's own
 browser and choose **Enter VR** (life size: the detector is 12 m long) or
-**View in your room** (a 1:10 model over passthrough). There is no app to
-build, sign or install. The same page works with a mouse on a laptop
+**View in your room** (a 1:10 model over passthrough). There is nothing to install. The same page works with a mouse on a laptop
 and by touch on a phone (*Add to Home Screen* opens it full screen). After
 one visit it also opens without a network.
 
@@ -552,9 +551,39 @@ one visit it also opens without a network.
 | Cutaway on, off | X | panel |
 | Panel on, off | Y | tap a pinch to bring it back |
 
-The three events are generated samples. To see your own, convert them with
-`ColliderVis/Tools/edm4hep_to_json.py` and choose **Open event files** on the
-page before entering VR. The files stay in the browser.
+**Explore MAIA** starts a tour of about two minutes: the detector comes apart and is
+put together again from the inside out, one system at a time. It runs by itself;
+dragging or Space pauses it, the arrow keys step, Escape ends it. In a headset the
+detector changes size in front of you and you stay where you are. A link to
+`vr/?tour` starts it directly.
+
+On a laptop or a phone, **Options** has the event list, cutaway, detector parts,
+viewpoints, picture settings, full screen and *Save picture*.
+
+The ten events are illustrations from a small generator (`npm run vr:events`),
+not simulation. To see your own, convert them with
+`ColliderVis/Tools/edm4hep_to_json.py` and choose **Options → Open event files**
+before entering VR. The files stay in the browser.
+
+To put MAIA on another page, copy the snippet under **Options → Put MAIA on your
+own page**, or paste this:
+
+```html
+<iframe src="https://lawrenceleejr.github.io/ddgeoviztools/vr/?embed" title="MAIA, a muon collider detector, in 3D" loading="lazy" allow="fullscreen *; xr-spatial-tracking *" style="width:100%;max-width:720px;aspect-ratio:4/3;border:0"></iframe>
+```
+
+The magnets around the detector are the 10 TeV interaction region v09 from
+[MINT](https://github.com/jchoi55/MINT) (MIT licence, © 2026 Matheus Hostert).
+
+The detector is described in [arXiv:2502.00181](https://arxiv.org/abs/2502.00181).
+
+### A custom domain
+
+The site works at the root of a domain without changes. For
+`maiavr.muoncollider.us`: add a DNS `CNAME` record `maiavr` →
+`lawrenceleejr.github.io`, set the domain under *Settings → Pages → Custom
+domain*, and turn on *Enforce HTTPS* once GitHub offers it (WebXR needs HTTPS).
+The old addresses then redirect.
 
 ```bash
 cd web

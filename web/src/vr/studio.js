@@ -6,8 +6,9 @@ import { light, LIGHT, CAMERA_LOCAL, KEY_DIRECTION, SHAFTS } from './light.js';
 const glsl = (a) => `vec3(${[...a].map((x) => x.toFixed(5)).join(', ')})`;
 
 const toDetector = { value: new Matrix4() };
+const pit = { value: 1 }; // the floor is open around the detector
 
-const BACKDROP = /* glsl */ `
+export const BACKDROP = /* glsl */ `
 vec3 backdrop(vec3 d) {
   float up = d.y;
   vec3 c = mix(vec3(0.0155, 0.0145, 0.0145), vec3(0.0050, 0.0050, 0.0055), smoothstep(-0.05, 0.75, up));
@@ -16,7 +17,7 @@ vec3 backdrop(vec3 d) {
 }`;
 
 const FLOOR = new ShaderMaterial({
-  uniforms: { ...light, uToDetector: toDetector },
+  uniforms: { ...light, uToDetector: toDetector, uPit: pit },
   vertexShader: /* glsl */ `
 uniform mat4 uToDetector, uToLight;
 varying vec3 vP, vEye, vS;
@@ -30,14 +31,18 @@ void main() {
   fragmentShader: /* glsl */ `
 ${LIGHT}
 ${BACKDROP}
+uniform float uPit;
 varying vec3 vP, vEye, vS;
 void main() {
   // Where the floor meets the detector it opens to fit it, with a brass edge.
   float half2 = 5.93 * 5.93 - vP.y * vP.y;
   float trim = 0.0;
-  if (half2 > 0.0) {
+  if (half2 > 0.0 && uPit > 0.5) {
     vec2 e = abs(vP.xz) - vec2(sqrt(half2) + 0.10, 6.07);
     float gap = max(e.x, e.y);
+    // ... and a trench for the machine, where it runs at floor level.
+    float trench = 0.66 * 0.66 - vP.y * vP.y;
+    if (trench > 0.0) gap = min(gap, abs(vP.x) - sqrt(trench) - 0.10);
     if (gap < 0.0) discard;
     trim = 1.0 - smoothstep(0.05, 0.05 + max(fwidth(gap), 0.004), gap);
   }
@@ -150,12 +155,17 @@ export class Studio extends Group {
   }
 
   /** `on` is false over passthrough: the user's own room is the studio. */
+  haze = true; // light and dust in the air
+
   setRoom(on, floorY) {
     this.visible = on;
-    this.dust.visible = on;
-    light.uHaze.value = on ? 1 : 0;
+    this.dust.visible = on && this.haze;
+    light.uHaze.value = on && this.haze ? 1 : 0;
     this.floor.position.y = floorY;
   }
+
+  /** Close the floor under a detector that hangs in the air. */
+  setPit(open) { pit.value = open ? 1 : 0; }
 
   follow(worldMatrix) { toDetector.value.copy(worldMatrix).invert(); }
 }

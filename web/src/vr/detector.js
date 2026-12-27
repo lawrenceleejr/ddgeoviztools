@@ -63,6 +63,8 @@ export class Detector extends Mesh {
       uUMax: { value: info.uMax },
       uCut: { value: new Vector2(0, 6) }, // first removed sector, how many
       uShow: { value: new Float32Array(info.groups.length).fill(1) },
+      uApart: { value: new Float32Array(info.groups.length) }, // 0 together … 1 taken apart
+      uLit: { value: new Float32Array(info.groups.length).fill(1) }, // 0 dark … 1 lit
     };
     super(g, new ShaderMaterial({ uniforms, vertexShader: VERT(info), fragmentShader: FRAG }));
     this.info = info;
@@ -77,9 +79,17 @@ export class Detector extends Mesh {
     light.uWedge.value = (deg / 180) * Math.PI;
   }
 
-  setVisible(i, on) {
-    this.uniforms.uShow.value[i] = on ? 1 : 0;
-    light.uOuter.value = Math.max(0.05, ...this.info.groups.map((g, k) => this.uniforms.uShow.value[k] * REACH[g.id]));
+  setVisible(i, on) { this.setPart(i, 0, on ? 1 : 0); }
+
+  /** Take part `i` apart, and bring it out of the dark. Returns whether that changed anything. */
+  setPart(i, apart, lit) {
+    const { uShow, uApart, uLit } = this.uniforms;
+    if (uApart.value[i] === Math.fround(apart) && uShow.value[i] * uLit.value[i] === Math.fround(lit)) return false;
+    uApart.value[i] = apart;
+    uShow.value[i] = lit > 0 ? 1 : 0;
+    uLit.value[i] = lit > 0 ? lit : 1;
+    light.uOuter.value = Math.max(0.05, ...this.info.groups.map((g, k) => uShow.value[k] * uLit.value[k] * REACH[g.id]));
+    return true;
   }
 }
 
@@ -98,23 +108,67 @@ const FINISH = {
   yoke: [0.42, 0.45, 0, 0.27, 0.27, 0.28],
 };
 
+// How far the pieces of each part move when it is taken apart, m: the staves of
+// a barrel outwards; its ends along the beam, by a distance and a share of
+// their own z, which spreads a set of disks; the barrel along the beam, layer
+// by layer in a tracker. Chosen so that nothing passes through anything else.
+const SPREAD = {
+  beampipe: [0, 0, 0, 0],
+  nozzle: [0, 2.2, 0, 0],
+  vertex: [0, 0.15, 0.55, 0.10],
+  inner: [0, 0.6, 0.55, 0.5],
+  outer: [0, 0.9, 0.55, 1.25],
+  solenoid: [0, 0, 0, 5.2],
+  ecal: [0.9, 1.5, 0, 0],
+  hcal: [1.3, 1.9, 0, 0],
+  yoke: [1.5, 2.2, 0, 0],
+};
+const MIDDLE = { vertex: 1.5, inner: 1, outer: 1 }; // the layer that stays
+
 const COMMON = ({ sectors, groups }) => /* glsl */ `
 attribute vec4 aPlace; // position as a fraction of uExtent, layer coordinate
-attribute vec3 aPart;  // part, sector, neighbour sector of a section face (or 255)
+attribute vec3 aPart;  // part, sector + 32 × piece, neighbour sector of a section face (or 255)
 uniform float uExtent;
 uniform vec2 uCut;
-uniform float uShow[${groups.length}];
+uniform float uShow[${groups.length}], uApart[${groups.length}], uLit[${groups.length}];
+const vec4 SPREAD[${groups.length}] = vec4[](${groups.map((g) => `vec4(${SPREAD[g.id].map((x) => x.toFixed(2)).join(', ')})`).join(', ')});
+const float MIDDLE[${groups.length}] = float[](${groups.map((g) => (MIDDLE[g.id] ?? 0).toFixed(1)).join(', ')});
+int part() { return int(aPart.x + 0.5); }
+float piece() { return floor(aPart.y / 32.0); }
+float sector() { return aPart.y - 32.0 * piece(); }
 bool kept(float s) { return mod(s - uCut.x + ${sectors}.0, ${sectors}.0) >= uCut.y; }
 bool visible() {
   // A section face shows only where its own side is kept and the other is cut.
-  return uShow[int(aPart.x + 0.5)] > 0.5 && kept(aPart.y) && (aPart.z > 254.0 || !kept(aPart.z));
+  if (uShow[part()] < 0.5 || !kept(sector())) return false;
+  // ... or, once the staves have parted, between one stave and the next.
+  return aPart.z > 254.0 || !kept(aPart.z)
+    || (uApart[part()] > 0.0 && piece() < 0.5 && SPREAD[part()].x > 0.0 && floor(sector() / 2.0) != floor(aPart.z / 2.0));
+}
+/** Where this vertex is: at home, or out with its piece. */
+vec3 placed() {
+  vec3 p = aPlace.xyz * uExtent;
+  float a = uApart[part()];
+  if (a <= 0.0) return p;
+  vec4 by = SPREAD[part()];
+  float far = a * a * (3.0 - 2.0 * a) + 0.25 * (1.0 - uLit[part()]); // they arrive from a little further out
+  float k = piece();
+  if (k > 2.5) p.z += (k - 3.0 - MIDDLE[part()]) * by.w * far;
+  else if (k > 0.5) p.z += (k > 1.5 ? 1.0 : -1.0) * (by.y + by.z * abs(p.z)) * far;
+  else if (by.x > 0.0) {
+    // Two sectors make a stave. They go one after another, around the barrel.
+    float s = floor(sector() / 2.0);
+    float late = mod(s * 7.0, 12.0) / 12.0 * 0.35;
+    float phi = (s + 0.5) * ${((2 * Math.PI) / (sectors / 2)).toFixed(6)};
+    p.xy += vec2(cos(phi), sin(phi)) * by.x * (smoothstep(late, late + 0.65, a) + 0.25 * (1.0 - uLit[part()]));
+  } else p.z += by.w * far;
+  return p;
 }`;
 
 const SHADOW_VERT = (info) => /* glsl */ `
 ${COMMON(info)}
 uniform mat4 uClip;
 void main() {
-  gl_Position = visible() ? uClip * vec4(aPlace.xyz * uExtent, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  gl_Position = visible() ? uClip * vec4(placed(), 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 const VERT = (info) => /* glsl */ `
@@ -126,18 +180,19 @@ uniform vec3 uFinish[${info.groups.length}], uTint[${info.groups.length}];
 uniform mat4 uToLight;
 varying vec3 vP, vEye, vN, vS, vColor;
 varying vec3 vFinish;
-varying float vLine, vU;
+varying float vLine, vU, vLit;
 ${CAMERA_LOCAL}
 void main() {
   if (!visible()) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // whole triangle collapses
-  vP = aPlace.xyz * uExtent;
+  vP = placed();
+  vLit = uLit[part()];
   gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
   vEye = cameraLocal();
   // Signed bytes arrive as 0..255.
   vN = normalize(aNormal - 256.0 * step(127.5, aNormal));
   vS = (uToLight * vec4(vP + vN * 0.02, 1.0)).xyz;
-  vFinish = uFinish[int(aPart.x + 0.5)];
-  vColor = pow(aColor.rgb, vec3(2.2)) * uTint[int(aPart.x + 0.5)];
+  vFinish = uFinish[part()];
+  vColor = pow(aColor.rgb, vec3(2.2)) * uTint[part()];
   vLine = aColor.a;
   // The layer coordinate shares the signed position buffer.
   float u = floor(aPlace.w * 32767.0 + 0.5);
@@ -148,7 +203,7 @@ const FRAG = /* glsl */ `
 ${LIGHT}
 varying vec3 vP, vEye, vN, vS, vColor;
 varying vec3 vFinish;
-varying float vLine, vU;
+varying float vLine, vU, vLit;
 void main() {
   // Share of this pixel covered by layer lines, integrated exactly over its
   // footprint, so 5 mm layers fade to their mean tone instead of shimmering.
@@ -172,14 +227,15 @@ void main() {
   vec3 v = normalize(vEye - vP);
   float occ = open(vP, normalize(vN));
   float sh = 0.0;
-  if (dot(vN, KEY) > 0.0) sh = shadow(vS, 0.0016);
+  vec2 q = abs(vS.xy - 0.5); // pieces can leave the shadow map
+  if (dot(vN, KEY) > 0.0) sh = max(q.x, q.y) < 0.495 ? shadow(vS, 0.0016) : 1.0;
   vec3 albedo = vColor;
   if (vFinish.z * uFine > 0.5) {
     // Interference in the wafer's oxide: the hue turns with the viewing angle.
     float path = 1.15 * sqrt(1.0 - 0.45 * (1.0 - pow(abs(dot(n, v)), 2.0)));
     albedo *= 1.0 + vec3(0.22, 0.14, 0.26) * cos(6.2832 * (path * vec3(1.0, 1.18, 1.42) + vec3(0.30, 0.05, -0.30)));
   }
-  vec3 c = shade(vP, n, v, albedo, vFinish.x, vFinish.y, sh, occ) * (1.0 - 0.72 * line);
+  vec3 c = shade(vP, n, v, albedo, vFinish.x, vFinish.y, sh, occ) * (1.0 - 0.72 * line) * vLit;
   gl_FragColor = vec4(expose(c + haze(vEye, vP)), 1.0);
   gl_FragColor.rgb += grain();
 }`;

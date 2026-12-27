@@ -16,6 +16,10 @@ jobs:
   test:
     runs-on: ubuntu-24.04 # the newest image this Playwright supports
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     defaults:
       run:
         working-directory: web
@@ -32,4 +36,4 @@ jobs:
       - name: The committed model matches data/output
         run: git diff --exit-code -- public/vr
       - run: npm run build
-      - run: npm run vr:test
+      - run: npm run vr:test -- --shard ${{ matrix.part }}/3

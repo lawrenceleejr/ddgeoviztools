@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0a0a0b" />
-    <title>MAIA in VR</title>
-    <meta name="description" content="Walk through the MAIA muon-collider detector and its collision events in a Meta Quest browser." />
+    <title>MAIA Detector Concept</title>
+    <meta name="description" content="The MAIA muon collider detector in 3D, with example collisions. It runs in the browser on a laptop, a phone or a Meta Quest headset." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="MAIA" />
@@ -16,32 +16,90 @@
     <link rel="icon" type="image/png" href="/vr/icon-192.png" />
     <link rel="stylesheet" href="/fonts/fonts.css" />
     <link rel="stylesheet" href="/src/vr/style.css" />
+    <script>if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');</script>
   </head>
   <body>
     <canvas id="gl" aria-label="The MAIA detector with a collision event; drag to orbit"></canvas>
     <header>
       <div class="title">
-        <a href="https://www.muoncollider.us/"><img src="/vr/usmcc.png" width="52" height="64" alt="US Muon Collider Collaboration" /></a>
-        <h1>MAIA</h1>
+        <a href="https://www.muoncollider.us/" target="_blank" rel="noopener"><img src="/vr/usmcc.png" width="52" height="64" alt="US Muon Collider Collaboration" /></a>
+        <h1><b><i>MAIA</i></b> Detector Concept</h1>
       </div>
       <p id="status" role="status">Loading</p>
       <p id="error" role="alert"></p>
       <p class="enter">
+        <button id="explore">Explore MAIA</button>
         <button id="vr" hidden>Enter VR</button>
         <button id="ar" hidden>View in your room</button>
       </p>
-      <p id="noxr" hidden>To walk through it, open this page in the browser on a Meta Quest.</p>
+      <p id="noxr" hidden>For VR, open this page in the browser on a Meta Quest.</p>
       <p id="session"></p>
     </header>
+    <section id="tour" aria-label="Tour" hidden>
+      <div aria-live="polite">
+        <h2 id="t-head"></h2>
+        <p id="t-text"></p>
+        <dl id="t-facts"></dl>
+      </div>
+      <div id="t-line"></div>
+      <p class="row"><button id="t-back">‹ Back</button><button id="t-play">Pause</button><button id="t-next">Next ›</button><button id="t-end">End tour</button></p>
+    </section>
     <footer>
       <p><span id="event"></span> <span id="source" class="dim"></span></p>
       <p class="row">
         <button id="prev">‹ Previous</button>
         <button id="next">Next ›</button>
         <label>Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
-        <label class="file">Open event files<input id="file" type="file" accept=".json,application/json" multiple /></label>
+        <span class="pair"><button id="music" aria-label="Music" aria-pressed="false" title="Music (M)"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /><path class="off" d="M16 9.5l5 5M21 9.5l-5 5" /></svg></button><input id="volume" type="range" min="0" max="100" value="50" aria-label="Music volume" /></span>
+        <button id="open" aria-expanded="false" aria-controls="options">Options</button>
+        <button id="full">Full screen</button>
       </p>
+      <p><small><a href="https://arxiv.org/abs/2502.00181" target="_blank" rel="noopener" title="The paper on the MAIA detector concept">arXiv:2502.00181</a> · Lawrence Lee (UTK)</small></p>
     </footer>
+    <aside id="options" aria-label="Options" hidden>
+      <div class="top"><h2>Options</h2><button id="close">Close</button></div>
+      <section>
+        <table>
+          <thead><tr><th scope="col">Event</th><th scope="col">tracks</th><th scope="col">GeV</th></tr></thead>
+          <tbody id="events"></tbody>
+        </table>
+        <p class="row">
+          <button id="replay">Replay</button>
+          <label class="file">Open event files<input id="file" type="file" accept=".json,application/json" multiple /></label>
+        </p>
+      </section>
+      <section><h3>Cutaway</h3><p class="row" id="cuts"></p></section>
+      <section>
+        <h3>Show</h3>
+        <div id="parts" class="checks"></div>
+        <p class="row"><button id="all">Whole detector</button><button id="none">No detector</button></p>
+      </section>
+      <section>
+        <h3>Look from</h3>
+        <p class="row" id="views"></p>
+        <div id="turning" class="checks wide"></div>
+      </section>
+      <section>
+        <h3>Picture</h3>
+        <div id="picture" class="checks wide"></div>
+        <p class="row"><button id="save">Save picture</button></p>
+      </section>
+      <section>
+        <h3>Put MAIA on your own page</h3>
+        <textarea id="snippet" readonly rows="6" spellcheck="false" aria-label="HTML to paste into your page"></textarea>
+        <p class="row"><button id="copy">Copy</button><span id="copied" class="dim" role="status"></span></p>
+      </section>
+      <section>
+        <p class="row"><a href="https://arxiv.org/abs/2502.00181" target="_blank" rel="noopener">The MAIA paper</a></p>
+        <p class="dim">Magnets: 10 TeV interaction region v09, from <a href="https://github.com/jchoi55/MINT" target="_blank" rel="noopener">MINT</a>.</p>
+      </section>
+    </aside>
+    <p id="credit">
+      <a href="https://maiavr.muoncollider.us/" target="_blank" rel="noopener">maiavr.muoncollider.us</a>
+      <a href="https://arxiv.org/abs/2502.00181" target="_blank" rel="noopener" title="The paper on the MAIA detector concept">arXiv:2502.00181</a>
+      <small>Lawrence Lee (UTK)</small>
+      <button id="bigger">Full screen</button>
+    </p>
     <noscript>This page needs JavaScript and WebGL 2.</noscript>
     <script type="module" src="/src/vr/main.js"></script>
   </body>

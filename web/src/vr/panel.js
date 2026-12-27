@@ -6,9 +6,12 @@ import {
   LinearMipmapLinearFilter, DoubleSide,
 } from 'three';
 import { COLORS } from './event.js';
+import { SPEAKER } from './music.js';
+import { STOPS } from './tour.js';
 
+const TOTAL = STOPS.length;
 const W = 560;
-const H = 640;
+const H = 688;
 const DPR = 2;
 const M = 0.001; // metres per canvas unit
 const INK = '#f5eee6';
@@ -72,6 +75,7 @@ export class Panel extends Group {
     };
     const rule = (y) => { c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(L, y, W - 2 * L, 1); };
 
+    if (app.tour?.on) { this.drawTour(c, text, button, rule); return; }
     const ev = app.event;
     if (ev) {
       text(`Event ${app.eventIndex + 1} of ${app.events.length}`, L, 52, { size: 28, weight: 500 });
@@ -84,12 +88,14 @@ export class Panel extends Group {
       stat(ev.tracks, 'tracks', INK);
       stat(ev.hits.length, 'hits', COLORS.hit);
       stat(ev.energy.toFixed(0), 'GeV', COLORS.hit);
+      text(ev.title.slice(0, 26), W - L, 88, { size: 17, align: 'right' });
       x = L;
       for (const [s, color] of [['positive', COLORS.positive], ['negative', COLORS.negative], ['neutral', COLORS.neutral]]) {
         x += text(s, x, 114, { size: 16, color }) + 16;
       }
       button('prev', '‹ Previous', L, 158, () => app.stepEvent(-1), { w: 130 });
       button('next', 'Next ›', L + 176, 158, () => app.stepEvent(1), { w: 110 });
+      button('tour', 'Explore MAIA', L + 330, 158, () => app.tour.start());
     } else {
       text('No event loaded', L, 52, { size: 28, weight: 500, color: DIM });
     }
@@ -109,17 +115,31 @@ export class Panel extends Group {
       ['life', 'Life-size', app.scaleName === 'life', () => app.place('life')],
       ['table', 'Table-top 1:10', app.scaleName === 'table', () => app.place('table')],
     ]);
-    rule(294);
+    const { playing, volume } = app.music ?? { volume: 0 };
+    row('Music', 318, [
+      ['music', '      ', true, () => app.music.toggle()],
+      ...[25, 50, 75, 100].map((v) => [`vol${v}`, `${v}%`, Math.round(volume * 100) === v, () => app.music.set({ volume: v / 100 })]),
+    ]);
+    c.save();
+    c.translate(130, 296);
+    c.scale(1.25, 1.25);
+    c.strokeStyle = INK;
+    c.lineWidth = 1.5;
+    c.lineCap = c.lineJoin = 'round';
+    for (const d of [SPEAKER[0], SPEAKER[playing ? 1 : 2]]) c.stroke(new Path2D(d));
+    c.restore();
+    rule(342);
 
     const items = [
       ...app.groups.map((g, i) => [`g${i}`, g.label, app.shown[i], () => app.toggleGroup(i), `rgb(${g.rgb})`]),
+      ['lattice', 'Accelerator', app.showLattice, () => app.toggleLattice(), 'rgb(116, 128, 146)'],
       ['event', 'Event', app.showEvent, () => app.toggleEvent(), COLORS.hit],
       ['labels', 'Labels', app.showLabels, () => app.toggleLabels(), INK],
     ];
     const rows = Math.ceil(items.length / 2);
     items.forEach(([id, s, on, run, color], i) => {
       const x = L + Math.floor(i / rows) * 252;
-      const y = 334 + (i % rows) * 42;
+      const y = 382 + (i % rows) * 42;
       c.fillStyle = color;
       c.globalAlpha = on ? 1 : 0.25;
       c.fillRect(x, y - 14, 14, 14);
@@ -127,14 +147,52 @@ export class Panel extends Group {
       button(id, s, x + 26, y, run, { on, w: 190 });
     });
 
-    if (app.logo) c.drawImage(app.logo, W - L - 44, 504, 44, 54);
+    if (app.logo) c.drawImage(app.logo, W - L - 44, 552, 44, 54);
 
-    rule(570);
+    rule(618);
     button('home', 'Recentre', L, H - 26, () => app.place(app.scaleName));
     button('hide', 'Hide', L + 136, H - 26, () => app.togglePanel(false));
     button('exit', 'Exit', L + 222, H - 26, () => app.exit());
+    text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
+    this.finish();
+  }
+
+  finish() {
     this.tex.needsUpdate = true;
     this.setHover(this.targets.find((t) => t.id === this.hover?.id) ?? null, true);
+  }
+
+  /** The tour's words take the place of the controls. */
+  drawTour(c, text, button, rule) {
+    const { app } = this;
+    const { tour } = app;
+    const { stop, i } = tour;
+    const L = 32;
+    const wrap = (s, y, step, o) => {
+      let line = '';
+      for (const word of s.split(' ')) {
+        c.font = `${o.weight ?? 400} ${o.size}px ${SANS}`;
+        if (line && c.measureText(`${line} ${word}`).width > W - 2 * L) { text(line, L, y, o); y += step; line = word; } else line = line ? `${line} ${word}` : word;
+      }
+      text(line, L, y, o);
+      return y + step;
+    };
+    text(`${i + 1} of ${TOTAL}`, L, 56, { size: 17, color: DIM });
+    let y = wrap(stop.name, 104, 42, { size: 34, weight: 500 });
+    y = wrap(stop.text, y + 10, 32, { size: 22 });
+    y += 14;
+    for (const [k, v] of app.tourFacts()) {
+      text(k, L, y, { size: 19, color: DIM });
+      text(v, L + 150, y, { size: 18, font: MONO });
+      y += 32;
+    }
+    rule(H - 100);
+    button('back', '‹ Back', L, H - 50, () => tour.go(i - 1), { on: i > 0 });
+    button('play', tour.playing ? 'Pause' : 'Play', L + 110, H - 50, () => tour.play(), { w: 60 });
+    button('on', i === TOTAL - 1 ? 'Finish' : 'Next ›', L + 206, H - 50, () => tour.go(i + 1), { w: 64 });
+    button('end', 'End tour', L + 306, H - 50, () => tour.end());
+    text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
+    this.finish();
   }
 
   setFps(n) {

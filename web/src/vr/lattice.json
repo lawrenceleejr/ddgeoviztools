@@ -1,0 +1,10 @@
+[
+  {"name":"IQF1","kind":"focus","z":[6,8.9],"beam":0.022},
+  {"name":"IQF1A","kind":"focus","z":[9.2,12.1],"beam":0.036},
+  {"name":"IQF1B","kind":"focus","z":[12.4,14.6],"beam":0.052},
+  {"name":"IQD1","kind":"defocus","z":[14.9,34.5],"beam":0.104},
+  {"name":"IQF2","kind":"focus","z":[34.8,44.8],"beam":0.094},
+  {"name":"IB3","kind":"bend","z":[45.1,51.1],"beam":0.094},
+  {"name":"IB1","kind":"bend","z":[51.4,61.4],"beam":0.086},
+  {"name":"IB2","kind":"bend","z":[61.7,67.7],"beam":0.078}
+]

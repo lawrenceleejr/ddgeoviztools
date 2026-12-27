@@ -121,11 +121,12 @@ void main() {
     this.height = h;
   }
 
-  render(renderer, scene, camera, focus) {
+  /** `open`: how wide the aperture is, 1 for the full effect. */
+  render(renderer, scene, camera, focus, open = 1) {
     const { cam } = this;
     cam.uRange.value.set(camera.near, camera.far);
     cam.uFocus.value = focus;
-    cam.uAperture.value = this.height * 0.014;
+    cam.uAperture.value = this.height * 0.014 * open;
     cam.uMax.value = this.height * 0.010;
     light.uPost.value = 1;
     renderer.setRenderTarget(this.sharp);

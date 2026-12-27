@@ -1,7 +1,7 @@
 // test-vr.mjs — drive the built VR page through an emulated Quest 3 (Meta's
 // IWER runtime) and check what a person in the headset would notice.
 //
-//   npm run build && npm run vr:test [-- --only grab] [--shots dir]
+//   npm run build && npm run vr:test [-- --only grab] [--shard 1/3] [--shots dir]
 //
 // The emulator covers sessions, poses, buttons and frames. It says nothing
 // about the headset's GPU: read the frame rate off the panel on the device.
@@ -21,7 +21,8 @@ const server = await preview({ root: fileURLToPath(new URL('..', import.meta.url
 const URL_ = `${server.resolvedUrls.local[0]}vr/`;
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+    '--disable-features=LocalNetworkAccessChecks'], // another site may frame this local server
 });
 
 function check(ok, what) { if (!ok) throw new Error(what); }
@@ -46,7 +47,7 @@ function inPage() {
     /** Point a controller at a panel button from where the hand is. */
     aim(hand, id) {
       const b = app.panel.targets.find((q) => q.id === id);
-      const w = app.panel.position.clone().set((b.x + b.w / 2 - 280) / 1000, (320 - b.y - b.h / 2) / 1000, 0).applyMatrix4(app.panel.matrixWorld);
+      const w = app.panel.position.clone().set((b.x + b.w / 2 - 280) / 1000, (app.panel.canvas.height / 4 - b.y - b.h / 2) / 1000, 0).applyMatrix4(app.panel.matrixWorld);
       const local = w.applyMatrix4(app.rig.matrixWorld.clone().invert());
       const from = { x: hand === 'right' ? 0.2 : -0.2, y: 1.2, z: -0.1 };
       t.point(xrd.controllers[hand], from, local);
@@ -77,6 +78,9 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
     window.xrd = new IWER.XRDevice(IWER.metaQuest3, {});
     xrd.installRuntime({ forceInstall: true });
   });
+  // Software drawing is slow. This reaches reloads and embedded frames too, so
+  // that no page a test opens by itself starves the others.
+  if (!full) await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.25 }));
   await page.addInitScript(inPage);
   await page.goto(`${URL_}${query}`);
   await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error);
@@ -89,6 +93,7 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
     // software would stretch a 100 ms tap past the 300 ms that makes it a hold.
     app.detector.visible = full;
     app.studio.visible = full;
+    app.lattice.visible = full;
     if (!full) app.shadow.update = () => {};
     const resize = app.resize.bind(app);
     app.resize = () => { resize(); if (full || app.renderer.xr.isPresenting) return; app.renderer.setPixelRatio(1); app.renderer.setSize(160, 100, false); };
@@ -112,6 +117,9 @@ const tests = {
     const r = await page.evaluate(() => ({ ...app.renderer.info.render, err: document.getElementById('error').textContent }));
     check(r.calls <= 9, `${r.calls} draw calls`);
     check(r.triangles < 200000, `${r.triangles} triangles`);
+    const most = await page.evaluate(() => Math.max(...app.events.map((e) => e.view.children.reduce((n, c) => n + (c.geometry.index.count / 3) * (c.geometry.instanceCount < 1e9 ? c.geometry.instanceCount : 1), 0)))
+      + app.detector.geometry.index.count / 3 + app.lattice.geometry.attributes.position.count / 3);
+    check(most < 200000, `${most} triangles with the largest example`);
     check(!r.err, r.err);
     clean(page);
     return `${r.calls} draws, ${(r.triangles / 1000).toFixed(0)}k triangles`;
@@ -171,7 +179,7 @@ const tests = {
       await t.tap('right', 'trigger'); see();
       return out;
     });
-    const want = ['1,90,true', '2,90,true', '2,0,true', '2,90,true', '2,90,false', '2,90,true'];
+    const want = ['1,90,true', '9,90,true', '9,0,true', '9,90,true', '9,90,false', '9,90,true']; // back past the first is the last
     check(r.join(' ') === want.join(' '), r.join(' '));
     clean(page);
   },
@@ -187,7 +195,7 @@ const tests = {
       };
       const seen = [];
       for (const { id } of [...app.panel.targets]) {
-        if (id === 'exit' || id === 'hide') continue;
+        if (id === 'exit' || id === 'hide' || id === 'tour') continue; // the tour has a test of its own
         await press(id);
         seen.push(id);
       }
@@ -200,6 +208,81 @@ const tests = {
     check(r.hidden, 'panel did not hide');
     clean(page);
     return `${r.n + 1} buttons`;
+  },
+
+  async 'the tour takes the detector apart, and leaves everything as it was'() {
+    const page = await open();
+    const state = () => ({ cut: app.cut, ev: app.showEvent, event: app.eventIndex, vis: app.events[app.eventIndex].view.visible, labels: app.labels.visible, lat: app.lattice.there.value,
+      shown: [...app.detector.uniforms.uShow.value].join(), apart: [...app.detector.uniforms.uApart.value].join(), lit: [...app.detector.uniforms.uLit.value].join(), floor: app.studio.floor.position.y });
+    await page.evaluate(() => { app.setCut(45); app.toggleGroup(8); app.stepEvent(3); });
+    const before = await page.evaluate(state);
+    await page.click('#explore');
+    const seen = await page.evaluate(() => {
+      const { tour } = app;
+      const ids = app.groups.map((g) => g.id);
+      const u = app.detector.uniforms;
+      const out = [];
+      const n = document.getElementById('t-line').children.length;
+      for (let i = 0; i < n; i++) {
+        if (tour.i !== i) return `stop ${i} did not follow by itself`;
+        tour.t = tour.stop.time / 2; tour.pose(0);
+        out.push({ head: document.getElementById('t-head').textContent, shown: ids.filter((_, k) => u.uShow.value[k]), apart: ids.filter((_, k) => u.uApart.value[k] && u.uShow.value[k]), event: app.events[app.eventIndex].view.visible,
+          fits: ['t-head', 't-text', 't-end', 't-next'].every((id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.width > 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }) });
+        tour.t = tour.stop.time - 0.001; tour.step(0.002);
+      }
+      return { out, over: !tour.on };
+    });
+    check(seen.out, seen);
+    check(seen.over && new Set(seen.out.map((s) => s.head)).size === seen.out.length, 'the tour did not finish, or repeats itself');
+    check(seen.out.every((s) => s.fits), `words off the screen: ${seen.out.filter((s) => !s.fits).map((s) => s.head)}`);
+    check(seen.out[1].shown.join() === 'beampipe,vertex' && seen.out[1].apart.join() === 'beampipe,vertex', JSON.stringify(seen.out[1]));
+    check(seen.out[6].shown.length === 7 && seen.out[6].apart.join() === 'hcal', JSON.stringify(seen.out[6]));
+    check(seen.out[9].apart.join() === 'nozzle,ecal,hcal,yoke', JSON.stringify(seen.out[9]));
+    check(seen.out[10].event && seen.out[10].shown.length === 9 && !seen.out[10].apart.length && !seen.out[5].event, JSON.stringify(seen.out[10]));
+    const after = await page.evaluate(state);
+    check(JSON.stringify(after) === JSON.stringify(before), `left behind: ${JSON.stringify([before, after])}`);
+    // Taking the camera, or pressing Space, pauses it; Escape ends it.
+    await page.click('#explore');
+    await page.mouse.move(500, 120); await page.mouse.down(); await page.mouse.move(540, 130); await page.mouse.up();
+    check(await page.evaluate(() => app.tour.on && !app.tour.playing), 'dragging did not pause the tour');
+    await page.keyboard.press('Escape');
+    check(await page.evaluate(() => !app.tour.on && document.getElementById('explore').getBoundingClientRect().width > 0), 'Escape did not end the tour');
+    clean(page);
+  },
+
+  async 'the tour in a headset moves the detector and never the user'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const press = async (id) => {
+        t.aim('right', id); await t.frames();
+        if (app.panel.hover?.id !== id) throw new Error(`pointing at ${id} found ${app.panel.hover?.id}`);
+        await t.tap('right', 'trigger');
+      };
+      await press('tour');
+      const eye = t.eye();
+      const out = [];
+      for (let i = 0; i < 9; i++) {
+        await press('on');
+        const now = t.eye(); const w = t.world();
+        out.push({ i: app.tour.i, moved: Math.hypot(now.x - eye.x, now.y - eye.y, now.z - eye.z), size: Math.max(...app.tour.stop.size) * w.s, away: Math.hypot(eye.x - w.x, eye.z - w.z) });
+      }
+      await press('play');
+      const paused = !app.tour.playing;
+      await press('back'); await press('on'); await press('on'); // the collision, at full size
+      const last = { i: app.tour.i, s: t.world().s, event: app.events[app.eventIndex].view.visible };
+      await press('end');
+      return { out, paused, last, on: app.tour.on, s: t.world().s, whole: app.panel.targets.length > 20 };
+    });
+    r.out.forEach((o, k) => {
+      check(o.i === k + 1 && o.moved < 0.02, `stop ${k + 1}: ${JSON.stringify(o)}`);
+      near(o.size, 0.85, 0.01, 'half width of the model');
+      check(o.away - o.size > 1, `too close: ${JSON.stringify(o)}`);
+    });
+    check(r.paused && r.last.i === 10 && r.last.event && !r.on && r.whole, JSON.stringify(r));
+    near(r.last.s, 1, 1e-3, 'scale at the last stop');
+    near(r.s, 1, 1e-3, 'scale afterwards');
+    clean(page);
   },
 
   async 'sticks walk, rise and snap-turn about the head'() {
@@ -287,7 +370,7 @@ const tests = {
       const pinch = async () => { h.updatePinchValue(1); await t.frames(); h.updatePinchValue(0); await t.frames(); };
       // A hand's ray is offset from its wrist: search the pose that lands on it.
       const b = app.panel.targets.find((q) => q.id === 'next');
-      const w = app.panel.position.clone().set((b.x + b.w / 2 - 280) / 1000, (320 - b.y - b.h / 2) / 1000, 0).applyMatrix4(app.panel.matrixWorld);
+      const w = app.panel.position.clone().set((b.x + b.w / 2 - 280) / 1000, (app.panel.canvas.height / 4 - b.y - b.h / 2) / 1000, 0).applyMatrix4(app.panel.matrixWorld);
       const local = w.applyMatrix4(app.rig.matrixWorld.clone().invert());
       const wrist = { x: 0.2, y: 1.2, z: -0.1 };
       const to = { x: local.x, y: local.y, z: local.z };
@@ -384,11 +467,11 @@ const tests = {
 
   async 'bad and missing event files are reported, good ones load'() {
     const page = await open({ route: (p) => p.route('**/event_0001.json', (r) => r.abort()) });
-    check(await page.evaluate(() => app.events.length === 2 && document.body.dataset.ready === 'true'), 'one missing sample stopped the page');
+    check(await page.evaluate(() => app.events.length === 9 && document.body.dataset.ready === 'true'), 'one missing sample stopped the page');
     const file = (name, text) => ({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
     await page.setInputFiles('#file', [file('broken.json', '{'), file('other.json', '{"a":1}')]);
     await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event/.test(document.getElementById('error').textContent));
-    check(await page.evaluate(() => app.events.length === 2), 'bad files replaced the events');
+    check(await page.evaluate(() => app.events.length === 9), 'bad files replaced the events');
     const messy = { event_number: 7, tracks: [{ points: [[0, 0, 0]] }, null, { points: [[0, 0, 0], [0, 'x', 0], [0, 900, 0]], charge: 1 }, { points: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }], calo_hits: [{ position: [0, 2000, 0], energy_gev: 1 }, { position: null }, { position: [1, 2, 3], energy_gev: -1 }] };
     await page.setInputFiles('#file', [file('messy.json', JSON.stringify(messy)), file('empty.json', '{"tracks":[]}')]);
     await page.waitForFunction(() => app.eventName === 'messy.json');
@@ -500,6 +583,178 @@ const tests = {
     clean(page);
   },
 
+  async 'the magnets start where the detector ends, and stay out of a real room'() {
+    const page = await open();
+    const r = await page.evaluate(async () => {
+      const g = app.lattice.geometry;
+      g.computeBoundingBox();
+      const p = g.attributes.position;
+      let near = 1e9;
+      for (let i = 0; i < p.count; i++) near = Math.min(near, Math.abs(p.getZ(i)));
+      app.toggleLattice(false);
+      const off = !app.lattice.visible;
+      app.toggleLattice(true);
+      return { near, far: g.boundingBox.max.z, both: g.boundingBox.min.z, wide: g.boundingBox.max.x, off, tris: p.count / 3, nan: p.array.some(Number.isNaN) };
+    });
+    check(r.near > 5.96 && r.far > 60 && Math.abs(r.both + r.far) < 1e-4 && r.wide < 0.7 && r.off && !r.nan && r.tris < 60000, JSON.stringify(r));
+    await page.evaluate(() => app.start('immersive-ar'));
+    await page.waitForFunction(() => app.panel.visible);
+    check(await page.evaluate(() => !app.lattice.visible), 'magnets over passthrough');
+    await page.evaluate(() => app.exit());
+    await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.lattice.visible);
+    clean(page);
+    return `${(r.tris / 1000).toFixed(0)}k triangles`;
+  },
+
+  async 'every example hit is inside the detector, every track starts at the collision'() {
+    const page = await open();
+    const r = await page.evaluate(() => app.events.map(({ view: { event: e } }) => ({
+      title: e.title,
+      out: e.hits.filter(({ p }) => { const r = Math.hypot(p.x, p.y); return r > 5.9 || Math.abs(p.z) > 5.97 || (r < 1.85 && Math.abs(p.z) < 2.3); }).length,
+      off: e.lines.filter((l) => l.pts[0].length() > 0.001).length,
+      energy: e.energy,
+    })));
+    check(r.length === 10 && new Set(r.map((e) => e.title)).size === 10, 'not ten different events');
+    for (const e of r) check(e.title && !e.out && !e.off && e.energy > 0, `bad example: ${JSON.stringify(e)}`);
+    clean(page);
+  },
+
+  async 'the options change the picture, on a laptop and on a phone'() {
+    for (const phone of [false, true]) {
+      const page = await open({ phone });
+      const press = (sel) => (phone ? page.tap(sel) : page.click(sel));
+      const get = (f) => page.evaluate(f);
+      check(await get(() => {
+        const shown = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; };
+        return ['music', 'volume', 'open', 'full', 'cut', 'next'].every((id) => shown(document.getElementById(id))) && shown(document.querySelector('footer small')) && document.querySelector('footer small a').href === 'https://arxiv.org/abs/2502.00181';
+      }), 'a control or the credit is off the screen');
+      await press('#full');
+      await page.waitForFunction(() => document.fullscreenElement);
+      await press('#full');
+      await page.waitForFunction(() => !document.fullscreenElement);
+      await press('#open');
+      const seen = await page.evaluate(() => { const b = document.getElementById('options').getBoundingClientRect(); return { b: [b.left, b.top, b.right, b.bottom], w: innerWidth, h: innerHeight, off: app.camera.view?.enabled, focus: document.activeElement.id }; });
+      check(seen.b[0] >= 0 && seen.b[1] >= 0 && seen.b[2] <= seen.w + 0.5 && seen.b[3] <= seen.h + 0.5, `options off the screen: ${JSON.stringify(seen)}`);
+      check(seen.off && seen.focus === 'close', 'the detector did not make room, or focus was left behind');
+      await press('#events tr:nth-child(3) button');
+      check(await get(() => app.eventIndex === 2 && /Two photons/.test(document.getElementById('event').textContent)), 'event list');
+      await press('#cuts button:nth-child(4)');
+      check(await get(() => app.cut === 135 && document.getElementById('cut').value === '135'), 'cutaway');
+      await press('#parts label:nth-child(8)');
+      check(await get(() => !app.shown[7] && app.detector.uniforms.uShow.value[7] === 0), 'hiding the HCal');
+      await press('#none');
+      check(await get(() => app.shown.every((s) => !s) && [...document.querySelectorAll('#parts input')].slice(0, 9).every((c) => !c.checked)), 'no detector');
+      await press('#all');
+      check(await get(() => app.shown.every(Boolean)), 'whole detector');
+      await press('#views button:nth-child(5)');
+      check(await get(() => { if (app.glide) app.stepGlide(1); app.orbit.update(0); return app.orbit.getDistance() < 3.5; }), 'view of the collision');
+      for (const [n, f] of [[1, () => app.lensOn], [2, () => app.light.uFine.value === 1], [3, () => app.light.uHaze.value === 1 && app.studio.dust.visible]]) {
+        const before = await get(f);
+        await press(`#picture label:nth-child(${n})`);
+        check(await get(f) === !before, `picture option ${n}`);
+      }
+      const [download] = await Promise.all([page.waitForEvent('download'), press('#save')]);
+      check(/^MAIA event 3\.png$/.test(download.suggestedFilename()), 'saved picture');
+      check(await get(() => { const t = document.getElementById('snippet').value; return t.includes(`src="${location.origin}`) && t.includes('?embed"'); }), 'snippet address');
+      await press('#close');
+      check(await get(() => document.getElementById('options').hidden && !app.camera.view?.enabled), 'close');
+      clean(page);
+    }
+  },
+
+  async 'music starts with the first touch, pauses, remembers, and is in tune'() {
+    const page = await open();
+    const get = () => page.evaluate(() => ({ playing: app.music.playing, state: app.music.ctx?.state ?? 'none', on: document.getElementById('music').getAttribute('aria-pressed'), volume: app.music.volume }));
+    let m = await get();
+    check(m.state === 'none' && m.on === 'false', `sound before a touch: ${JSON.stringify(m)}`);
+    await page.click('#next');
+    await page.waitForFunction(() => app.music.ctx?.state === 'running');
+    check((await get()).on === 'true', 'the button does not show that it plays');
+    await page.fill('#volume', '80');
+    check(await page.evaluate(() => app.music.volume === 0.8), 'volume');
+    await page.click('#music');
+    await page.waitForFunction(() => app.music.ctx.state === 'suspended');
+    check((await get()).on === 'false', 'the button does not show that it paused');
+    await page.reload();
+    await page.waitForFunction(() => document.body.dataset.ready);
+    await page.click('#next');
+    m = await get();
+    check(!m.playing && m.volume === 0.8, `forgot what was chosen: ${JSON.stringify(m)}`);
+    // Listen to two chords: is each one's ninth there, and is nothing clipped?
+    const heard = await page.evaluate(async () => {
+      const rate = 16000;
+      const b = await app.music.render(32, rate);
+      const d = b.getChannelData(0);
+      const power = (midi, from) => { // Goertzel in quarter seconds: wide enough for detuned strings
+        const w = (2 * Math.PI * 440 * 2 ** ((midi - 69) / 12)) / rate;
+        let sum = 0;
+        for (let a = from * rate; a < (from + 5) * rate; a += rate / 4) {
+          let p = 0; let q = 0;
+          for (let i = a; i < a + rate / 4; i++) { const s = d[i] + 2 * Math.cos(w) * p - q; q = p; p = s; }
+          sum += p * p + q * q - 2 * Math.cos(w) * p * q;
+        }
+        return sum;
+      };
+      const tones = [2, 10].map((root, k) => {
+        const pitch = (n) => [36, 48, 60, 72].reduce((s, o) => s + power(o + (n % 12), 10 + 16 * k), 0);
+        const inside = [0, 4, 7, 11, 14].map((n) => pitch(root + n));
+        const outside = [1, 3, 5, 6, 8, 9, 10].map((n) => pitch(root + n)).sort((x, y) => x - y);
+        return Math.min(...inside) / outside[3];
+      });
+      return { tones, peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
+    });
+    check(heard.tones.every((t) => t > 2) && heard.peak > 0.05 && heard.peak < 0.6, `heard ${JSON.stringify(heard)}`);
+    clean(page);
+  },
+
+  async 'the pasted snippet works in another site'() {
+    const page = await open();
+    const snippet = (await page.inputValue('#snippet')).replace('?embed', '?embed&nolens'); // software drawing is slow enough
+    // Another origin, as it will be for whoever pastes it.
+    await page.route('http://example.test/**', (r) => r.fulfill({ contentType: 'text/html', body: `<body style="margin:0;height:3000px"><h1>Mine</h1>${snippet}` }));
+    await page.goto('http://example.test/');
+    const frame = page.frames().find((f) => f.url().includes('?embed')) ?? await page.waitForEvent('framenavigated', (f) => f.url().includes('?embed'));
+    await frame.waitForFunction(() => document.body?.dataset.ready, null, { timeout: 60000 });
+    await frame.evaluate(() => { app.detector.visible = app.studio.visible = app.lattice.visible = false; }); // as in open(): this is not about pixels
+    const seen = await frame.evaluate(() => {
+      const shown = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; };
+      return { logo: shown('.title img'), link: shown('#credit a'), href: document.querySelector('#credit a').href, credit: shown('#credit small') && document.querySelector('#credit small').textContent, full: shown('#bigger'), controls: shown('footer') || shown('#vr') };
+    });
+    check(seen.logo && seen.link && seen.full && !seen.controls, `embed layout: ${JSON.stringify(seen)}`);
+    check(seen.href === 'https://maiavr.muoncollider.us/' && seen.credit === 'Lawrence Lee (UTK)', 'link or credit');
+    const distance = await frame.evaluate(() => app.orbit.getDistance());
+    await page.mouse.move(300, 300);
+    await page.mouse.wheel(0, 240);
+    await page.waitForFunction(() => scrollY > 100);
+    near(await frame.evaluate(() => app.orbit.getDistance()), distance, 0.01, 'the wheel moved the camera');
+    // Bring the button into view first: Playwright cannot scroll to something in
+    // a frame of another site in the headless browser that CI uses.
+    await page.evaluate(() => scrollTo(0, 150));
+    await frame.click('#bigger');
+    await frame.waitForFunction(() => document.fullscreenElement && !document.documentElement.classList.contains('embed'));
+    check(await frame.evaluate(() => document.getElementById('open').getBoundingClientRect().width > 0), 'no options in full screen');
+    await frame.evaluate(() => document.exitFullscreen());
+    await frame.waitForFunction(() => document.documentElement.classList.contains('embed'));
+    await page.evaluate(() => scrollTo(0, 2000));
+    await frame.waitForFunction(() => !app.onScreen, null, { polling: 200 }); // no animation frames out of view
+    clean(page);
+  },
+
+  async 'the same build works at the root of a domain'() {
+    const page = await open();
+    const at = new URL(URL_);
+    // The custom domain, served from the files the sub-path server has.
+    await page.context().route('https://maiavr.muoncollider.us/**', async (r) => {
+      const u = new URL(r.request().url());
+      const res = await fetch(`${at.origin}/ddgeoviztools${u.pathname}`);
+      await r.fulfill({ status: res.status, contentType: res.headers.get('content-type') ?? undefined, body: Buffer.from(await res.arrayBuffer()) });
+    });
+    await page.goto('https://maiavr.muoncollider.us/');
+    await page.waitForFunction(() => document.body?.dataset.ready, null, { timeout: 60000 });
+    check(page.url() === 'https://maiavr.muoncollider.us/vr/' && await page.evaluate(() => app.events.length === 10), `opened ${page.url()}`);
+    clean(page);
+  },
+
   async 'opens again without a network'() {
     const page = await open({ sw: 'allow' });
     // One visit has to be enough.
@@ -507,7 +762,7 @@ const tests = {
     await page.context().setOffline(true);
     await page.reload();
     await page.waitForFunction(() => document.body.dataset.ready);
-    check(await page.evaluate(() => app.events.length === 3 && document.fonts.check('500 21px Inter')), 'incomplete offline copy');
+    check(await page.evaluate(() => app.events.length === 10 && document.fonts.check('500 21px Inter')), 'incomplete offline copy');
   },
 
   async 'script time per frame is a small part of 11 ms'() {
@@ -531,7 +786,13 @@ const tests = {
 };
 
 const only = opt('only');
-const queue = Object.entries(tests).filter(([n]) => !only || n.includes(only));
+const shard = opt('shard')?.split('/').map(Number); // --shard 1/3: every third test
+if (shard && !(shard[0] >= 1 && shard[0] <= shard[1])) throw new Error('--shard wants k/n with 1 ≤ k ≤ n');
+// The longest first, so that no worker is left with one at the end.
+const long = ['every panel button', 'the tour in a headset', 'ten sessions', 'the options change', 'script time'];
+const rank = ([n]) => (long.findIndex((l) => n.startsWith(l)) + long.length) % (long.length + 1);
+const queue = Object.entries(tests).filter(([n]) => !only || n.includes(only)).sort((a, b) => rank(a) - rank(b))
+  .filter((_, i) => !shard || i % shard[1] === shard[0] - 1);
 let failed = 0;
 const t0 = Date.now();
 await Promise.all(Array.from({ length: 4 }, async () => {

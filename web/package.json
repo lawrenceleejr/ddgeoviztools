@@ -6,6 +6,7 @@
   "description": "Scroll-driven exploded view of the MAIA muon-collider detector",
   "scripts": {
     "models": "node scripts/build-models.mjs",
+    "vr:events": "node scripts/make-events.mjs",
     "vr:model": "node scripts/build-vr-model.mjs",
     "dev": "vite",
     "build": "vite build",

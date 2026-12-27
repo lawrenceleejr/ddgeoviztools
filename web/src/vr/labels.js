@@ -1,21 +1,25 @@
-// Direct labels on the section face: each name sits on the part it names, sized
-// to that part, so the small inner systems become readable as you walk in.
-import { BufferGeometry, BufferAttribute, CanvasTexture, Mesh, ShaderMaterial, LinearMipmapLinearFilter } from 'three';
+// Labels as in a printed section drawing: one size of type, in one column over
+// the dark end of the yoke, with a hairline to the part each one names. The two
+// parts too small to see from outside are named beside the collision, and only
+// once you are near it.
+import { BufferGeometry, BufferAttribute, CanvasTexture, DoubleSide, Mesh, ShaderMaterial, LinearMipmapLinearFilter } from 'three';
 
-// Radius, z and text height in metres. Neighbours are staggered along z, so
-// they stay apart from every angle.
+// Metres. `at` is the point on the section face [r, z]; `row` the height of the text.
+const COLUMN = -4.8;
 const WHERE = {
-  beampipe: [0.024, 0.05, 0.007],
-  vertex: [0.085, 0, 0.012],
-  inner: [0.42, 0, 0.08],
-  outer: [1.2, 1.1, 0.18],
-  solenoid: [1.68, 0, 0.2],
-  ecal: [1.99, -1.1, 0.2],
-  hcal: [3.2, 0, 0.32],
-  yoke: [4.93, 0, 0.36],
-  nozzle: [0.27, 3.6, 0.18],
+  yoke: { at: [5.0, -3.9], row: 5.0 },
+  hcal: { at: [3.72, -3.6], row: 3.72 },
+  ecal: { at: [2.0, -2.0], row: 3.08 },
+  solenoid: { at: [1.68, -1.8], row: 2.52 },
+  outer: { at: [1.24, -1.5], row: 1.96 },
+  inner: { at: [0.45, -1.2], row: 1.4 },
+  nozzle: { at: [0.36, -3.7], row: 0.84 },
+  vertex: { at: [0.085, -0.2], row: 0.3, near: true },
+  beampipe: { at: [0.024, -0.36], row: 0.2, near: true },
 };
+const NEAR_COLUMN = -0.62;
 const ROW = 64;
+const FONT = 40;
 const W = 512;
 
 export class Labels extends Mesh {
@@ -24,75 +28,116 @@ export class Labels extends Mesh {
     canvas.width = W;
     canvas.height = 1024;
     const c = canvas.getContext('2d');
-    c.font = '500 44px Inter, sans-serif';
+    c.font = `400 ${FONT}px Inter, sans-serif`;
+    c.letterSpacing = '0.6px';
     c.textBaseline = 'middle';
-    c.textAlign = 'center';
-    c.lineJoin = 'round';
-    const pos = [];
-    const corner = [];
-    const uv = [];
-    const part = [];
+    c.fillStyle = '#f7f1e9';
+    c.shadowColor = 'rgba(0, 0, 0, 0.75)'; // felt more than seen; for bright rooms
+    c.shadowBlur = 7;
+    const data = { aAt: [], aEnd: [], aCorner: [], aLook: [], aText: [] };
     const index = [];
-    groups.forEach(({ id, label }, i) => {
-      const y = ROW * i + ROW / 2;
-      c.strokeStyle = 'rgba(10,7,5,0.55)';
-      c.lineWidth = 6;
-      c.strokeText(label, W / 2, y);
-      c.fillStyle = '#f7eee3';
-      c.fillText(label, W / 2, y);
-      const w = Math.min(W, c.measureText(label).width + 16);
-      const [r, z, h] = WHERE[id];
-      const half = [(w / ROW) * h * 0.7, h * 0.7];
-      const v = pos.length / 3;
-      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        pos.push(r, z, 0);
-        corner.push(sx * half[0], sy * half[1]);
-        uv.push(0.5 + (sx * w) / 2 / W, 1 - (y - (sy * ROW) / 2) / canvas.height);
-        part.push(i);
-      }
+    // One quad. Text: corner in ems from the end of its leader. Line: corner.x
+    // runs along it, corner.y across. Dot: corner around the point.
+    const quad = (at, end, part, kind, near, corners, uvs, onFace = 0) => {
+      const v = data.aAt.length / 2;
+      corners.forEach((k, i) => {
+        data.aAt.push(...at);
+        data.aEnd.push(...end);
+        data.aCorner.push(...k, ...uvs[i]);
+        data.aLook.push(part, kind, near ? 1 : 0);
+        data.aText.push(corners[1][0], onFace); // width of the text; does it start on the part?
+      });
       index.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    };
+    const box = (x0, x1, y) => [[x0, -y], [x1, -y], [x1, y], [x0, y]];
+    groups.forEach(({ id, label }, i) => {
+      const { at, row, near } = WHERE[id];
+      const y = ROW * i + ROW / 2;
+      c.fillText(label, 8, y);
+      const w = Math.min(W, c.measureText(label).width + 16);
+      const column = near ? NEAR_COLUMN : COLUMN;
+      const end = [row, column];
+      const elbow = [row, column + (near ? 0.06 : 0.35)];
+      const [v0, v1] = [1 - (y + ROW / 2) / canvas.height, 1 - (y - ROW / 2) / canvas.height];
+      quad(end, end, i, 0, near, box(0, w / FONT, ROW / FONT / 2), [[0, v0], [w / W, v0], [w / W, v1], [0, v1]]);
+      quad(at, elbow, i, 1, near, box(0, 1, 1), Array(4).fill([0, 0]), 1);
+      quad(elbow, end, i, 1, near, box(0, 1, 1), Array(4).fill([0, 0]));
+      quad(at, at, i, 2, near, box(-1, 1, 1), Array(4).fill([0, 0]), 1);
     });
     const tex = new CanvasTexture(canvas);
     tex.minFilter = LinearMipmapLinearFilter;
     tex.anisotropy = 4;
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-    g.setAttribute('aCorner', new BufferAttribute(new Float32Array(corner), 2));
-    g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-    g.setAttribute('aPart', new BufferAttribute(new Float32Array(part), 1));
+    for (const [name, size] of [['aAt', 2], ['aEnd', 2], ['aCorner', 4], ['aLook', 3], ['aText', 2]]) g.setAttribute(name, new BufferAttribute(new Float32Array(data[name]), size));
     g.setIndex(index);
-    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uDepth: { value: null }, uBehind: { value: 0 } };
+    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uDepth: { value: null }, uBehind: { value: 0 }, uFlat: { value: 1 } };
     super(g, new ShaderMaterial({
       uniforms,
       transparent: true,
+      side: DoubleSide, // a leader has no front
       depthWrite: false,
       vertexShader: /* glsl */ `
-attribute vec2 aCorner;
-attribute float aPart;
-uniform float uPhi;
+attribute vec2 aAt, aEnd, aText;
+attribute vec4 aCorner; // corner, uv
+attribute vec3 aLook; // part, kind (0 text, 1 line, 2 dot), near
+uniform float uPhi, uFlat;
 uniform float uShow[${groups.length}];
-varying vec2 vUv;
+varying vec2 vUv, vQ;
+varying float vKind, vAlpha;
+// Just off the section face. The column stands upright when the opening
+// allows it, so its rows keep their distance at any cutaway.
+vec3 face(vec2 rz, float phi) { return vec3(rz.x * cos(phi), rz.x * sin(phi), rz.y) + vec3(sin(uPhi), -cos(uPhi), 0.0) * 0.05; }
 void main() {
-  vUv = uv;
-  if (uShow[int(aPart + 0.5)] < 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  // Float just off the face at phi = uPhi, turned to the viewer, upright.
-  vec3 p = vec3(position.x * cos(uPhi), position.x * sin(uPhi), position.y);
-  p += vec3(sin(uPhi), -cos(uPhi), 0.0) * abs(aCorner.y) * 2.0;
+  vUv = aCorner.zw;
+  vQ = aCorner.xy;
+  vKind = aLook.y;
   float scale = length(modelMatrix[0].xyz);
-  vec4 world = modelMatrix * vec4(p, 1.0);
-  vec3 to = cameraPosition - world.xyz;
+  float upright = min(uPhi, 1.5708);
+  // One distance for a whole column: every label in it is the same size.
+  vec3 middle = (modelMatrix * vec4(face(aLook.z > 0.5 ? vec2(0.2, -0.5) : vec2(2.9, ${COLUMN.toFixed(1)}), upright), 1.0)).xyz;
+  vec3 to = cameraPosition - middle;
+  float far = length(to) / scale;
+  float whole = length(cameraPosition - modelMatrix[3].xyz) / scale;
+  vAlpha = aLook.z > 0.5 ? smoothstep(5.5, 4.0, whole) : smoothstep(4.0, 5.5, whole);
+  if (uShow[int(aLook.x + 0.5)] < 0.5 || vAlpha <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 right = normalize(vec3(to.z, 0.0, -to.x) + vec3(1e-5, 0.0, 0.0));
   vec3 up = normalize(cross(normalize(to), right));
-  world.xyz += (right * aCorner.x + up * aCorner.y) * scale;
-  gl_Position = projectionMatrix * viewMatrix * world;
+  // On a screen, type runs level; in a headset it stands up and faces you.
+  if (uFlat > 0.5) {
+    right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  }
+  float em = min(0.0135 * far, aLook.z > 0.5 ? 0.08 : 0.40);
+  float hair = 0.0007 * far;
+  vec3 a = (modelMatrix * vec4(face(aAt, aText.y > 0.5 ? uPhi : upright), 1.0)).xyz;
+  vec3 b = (modelMatrix * vec4(face(aEnd, upright), 1.0)).xyz;
+  vec3 p = a;
+  if (vKind < 0.5) {
+    // Text starts at the end of its leader and runs away from the detector,
+    // to whichever side that is from here.
+    float side = dot(right, mat3(modelMatrix) * vec3(0.0, 0.0, -1.0)) < 0.0 ? -1.0 : 1.0;
+    p += (right * (side > 0.0 ? 0.35 + aCorner.x : -0.35 - (aText.x - aCorner.x)) + up * aCorner.y) * em * scale;
+  } else if (vKind < 1.5) {
+    vec3 dir = b - a;
+    p += dir * aCorner.x + normalize(cross(dir, cameraPosition - a)) * aCorner.y * hair * scale;
+  } else {
+    p += (right * aCorner.x + up * aCorner.y) * 0.0028 * far * scale;
+  }
+  // Nudged towards the eye, so nothing sinks into the face it is drawn on.
+  p += normalize(cameraPosition - p) * min(0.35 * scale, 0.2 * length(cameraPosition - p));
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`,
       fragmentShader: /* glsl */ `
 uniform sampler2D map;
 uniform highp sampler2D uDepth; // the scene's depth, when a lens pass has flattened it
 uniform float uBehind;
-varying vec2 vUv;
+varying vec2 vUv, vQ;
+varying float vKind, vAlpha;
 void main() {
-  vec4 t = texture2D(map, vUv);
+  vec4 t = vec4(0.97, 0.945, 0.91, 0.62);
+  if (vKind < 0.5) t = texture2D(map, vUv);
+  else if (vKind > 1.5) { float r = length(vQ); t.a = 0.95 * (1.0 - smoothstep(0.75, 1.0, r)); }
+  t.a *= vAlpha;
   if (t.a < 0.02) discard;
   if (uBehind > 0.5 && texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).x < gl_FragCoord.z) discard;
   gl_FragColor = vec4(pow(t.rgb, vec3(2.2)), t.a);
