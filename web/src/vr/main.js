@@ -67,6 +67,9 @@ class App {
       document.fonts.load('500 21px Inter'),
       document.fonts.load('400 19px "IBM Plex Mono"'),
     ]);
+    // The collaboration's mark, for the panel. Nothing depends on it.
+    const logo = document.querySelector('.title img');
+    this.logo = await logo.decode().then(() => logo, () => null);
     this.detector = new Detector(model);
     this.groups = model.info.groups;
     this.shown = this.groups.map(() => true);

@@ -8,6 +8,9 @@ footer { bottom: max(20px, env(safe-area-inset-bottom)); }
 header > *, footer > * { max-width: 60ch; }
 header button, footer button, footer label { pointer-events: auto; }
 h1 { font: 300 41px/1.05 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02em; }
+.title { display: flex; align-items: center; gap: 14px; }
+.title a { display: block; pointer-events: auto; border-radius: 50%; }
+.title img { display: block; }
 p:empty { display: none; }
 #status, #noxr, #session, .dim { color: #a89f96; }
 #error { color: #ff9b7a; }

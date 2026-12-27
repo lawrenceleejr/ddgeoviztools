@@ -182,11 +182,14 @@ the palette and typefaces and nothing else: the exploded view's materials and
   for hits (volume ∝ energy). A hidden stretch of track is drawn faint, because
   a gap would read as a break. Labels sit on the parts; the panel is text, with
   no boxes.
+- **The USMCC mark** (`public/vr/usmcc.png`) is the collaboration's own artwork
+  from muoncollider.us, trimmed and resized, never recoloured. It is on the
+  page, the panel and the app icon.
 - **One studio lights everything** (`src/vr/light.js`): a slightly warm key, a
   cool soft fill, a near-white rim. The lights are soft boxes evaluated in the
   shader, so they also appear in reflections. The key casts shadows from a map
-  that is redrawn only when the detector changes. The three shafts are Gaussian
-  beams integrated exactly along each line of sight: no ray marching, no extra
+  that is redrawn only when the detector changes. The light in the air is
+  three wide, overlapping Gaussian beams (`SHAFTS`), integrated exactly along each line of sight: no ray marching, no extra
   pass, and nothing in front of a shaft is hazed by what is behind it.
 - **Event metal mirrors its surroundings.** Each reflection either leaves
   through the opening and finds the lights, or meets the blue of the trackers

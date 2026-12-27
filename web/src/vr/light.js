@@ -11,6 +11,16 @@ import {
 } from 'three';
 
 const KEY = new Vector3(0.56, 0.66, 0.5).normalize();
+
+// Light in the air: where each soft shaft crosses the detector, its width (the
+// sigma of a Gaussian, m) and its share. Wide enough to overlap, so they read
+// as light falling into the opening and not as beams.
+export const SHAFTS = [
+  { at: [0.6, 0.55, -2.3], width: 0.8, power: 0.8 },
+  { at: [0.35, 0.35, 0.1], width: 1.05, power: 1.0 },
+  { at: [0.6, 0.55, 2.4], width: 0.7, power: 0.7 },
+];
+export const KEY_DIRECTION = KEY;
 const SHADOW_SIZE = 2048;
 const SHADOW_HALF = 8.7; // m; the detector's corners are 8.4 m from its centre
 
@@ -147,10 +157,9 @@ vec3 shade(vec3 p, vec3 n, vec3 v, vec3 albedo, float rough, float metal, float 
 
 vec3 erf3(vec3 x) { return sign(x) * sqrt(1.0 - exp(-1.2732 * x * x)); }
 
-// The three shafts: where each crosses the detector, width, strength.
-const mat3 SHAFT = mat3(0.5, 0.45, -2.6, 0.25, 0.25, 0.0, 0.5, 0.45, 2.4);
-const vec3 WIDTH = vec3(0.20, 0.32, 0.16);
-const vec3 POWER = vec3(1.0, 1.3, 0.8);
+const mat3 SHAFT = mat3(${SHAFTS.map((b) => b.at.map((x) => x.toFixed(3)).join(', ')).join(', ')});
+const vec3 WIDTH = vec3(${SHAFTS.map((b) => b.width.toFixed(3)).join(', ')});
+const vec3 POWER = vec3(${SHAFTS.map((b) => b.power.toFixed(3)).join(', ')});
 
 /** Light scattered towards the eye by the shafts between 0 and T, exactly: a
  *  Gaussian beam seen along a line is a Gaussian in t. All three at once. */
@@ -162,7 +171,7 @@ float shafts(vec3 o, vec3 d, float T) {
   vec3 sk = KEY * SHAFT;
   vec3 qk = ok - sk;                                 // height above each crossing
   vec3 qd = od - d * SHAFT;
-  vec3 qq = dot(o, o) - 2.0 * (o * SHAFT) + vec3(${[[0.5, 0.45, -2.6], [0.25, 0.25, 0], [0.5, 0.45, 2.4]].map((a) => a.reduce((t, x) => t + x * x, 0).toFixed(4)).join(', ')});
+  vec3 qq = dot(o, o) - 2.0 * (o * SHAFT) + vec3(${SHAFTS.map((b) => b.at.reduce((t, x) => t + x * x, 0).toFixed(4)).join(', ')});
   vec3 B = qd - qk * dk;
   vec3 miss = max(qq - qk * qk - B * B / A, 0.0);
   vec3 g = exp(-0.5 * miss / (WIDTH * WIDTH));
@@ -187,7 +196,7 @@ vec3 haze(vec3 eye, vec3 p) {
     float s = shafts(eye, d, T);
     // Haze scatters forwards: shafts brighten as you look up into the light.
     float g = max(dot(d, KEY), 0.0);
-    c += KEY_C * s * 0.029 * (0.8 + 2.2 * g * g * g) * smoothstep(0.1, 1.2, uWedge);
+    c += KEY_C * s * 0.0026 * (0.8 + 1.2 * g * g * g) * smoothstep(0.1, 1.2, uWedge);
   }
   return c * uHaze;
 }
