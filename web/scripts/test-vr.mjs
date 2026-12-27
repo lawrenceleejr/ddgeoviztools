@@ -63,8 +63,8 @@ function inPage() {
 
 const contexts = new AsyncLocalStorage();
 
-async function open({ sw = 'block', route, full = !!shots } = {}) {
-  const context = await browser.newContext({ viewport: { width: 640, height: 400 }, serviceWorkers: sw });
+async function open({ sw = 'block', route, full = !!shots, query = '?nolens' } = {}) {
+  const context = await browser.newContext({ viewport: { width: 640, height: 400 }, serviceWorkers: sw, reducedMotion: 'reduce' });
   const page = await context.newPage();
   contexts.getStore().push(context);
   page.setDefaultTimeout(20000);
@@ -78,7 +78,7 @@ async function open({ sw = 'block', route, full = !!shots } = {}) {
     xrd.installRuntime({ forceInstall: true });
   });
   await page.addInitScript(inPage);
-  await page.goto(URL_);
+  await page.goto(`${URL_}${query}`);
   await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error);
   await page.evaluate((full) => {
     // Software rendering is far slower than 250 ms a frame at times, which the
@@ -88,6 +88,8 @@ async function open({ sw = 'block', route, full = !!shots } = {}) {
     // Most checks are about behaviour, not pixels. Drawing the detector in
     // software would stretch a 100 ms tap past the 300 ms that makes it a hold.
     app.detector.visible = full;
+    app.studio.visible = full;
+    if (!full) app.shadow.update = () => {};
     const resize = app.resize.bind(app);
     app.resize = () => { resize(); if (full || app.renderer.xr.isPresenting) return; app.renderer.setPixelRatio(1); app.renderer.setSize(160, 100, false); };
     app.resize();
@@ -313,8 +315,8 @@ const tests = {
   async 'passthrough opens at table scale with nothing behind it'() {
     const page = await open();
     await enter(page, 'ar');
-    const r = await page.evaluate(() => ({ bg: app.scene.background, alpha: app.renderer.getClearAlpha(), marks: app.marks.visible, s: app.scaleName, w: t.world(), e: t.eye() }));
-    check(r.bg === null && r.alpha === 0 && !r.marks, 'something covers the room');
+    const r = await page.evaluate(() => ({ bg: app.scene.background, alpha: app.renderer.getClearAlpha(), marks: app.studio.visible, haze: app.light.uHaze.value, s: app.scaleName, w: t.world(), e: t.eye() }));
+    check(r.bg === null && r.alpha === 0 && !r.marks && r.haze === 0, 'something covers the room');
     check(r.s === 'table' && Math.abs(r.w.s - 0.1) < 1e-6, JSON.stringify(r.w));
     if (shots) await page.screenshot({ path: `${shots}/room.png` });
     clean(page);
@@ -398,6 +400,67 @@ const tests = {
   async 'a failed download is explained'() {
     const page = await open({ route: (p) => p.route('**/detector.bin*', (r) => r.fulfill({ status: 503 })) });
     check(await page.evaluate(() => /HTTP 503/.test(document.getElementById('error').textContent) && document.getElementById('vr').hidden), 'no message, or VR offered without a detector');
+  },
+
+  async 'shadows are redrawn only when the detector changes'() {
+    const page = await open({ full: true });
+    const r = await page.evaluate(async () => {
+      let n = 0;
+      const { shadow, renderer } = app;
+      const render = renderer.render;
+      renderer.render = function (scene, ...a) { if (scene === shadow.scene) n++; return render.call(this, scene, ...a); };
+      const wait = () => new Promise((r) => { let k = 4; const f = () => (--k ? requestAnimationFrame(f) : r()); f(); });
+      const seen = [];
+      await wait(); seen.push(n);
+      app.setCut(45); await wait(); seen.push(n);
+      app.toggleGroup(8); await wait(); seen.push(n);
+      app.stepEvent(1); await wait(); seen.push(n);
+      return seen.join();
+    });
+    check(r === '0,1,2,2', r);
+    clean(page);
+  },
+
+  async 'the lens draws, keeps out of the headset, and yields if slow'() {
+    const page = await open({ query: '', full: true });
+    const r = await page.evaluate(async () => {
+      const on = app.lensOn;
+      const size = app.lens.sharp.width === app.renderer.domElement.width;
+      app.lensOn = true; app.slow = 0; app.seen = undefined;
+      for (let t = 1; t < 60; t++) app.watch(t * 100);
+      return { on, size, off: !app.lensOn, post: app.light.uPost.value };
+    });
+    check(r.size && r.off && r.post === 0, JSON.stringify(r));
+    await enter(page);
+    const inside = await page.evaluate(async () => {
+      let used = 0;
+      app.lensOn = true;
+      const draw = app.lens.render;
+      app.lens.render = function (...a) { used++; return draw.apply(this, a); };
+      await t.frames(4);
+      return used;
+    });
+    check(inside === 0, 'depth of field ran in the headset');
+    clean(page);
+  },
+
+  async 'a headset that cannot keep up gets lighter work, and remembers'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const { stats, light, renderer } = app;
+      app.renderer.setAnimationLoop(null);
+      const session = { visibilityState: 'visible' };
+      const run = (seconds, ms) => { for (let i = 0; i < (seconds * 1000) / ms; i++) stats.tick(stats.last + ms, session, renderer); };
+      stats.start({ frameRate: 90 }); stats.last = 1000;
+      const out = [light.uFine.value];
+      run(5, 11); out.push(light.uFine.value);      // steady: nothing changes
+      run(1.2, 25); run(3, 11); out.push(light.uFine.value); // one bad second: nothing
+      run(5, 25); out.push(light.uFine.value);      // a trend: simpler light
+      stats.start({ frameRate: 90 }); out.push(light.uFine.value);
+      return out.join();
+    });
+    check(r === '1,1,1,0,0', r);
   },
 
   async 'opens again without a network'() {

@@ -1,0 +1,161 @@
+// The room: a polished floor the detector is let into, warm darkness around it,
+// and dust that shows where the light falls.
+import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, Points, ShaderMaterial, BackSide, AdditiveBlending, CircleGeometry, SphereGeometry, Vector3 } from 'three';
+import { light, LIGHT, CAMERA_LOCAL } from './light.js';
+
+const toDetector = { value: new Matrix4() };
+
+const BACKDROP = /* glsl */ `
+vec3 backdrop(vec3 d) {
+  float up = d.y;
+  vec3 c = mix(vec3(0.0155, 0.0145, 0.0145), vec3(0.0050, 0.0050, 0.0055), smoothstep(-0.05, 0.75, up));
+  // The wall behind the detector catches a little of the rim light.
+  return c + vec3(0.036, 0.034, 0.034) * exp(-4.0 * dot(d - vec3(-0.80, 0.10, -0.59), d - vec3(-0.80, 0.10, -0.59)));
+}`;
+
+const FLOOR = new ShaderMaterial({
+  uniforms: { ...light, uToDetector: toDetector },
+  vertexShader: /* glsl */ `
+uniform mat4 uToDetector, uToLight;
+varying vec3 vP, vEye, vS;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vP = (uToDetector * w).xyz;
+  vEye = (uToDetector * vec4(cameraPosition, 1.0)).xyz;
+  vS = (uToLight * vec4(vP, 1.0)).xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`,
+  fragmentShader: /* glsl */ `
+${LIGHT}
+${BACKDROP}
+varying vec3 vP, vEye, vS;
+void main() {
+  // Where the floor meets the detector it opens to fit it, with a brass edge.
+  float half2 = 5.93 * 5.93 - vP.y * vP.y;
+  float trim = 0.0;
+  if (half2 > 0.0) {
+    vec2 e = abs(vP.xz) - vec2(sqrt(half2) + 0.10, 6.07);
+    float gap = max(e.x, e.y);
+    if (gap < 0.0) discard;
+    trim = 1.0 - smoothstep(0.05, 0.05 + max(fwidth(gap), 0.004), gap);
+  }
+  vec3 v = normalize(vEye - vP);
+  float r = length(vP.xz);
+  float sh = r < 14.0 ? shadow(vS, 0.012) : 1.0; // the map ends there
+  float pool = exp(-r * r / 210.0);
+  // Contact: the floor darkens where the body stands close above it.
+  float near = smoothstep(9.0, 4.0, length(vP.xz * vec2(1.0, 0.8)) + max(-vP.y - 5.9, 0.0));
+  float occ = 1.0 - 0.7 * near * step(5.9, -vP.y);
+  vec3 stone = mix(vec3(0.054, 0.051, 0.050), vec3(0.75, 0.52, 0.30), trim);
+  vec3 c = shade(vP * 4.0 + vec3(0.0, 99.0, 0.0), vec3(0.0, 1.0, 0.0), v, stone, mix(0.30, 0.34, trim), trim, sh, occ) * pool;
+  c = mix(backdrop(-v), c, smoothstep(30.0, 9.0, r));
+  c += haze(vEye, vP);
+  gl_FragColor = vec4(expose(c), 1.0);
+  gl_FragColor.rgb += grain();
+}`,
+});
+
+const DOME = new ShaderMaterial({
+  uniforms: { ...light, uToDetector: toDetector },
+  side: BackSide,
+  depthWrite: false,
+  vertexShader: /* glsl */ `
+uniform mat4 uToDetector;
+varying vec3 vP, vEye;
+void main() {
+  vP = (uToDetector * vec4(cameraPosition + position, 1.0)).xyz;
+  vEye = (uToDetector * vec4(cameraPosition, 1.0)).xyz;
+  gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + position, 1.0);
+  gl_Position.z = gl_Position.w * 0.99999; // behind everything, so it only fills what is left
+}`,
+  fragmentShader: /* glsl */ `
+${LIGHT}
+${BACKDROP}
+varying vec3 vP, vEye;
+void main() {
+  vec3 d = normalize(vP - vEye);
+  gl_FragColor = vec4(expose(backdrop(d) + haze(vEye, vEye + d * 40.0)), 1.0);
+  gl_FragColor.rgb += grain();
+}`,
+});
+
+const DUST = new ShaderMaterial({
+  uniforms: light,
+  transparent: true,
+  depthWrite: false,
+  blending: AdditiveBlending,
+  vertexShader: /* glsl */ `
+uniform float uTime, uHaze, uWedge;
+attribute vec3 aSeed;
+varying float vLit;
+${CAMERA_LOCAL}
+const vec3 KEY = vec3(0.56036, 0.66042, 0.50032);
+float beam(vec3 p, vec3 at, float w) {
+  vec3 q = p - at;
+  q -= KEY * dot(q, KEY);
+  return exp(-0.5 * dot(q, q) / (w * w));
+}
+void main() {
+  vec3 p = position + 0.12 * sin(uTime * (0.05 + 0.09 * aSeed) + 40.0 * aSeed.yzx);
+  float lit = beam(p, vec3(0.5, 0.45, -2.6), 0.20) + beam(p, vec3(0.25, 0.25, 0.0), 0.32) + beam(p, vec3(0.5, 0.45, 2.4), 0.16);
+  float phi = atan(p.y, p.x);
+  float inside = step(0.02, phi) * step(phi, uWedge - 0.02);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  float near = smoothstep(0.15, 0.6, -mv.z);
+  // Motes glint as they turn.
+  float glint = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(uTime * (0.4 + aSeed.x) + 60.0 * aSeed.y), 4.0);
+  vLit = lit * inside * near * glint * uHaze;
+  gl_Position = vLit < 0.02 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+  gl_PointSize = clamp(0.0035 * projectionMatrix[1][1] * 1000.0 * length(modelMatrix[0].xyz) / -mv.z, 1.5, 5.0);
+}`,
+  fragmentShader: /* glsl */ `
+varying float vLit;
+void main() {
+  vec2 q = gl_PointCoord - 0.5;
+  gl_FragColor = vec4(vec3(1.0, 0.88, 0.72) * vLit * smoothstep(0.5, 0.0, length(q)) * 0.55, 1.0);
+  #include <colorspace_fragment>
+}`,
+});
+
+export class Studio extends Group {
+  constructor(world) {
+    super();
+    this.floor = new Mesh(new CircleGeometry(40, 48).rotateX(-Math.PI / 2), FLOOR);
+    this.dome = new Mesh(new SphereGeometry(60, 24, 16), DOME);
+    this.dome.renderOrder = 0.5;
+    this.add(this.floor, this.dome);
+
+    // Dust belongs to the detector, so it is placed in its coordinates.
+    const n = 700;
+    const at = new Float32Array(n * 3);
+    const seed = new Float32Array(n * 3);
+    const key = new Vector3(0.56036, 0.66042, 0.50032);
+    const beams = [[0.5, 0.45, -2.6, 0.2], [0.25, 0.25, 0, 0.32], [0.5, 0.45, 2.4, 0.16]];
+    let s = 7;
+    const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    for (let i = 0; i < n; i++) {
+      const [x, y, z, w] = beams[i % 3];
+      const t = rnd() * 6;
+      const j = () => (rnd() + rnd() - 1) * 2.4 * w;
+      at.set([x + key.x * t + j(), y + key.y * t + j(), z + key.z * t + j()], i * 3);
+      seed.set([rnd(), rnd(), rnd()], i * 3);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(at, 3));
+    g.setAttribute('aSeed', new BufferAttribute(seed, 3));
+    this.dust = new Points(g, DUST);
+    this.dust.renderOrder = 0.6;
+    world.add(this.dust);
+    for (const m of [this.floor, this.dome, this.dust]) m.frustumCulled = false;
+  }
+
+  /** `on` is false over passthrough: the user's own room is the studio. */
+  setRoom(on, floorY) {
+    this.visible = on;
+    this.dust.visible = on;
+    light.uHaze.value = on ? 1 : 0;
+    this.floor.position.y = floorY;
+  }
+
+  follow(worldMatrix) { toDetector.value.copy(worldMatrix).invert(); }
+}

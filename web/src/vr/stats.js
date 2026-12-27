@@ -1,5 +1,7 @@
 // Frame timing. Starts at 90 Hz; if a headset cannot hold it, sheds load in
-// steps instead of stuttering: full foveation first, then 72 Hz.
+// steps instead of stuttering: full foveation, then simpler light, then 72 Hz.
+import { light } from './light.js';
+
 export class FrameStats {
   start(session) {
     this.last = 0;
@@ -12,6 +14,7 @@ export class FrameStats {
     this.window = { t: 0, n: 0, slow: 0 };
     this.strikes = 0;
     this.step = 0;
+    light.uFine.value = this.simple ? 0 : 1; // what the last session learnt
     this.rate = session.frameRate || 72;
   }
 
@@ -36,16 +39,17 @@ export class FrameStats {
     if (late) { this.slow++; w.slow++; }
     if (w.t < 1000) return false;
     this.fps = Math.round((w.n * 1000) / w.t);
-    // Three bad seconds in a row, not one: a system pop-up is not a trend.
+    // Two bad seconds in a row, not one: a system pop-up is not a trend.
     this.strikes = w.slow > w.n * 0.1 ? this.strikes + 1 : 0;
     w.t = 0; w.n = 0; w.slow = 0;
-    if (this.strikes >= 3) { this.strikes = 0; this.shed(session, renderer); }
+    if (this.strikes >= 2) { this.strikes = 0; this.shed(session, renderer); }
     return true;
   }
 
   shed(session, renderer) {
     if (this.step === 0) renderer.xr.setFoveation(1);
-    else if (this.step === 1) this.setRate(session, 72);
+    else if (this.step === 1) { this.simple = true; light.uFine.value = 0; }
+    else if (this.step === 2) this.setRate(session, 72);
     else return;
     this.step++;
   }
@@ -53,6 +57,6 @@ export class FrameStats {
   summary() {
     if (!this.frames) return '';
     const fps = (this.frames * 1000) / this.time;
-    return `Last session: ${fps.toFixed(0)} fps of ${this.rate.toFixed(0)}, ${((100 * this.slow) / this.frames).toFixed(1)} % late frames, longest ${this.worst.toFixed(0)} ms.`;
+    return `Last session: ${fps.toFixed(0)} fps of ${this.rate.toFixed(0)}, ${((100 * this.slow) / this.frames).toFixed(1)} % late frames, longest ${this.worst.toFixed(0)} ms.${this.simple ? ' Lighting was simplified to keep up.' : ''}`;
   }
 }

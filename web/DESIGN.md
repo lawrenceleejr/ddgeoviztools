@@ -176,13 +176,29 @@ the palette and typefaces and nothing else: the exploded view's materials and
   they become their mean tone.
 - **The cutaway is 24 sectors of 15°.** The vertex shader collapses hidden ones,
   so nothing is discarded per pixel. Section faces are in the mesh.
-- **Ink goes to the event.** The detector is matt and muted. Colour means charge
-  (tracks) or energy (hits, by volume). A hidden stretch of track is drawn
-  faint, because a gap would read as a break. Labels sit on the parts; the
-  panel is text, with no boxes.
+- **Ink goes to the event.** The detector is dark satin metal, close in tone;
+  the event is the only bright metal in it. Charge is a tint, not a marker:
+  rose gold for positive, platinum for negative, silver for neutral, champagne
+  for hits (volume ∝ energy). A hidden stretch of track is drawn faint, because
+  a gap would read as a break. Labels sit on the parts; the panel is text, with
+  no boxes.
+- **One studio lights everything** (`src/vr/light.js`): a slightly warm key, a
+  cool soft fill, a near-white rim. The lights are soft boxes evaluated in the
+  shader, so they also appear in reflections. The key casts shadows from a map
+  that is redrawn only when the detector changes. The three shafts are Gaussian
+  beams integrated exactly along each line of sight: no ray marching, no extra
+  pass, and nothing in front of a shaft is hazed by what is behind it.
+- **Event metal mirrors its surroundings.** Each reflection either leaves
+  through the opening and finds the lights, or meets the blue of the trackers
+  and the copper of the coil.
+- **Depth of field is for the page only** (`src/vr/lens.js`), with bloom and a
+  vignette. In a headset the eye does the focusing, and a blur it did not ask
+  for is uncomfortable. The page drops the lens by itself if frames take longer
+  than 34 ms for 2 s; `?nolens` turns it off, `?lens` keeps it on.
 - **Nothing loads during a session.** Buffers, textures and shaders are on the
-  GPU before the Enter buttons appear. If 90 Hz is missed for 3 s running, the
-  page raises foveation, then drops to 72 Hz.
+  GPU before the Enter buttons appear. If 90 Hz is missed for 2 s running, the
+  page raises foveation, then simplifies the light (no shafts, single-tap
+  shadows), then drops to 72 Hz.
 
 Budgets, checked by `npm run vr:test`: at most 9 draw calls and 200 k triangles
 a view, and under 2 ms of script a frame. The emulator (Meta's IWER) covers
