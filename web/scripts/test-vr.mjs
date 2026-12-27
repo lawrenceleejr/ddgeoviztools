@@ -465,7 +465,7 @@ const tests = {
 
   async 'on a phone, pinching moves the camera and never the page'() {
     const page = await open({ phone: true });
-    const state = () => page.evaluate(() => ({ d: app.camera.position.length(), x: app.camera.position.x, page: visualViewport.scale, wide: document.documentElement.scrollWidth <= innerWidth }));
+    const state = () => page.evaluate(() => ({ d: app.orbit.getDistance(), turn: app.orbit.getAzimuthalAngle(), page: visualViewport.scale, wide: document.documentElement.scrollWidth <= innerWidth }));
     const before = await state();
     check(before.wide, 'the page is wider than the phone');
     const cdp = await page.context().newCDPSession(page);
@@ -473,7 +473,7 @@ const tests = {
     const seen = [];
     for (const y of [420, 125, 780]) { // over the detector, the title's buttons, the controls
       await touch('touchStart', [[180, y], [210, y]]);
-      for (let k = 1; k <= 6; k++) await touch('touchMove', [[180 - 20 * k, y], [210 + 20 * k, y]]);
+      for (let k = 1; k <= 6; k++) await touch('touchMove', [[180 - 6 * k, y], [210 + 6 * k, y]]);
       await touch('touchEnd', []);
       await page.waitForTimeout(300);
       seen.push(await state());
@@ -490,7 +490,7 @@ const tests = {
     await touch('touchEnd', []);
     await page.waitForTimeout(200);
     const turned = await state();
-    check(Math.abs(turned.x - pinched.x) > 0.3, 'one finger does not turn the detector');
+    check(Math.abs(turned.turn - pinched.turn) > 0.2, 'one finger does not turn the detector');
     near(turned.d, pinched.d, 0.05, 'turning changed the distance');
     clean(page);
   },
