@@ -14,8 +14,8 @@
 //   sensor staves            one box + a module coordinate
 //   disk modules             kept as exported
 //
-// The glTF holds only the active sheets of the HCal and yoke; the steel
-// between them is filled in, as in the real detector. Layers are drawn by the
+// The glTF holds only the active sheets of the HCal and muon system; the
+// space between them (iron in the first, air in the second) is filled in. Layers are drawn by the
 // fragment shader from the layer coordinate, so they are anti-aliased
 // analytically and cost no triangles.
 //
@@ -53,7 +53,7 @@ const GROUPS = [
   { id: 'solenoid', label: 'Solenoid', rgb: [160, 158, 156] },
   { id: 'ecal', label: 'ECal', rgb: [134, 164, 152] },
   { id: 'hcal', label: 'HCal', rgb: [158, 142, 120] },
-  { id: 'yoke', label: 'Yoke', rgb: [112, 110, 110] },
+  { id: 'yoke', label: 'Muon detector', rgb: [112, 110, 110] },
 ];
 const G = Object.fromEntries(GROUPS.map((g, i) => [g.id, i]));
 const COPPER = [178, 126, 96];
@@ -423,7 +423,9 @@ function rings(tris, style) {
 const style = (id, rgb) => ({ group: G[id], rgb: rgb ?? GROUPS[G[id]].rgb });
 
 // Line widths: ECal 2.2 mm W in a 5.35 mm layer; HCal 7.5 mm gap in 26.5 mm.
-// The yoke chambers are 1 mm in 436 mm, drawn wider so they can be seen.
+// The muon chambers are
+// 1 mm in 436 mm, drawn wider so they can be seen; the rest is air (the
+// geometry calls the system YokeBarrel and YokeEndcap), drawn solid.
 const CALO = {
   ECalBarrel: [barrel, 'ecal', { layers: 50, line: 0.41 }],
   ECalEndcap: [endcap, 'ecal', { layers: 50, line: 0.41 }],

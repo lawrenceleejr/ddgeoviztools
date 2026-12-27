@@ -254,8 +254,7 @@ class App {
     $('t-next').textContent = i === STOPS.length - 1 ? 'Finish' : 'Next ›';
     if (this.told === i) return;
     this.told = i;
-    $('t-name').textContent = stop.name;
-    $('t-head').textContent = stop.head;
+    $('t-head').textContent = stop.name;
     $('t-text').textContent = stop.text;
     $('t-facts').replaceChildren(...this.tourFacts().flatMap(([k, v]) => ['dt', 'dd'].map((tag, n) => Object.assign(document.createElement(tag), { textContent: n ? v : k }))));
     [...$('t-line').children].forEach((b, n) => {

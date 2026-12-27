@@ -8,90 +8,80 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 // `parts` arrive at a stop. `size` is half the width and height to fit in view
 // and `at` the point in the middle, m; `from` the camera's azimuth from the
 // beam and its elevation, degrees. The opening faces azimuth 90.
+// The numbers are from Tables 1 to 3 of arXiv:2502.00181 and the geometry itself.
 export const STOPS = [
   {
     name: 'The MAIA detector',
-    head: 'Built around a single point.',
-    text: 'Eleven metres of silicon, tungsten and steel surround the place where muons collide. Here it comes apart, and goes back together from the inside out.',
+    text: 'MAIA is a design for a detector at a 10 TeV muon collider. The name stands for Muon Accelerator Instrumented Apparatus. This tour takes it apart and rebuilds it from the centre outwards.',
     facts: [['Diameter', '11.8 m'], ['Length', '11.9 m']],
     size: [7.4, 6.4], at: [0, 0, 0], from: [52, 24],
   },
   {
-    name: 'Beam pipe and vertex detector',
+    name: 'Vertex detector',
     parts: ['beampipe', 'vertex'],
-    head: 'Three centimetres from the collision.',
-    text: 'A beryllium pipe one millimetre thick, then five barrel layers and four pairs of disks of 50 µm silicon, close enough to see where each particle was born.',
-    facts: [['Beam pipe', 'Ø 48 mm'], ['Layers', 'r 30 to 102 mm'], ['Disks', '4 pairs, to 284 mm']],
+    text: 'This is the part closest to the collision. Its pixels are 25 µm square, small enough to tell whether a particle came from the collision or from something that decayed a few millimetres away. The beam pipe inside it is beryllium.',
+    facts: [['Barrel', '4 layers, r 30 to 104 mm'], ['Disks', '4 on each side'], ['Sensors', '50 µm thick']],
     size: [0.6, 0.26], at: [0, 0, 0], from: [66, 26],
   },
   {
     name: 'Inner tracker',
     parts: ['inner'],
-    head: 'Three shells, fourteen disks.',
-    text: 'Silicon modules on carbon-fibre shells measure the curve of every charged track in the 5 T field. The disks carry that coverage forward, toward the beam.',
-    facts: [['Layers', 'r 127, 340, 554 mm'], ['Disks', '7 pairs, to 2.19 m']],
+    text: 'A charged particle leaves a hit in each silicon layer it crosses. The magnetic field bends its path, and the amount of bending gives its momentum.',
+    facts: [['Barrel', '3 layers, r 127 to 554 mm'], ['Disks', '7 on each side'], ['Pixels', '50 µm × 1 mm']],
     size: [4.3, 1.1], at: [0, 0, 0], from: [58, 24],
   },
   {
     name: 'Outer tracker',
     parts: ['outer'],
-    head: 'The last measurement before the magnet.',
-    text: 'Three cylinders of silicon strips, up to three metres across, and four pairs of disks. Together with the inner tracker they fix the path of each particle.',
-    facts: [['Layers', 'r 819, 1153, 1486 mm'], ['Disks', '4 pairs, to 2.19 m']],
+    text: 'This works the same way as the inner tracker, with longer pixels. The hits this far out matter most for fast particles, because their paths are almost straight.',
+    facts: [['Barrel', '3 layers, r 819 to 1486 mm'], ['Disks', '4 on each side'], ['Pixels', '50 µm × 10 mm']],
     size: [4.8, 2.0], at: [0, 0, 0], from: [68, 26],
   },
   {
     name: 'Solenoid',
     parts: ['solenoid'],
-    head: 'Five tesla.',
-    text: 'A superconducting coil more than three metres across bends every charged particle inside it. The trackers sit in its bore; the calorimeters close around it.',
-    facts: [['Field', '5 T'], ['Bore', 'Ø 3.0 m'], ['Length', '4.6 m']],
+    text: 'This magnet makes the field for the trackers. In MAIA it sits inside the calorimeters. The earlier design for a 3 TeV collider had it outside them.',
+    facts: [['Field', '5 T'], ['Inner radius', '1.5 m'], ['Length', '4.6 m']],
     size: [5.7, 2.4], at: [0, 0, 2.65], from: [60, 22],
   },
   {
     name: 'Electromagnetic calorimeter',
     parts: ['ecal'],
-    head: 'Fifty layers of tungsten and silicon.',
-    text: 'Twelve staves close around the solenoid. Each is a sandwich of 2.2 mm tungsten plates and silicon pads that stops electrons and photons and measures their energy.',
-    facts: [['Barrel', 'r 1.86 to 2.12 m'], ['Staves', '12'], ['Layers', '50']],
+    text: 'Electrons and photons hit the tungsten plates and turn into showers of lower energy particles. Silicon sensors between the plates measure the energy of each shower.',
+    facts: [['Layers', '50'], ['Tungsten', '2.2 mm per layer'], ['Cells', '5.1 mm square']],
     size: [4.2, 3.3], at: [0, 0, 0], from: [54, 26],
   },
   {
     name: 'Hadronic calorimeter',
     parts: ['hcal'],
-    head: 'Seventy-five layers of steel.',
-    text: 'Two metres of steel absorber interleaved with gas detectors. Hadrons that pass the ECal shower here, and their energy is summed layer by layer.',
-    facts: [['Barrel', 'r 2.13 to 4.11 m'], ['Staves', '12'], ['Layers', '75']],
+    text: 'Hadrons such as pions and neutrons mostly get through the first calorimeter and are stopped in this one. It has iron plates with plastic scintillator between them, which gives off light when a charged particle crosses it.',
+    facts: [['Layers', '75'], ['Iron', '20 mm per layer'], ['Cells', '30 mm square']],
     size: [6.6, 5.6], at: [0, 0, 0], from: [62, 24],
   },
   {
-    name: 'Return yoke',
+    name: 'Muon detector',
     parts: ['yoke'],
-    head: 'The iron that closes the field.',
-    text: 'Thick steel plates return the solenoid’s flux. Detectors between them catch the muons, almost the only particles that get this far.',
-    facts: [['Barrel', 'r 4.15 to 5.90 m'], ['Plates', '436 mm of steel'], ['Ends', '|z| 4.83 to 5.96 m']],
+    text: 'Muons get through everything else, so a track this far out is probably a muon. The barrel has four layers of gas chambers with air between them. The air gaps are drawn as solid blocks here.',
+    facts: [['Barrel', 'r 4.15 to 5.90 m'], ['Chambers', 'resistive plate']],
     size: [8.6, 7.6], at: [0, 0, 0], from: [50, 24],
   },
   {
-    name: 'Nozzles',
+    name: 'Shielding nozzles',
     parts: ['nozzle'],
-    head: 'Two tungsten cones against the noise.',
-    text: 'Muons decay in flight, and their electrons flood the forward region. Tungsten nozzles clad in borated polyethylene absorb that background before it reaches the silicon.',
-    facts: [['Extent', '|z| 0.06 to 5.95 m'], ['Outer radius', '0.55 m']],
+    text: 'Muons in the beam decay on their way here, and the electrons from those decays make a lot of background. These two cones absorb most of it before it gets into the detector. They are tungsten with a layer of borated polyethylene.',
+    facts: [['Start', '6 cm from the collision'], ['Angle', '10° from the beam']],
     size: [8.2, 4.6], at: [0, 0, 0], from: [74, 28],
   },
   {
-    name: 'MAIA',
-    head: 'Every system, in its place.',
-    text: 'The trackers follow each particle, the calorimeters stop it, and the iron catches what is left.',
+    name: 'All the parts',
+    text: 'The calorimeters, the muon detector and the nozzles are pulled outwards here so that you can see between them. The trackers and the solenoid are in the middle.',
     facts: [],
     all: true,
     size: [8.8, 7.8], at: [0, 0, 0], from: [58, 27],
   },
   {
     name: 'A collision',
-    head: 'All of it, for this.',
-    text: 'Tracks curl through the silicon and showers stop in the calorimeters. From marks like these, physicists work back to what happened at the centre.',
+    text: 'This is one of the example events. The curved lines are charged particles and the small blocks are energy measured in the calorimeters. You can step through the other events after the tour.',
     facts: [],
     event: true,
     size: [6.4, 5.4], at: [0, 0, 0], from: [54, 25],
@@ -99,7 +89,7 @@ export const STOPS = [
 ];
 
 /** Long enough to read, then a little to look, s. */
-const seconds = ({ head, text }) => Math.round(5 + 0.27 * `${head} ${text}`.split(' ').length);
+const seconds = ({ text }) => Math.round(5 + 0.27 * text.split(' ').length);
 for (const s of STOPS) s.time = seconds(s);
 
 const CLOSE = 2.6; // the last seconds of a stop, when the pieces come together
@@ -190,7 +180,7 @@ export class Tour {
     const { app, world: w } = this;
     const { size, at, from } = this.stop;
     if (!app.renderer.xr.isPresenting) { app.fly(size, at, from, this.calm ? 0 : 2.4, this.stop.event ? app.fitting() : 0); return; }
-    if (this.stop.event && app.scaleName === 'life') { // the real size, at last
+    if (this.stop.event && app.scaleName === 'life') { // now at its real size
       w.t = 1;
       this.jump = true;
       app.studio.setPit(true);

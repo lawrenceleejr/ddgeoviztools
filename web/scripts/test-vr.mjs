@@ -227,7 +227,7 @@ const tests = {
         if (tour.i !== i) return `stop ${i} did not follow by itself`;
         tour.t = tour.stop.time / 2; tour.pose(0);
         out.push({ head: document.getElementById('t-head').textContent, shown: ids.filter((_, k) => u.uShow.value[k]), apart: ids.filter((_, k) => u.uApart.value[k] && u.uShow.value[k]), event: app.events[app.eventIndex].view.visible,
-          fits: ['t-name', 't-text', 't-end', 't-next'].every((id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.width > 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }) });
+          fits: ['t-head', 't-text', 't-end', 't-next'].every((id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.width > 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }) });
         tour.t = tour.stop.time - 0.001; tour.step(0.002);
       }
       return { out, over: !tour.on };
@@ -683,7 +683,7 @@ const tests = {
     // Listen to two chords: is each one's ninth there, and is nothing clipped?
     const heard = await page.evaluate(async () => {
       const rate = 16000;
-      const b = await app.music.render(30, rate);
+      const b = await app.music.render(32, rate);
       const d = b.getChannelData(0);
       const power = (midi, from) => { // Goertzel in quarter seconds: wide enough for detuned strings
         const w = (2 * Math.PI * 440 * 2 ** ((midi - 69) / 12)) / rate;
@@ -696,7 +696,7 @@ const tests = {
         return sum;
       };
       const tones = [2, 10].map((root, k) => {
-        const pitch = (n) => [36, 48, 60, 72].reduce((s, o) => s + power(o + (n % 12), 8 + 15 * k), 0);
+        const pitch = (n) => [36, 48, 60, 72].reduce((s, o) => s + power(o + (n % 12), 10 + 16 * k), 0);
         const inside = [0, 4, 7, 11, 14].map((n) => pitch(root + n));
         const outside = [1, 3, 5, 6, 8, 9, 10].map((n) => pitch(root + n)).sort((x, y) => x - y);
         return Math.min(...inside) / outside[3];

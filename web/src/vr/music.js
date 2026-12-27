@@ -4,7 +4,7 @@
 // fifth, which sounds like coming home; eight of them lead back to the start.
 const ROOTS = [2, 10, 5, 1, 8, 4, 11, 7]; // D B♭ F D♭ A♭ E B G
 const NINTH = [4, 7, 11, 14]; // third, fifth, seventh, ninth over the root
-const BAR = 15; // seconds a chord lasts
+const BAR = 16; // seconds from one chord to the next, about half of it spent sliding
 const AHEAD = 4; // seconds scheduled in advance
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 const between = (a, b) => a + (b - a) * Math.random();
@@ -81,31 +81,72 @@ class Band {
     return o;
   }
 
-  chord(t) {
+  /** One player that never stops: it holds a note, then slides to the next. */
+  player(t, note, { loud, pan, wet, spread }) {
     const { ctx } = this;
+    this.wave ??= new PeriodicWave(ctx, { real: [0, 0, 0, 0], imag: [0, 1, 0.05, 0.008], disableNormalization: true });
+    const g = new GainNode(ctx, { gain: 0 });
+    g.gain.setValueAtTime(0, t);
+    const p = new StereoPannerNode(ctx, { pan });
+    g.connect(p);
+    p.connect(this.dry);
+    p.connect(new GainNode(ctx, { gain: wet })).connect(this.wet);
+    // Two of them a few cents apart, which beat slowly against each other.
+    const pair = [-spread, spread].map((detune) => {
+      const o = new OscillatorNode(ctx, { periodicWave: this.wave, frequency: hz(note), detune });
+      o.connect(g);
+      o.start(t);
+      return o.frequency;
+    });
+    return { pair, gain: g.gain, note, loud, free: t };
+  }
+
+  /** Slide to `note` in `time` seconds, a little softer on the way. */
+  slide(p, note, t, time) {
+    const from = Math.max(t, p.free);
+    if (note !== p.note) {
+      const curve = Float32Array.from({ length: 129 }, (_, i) => {
+        const x = i / 128;
+        return hz(p.note + (note - p.note) * x * x * (3 - 2 * x));
+      });
+      for (const f of p.pair) f.setValueCurveAtTime(curve, from, time);
+    }
+    p.gain.linearRampToValueAtTime(p.loud * 0.7, from + time * 0.5);
+    p.gain.linearRampToValueAtTime(p.loud * between(0.85, 1.1), from + time + 2);
+    p.note = note;
+    p.free = from + time + 0.05;
+  }
+
+  // As on an MPE keyboard, every note of the chord has its own pitch bend and
+  // its own pressure. Each one leaves at its own moment and takes its own time.
+  chord(t) {
     const root = ROOTS[this.bar++ % ROOTS.length];
     this.notes = voicing(root, this.notes);
-    const end = t + BAR + 12;
-    // Strings: two detuned saws a voice behind a filter that opens and closes.
-    this.notes.forEach((n, i) => {
-      const f = new BiquadFilterNode(ctx, { type: 'lowpass', Q: 0.6, frequency: 260 });
-      f.frequency.setValueAtTime(260, t);
-      f.frequency.linearRampToValueAtTime(between(800, 1300), t + BAR * 0.55);
-      f.frequency.linearRampToValueAtTime(320, t + BAR + 6);
-      f.connect(this.swell(t + i * 0.7, 5.5, BAR - 7, 6, 0.062, [-0.6, 0.35, -0.25, 0.65][i]));
-      this.tone('sawtooth', hz(n), -7, t, end, f);
-      this.tone('sawtooth', hz(n), 6, t, end, f);
-      // An octave of glass above, just audible.
-      this.tone('sine', hz(n + 12), between(-4, 4), t, end, this.swell(t + 2 + i, 6, BAR - 9, 6, 0.012, [0.7, -0.7, 0.4, -0.4][i], 1.4));
-    });
-    const bass = root + (root > 6 ? 24 : 36); // F1 to F♯2
-    this.tone('sine', hz(bass), 0, t, end, this.swell(t, 4, BAR - 6, 5, 0.17, 0, 0.25));
-    this.tone('triangle', hz(bass + 12), 3, t, end, this.swell(t, 5, BAR - 7, 5, 0.045, 0, 0.4));
-    // Bells: notes of the same ninth, far up, at no particular time.
-    for (let s = t + between(3, 5); s < t + BAR - 1; s += between(1.4, 4.6)) this.bell(s, root + pick([4, 7, 11, 14, 14, 19]) + 60 + (root > 6 ? 0 : 12) + pick([0, 0, 12]));
-    // The uneasy part: a voice in the distance sliding up into the ninth, and
-    // breath. Neither comes every time.
-    if (Math.random() < 0.5) this.voice(t + between(4, 6), root + 14 + (root > 6 ? 48 : 60));
+    const low = this.low ?? 38;
+    this.low = root + 12 * Math.round((low - root) / 12);
+    if (this.low < 29) this.low += 12;
+    if (this.low > 42) this.low -= 12;
+    const want = [...this.notes, this.low, this.low + 12];
+    if (!this.players) {
+      this.players = want.map((n, i) => this.player(t, n, [
+        { loud: 0.075, pan: -0.55, wet: 0.8, spread: 3 },
+        { loud: 0.075, pan: 0.35, wet: 0.8, spread: 4 },
+        { loud: 0.075, pan: -0.2, wet: 0.8, spread: 3.5 },
+        { loud: 0.075, pan: 0.6, wet: 0.8, spread: 4.5 },
+        { loud: 0.12, pan: 0, wet: 0.2, spread: 0.8 },
+        { loud: 0.035, pan: 0, wet: 0.4, spread: 1.5 },
+      ][i]));
+      for (const p of this.players) p.gain.linearRampToValueAtTime(p.loud, t + 5);
+      for (const p of this.players) p.free = t + 5;
+    } else {
+      const order = [0, 1, 2, 3].sort(() => Math.random() - 0.5);
+      want.forEach((n, i) => this.slide(this.players[i], n, t + (i < 4 ? order[i] * 1.1 : 0.8), i < 4 ? between(4.2, 5.6) : 5.5));
+    }
+    // Bells: notes of the same ninth, far up, once the chord has arrived.
+    for (let s = t + between(9, 10); s < t + BAR + 1; s += between(1.4, 4.2)) this.bell(s, root + pick([4, 7, 11, 14, 14, 19]) + 60 + (root > 6 ? 0 : 12) + pick([0, 0, 12]));
+    // The uneasy part: a voice in the distance that slides up into the ninth,
+    // and breath. Neither comes every time.
+    if (Math.random() < 0.5) this.voice(t + between(6, 8), root + 14 + (root > 6 ? 48 : 60));
     if (Math.random() < 0.6) this.breath(t + between(0, 5));
   }
 
@@ -114,8 +155,8 @@ class Band {
     const g = new GainNode(ctx, { gain: 0 });
     const loud = between(0.012, 0.04);
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(loud, t + 0.012);
-    g.gain.setTargetAtTime(0, t + 0.012, 0.9);
+    g.gain.linearRampToValueAtTime(loud, t + 0.04);
+    g.gain.setTargetAtTime(0, t + 0.04, 0.9);
     const p = new StereoPannerNode(ctx, { pan: between(-0.85, 0.85) });
     g.connect(p);
     p.connect(new GainNode(ctx, { gain: 0.35 })).connect(this.dry);
@@ -123,9 +164,9 @@ class Band {
     const f = hz(n);
     const o = this.tone('sine', f, 0, t, t + 6, g);
     const depth = new GainNode(ctx, { gain: 0 });
-    depth.gain.setValueAtTime(f * 1.1, t);
-    depth.gain.setTargetAtTime(0, t, 0.25);
-    this.tone('sine', f * 3.5, 0, t, t + 6, depth);
+    depth.gain.setValueAtTime(f * 0.3, t); // a hint of a strike, then a plain sine
+    depth.gain.setTargetAtTime(0, t, 0.15);
+    this.tone('sine', f * 2, 0, t, t + 6, depth);
     depth.connect(o.frequency);
   }
 
@@ -154,7 +195,7 @@ class Band {
     f.frequency.setValueAtTime(280, t);
     f.frequency.exponentialRampToValueAtTime(between(600, 950), t + 5);
     f.frequency.exponentialRampToValueAtTime(240, t + 11);
-    s.connect(f).connect(this.swell(t, 5, 0.5, 6, 0.02, between(-0.7, 0.7), 1.2));
+    s.connect(f).connect(this.swell(t, 5, 0.5, 6, 0.014, between(-0.7, 0.7), 1.2));
     s.start(t);
     s.stop(t + 14);
   }

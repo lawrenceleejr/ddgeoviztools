@@ -88,7 +88,6 @@ textarea {
 /* The tour: words beside the detector, or below it on a phone. */
 #tour { position: fixed; z-index: 1; left: max(24px, env(safe-area-inset-left)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 62px); width: min(400px, 38vw); }
 #tour h2 { font-size: clamp(24px, 3vw, 36px); margin: 4px 0 12px; text-wrap: balance; }
-#t-name { color: #a89f96; }
 #t-facts { display: grid; grid-template-columns: max-content 1fr; column-gap: 20px; margin-top: 14px; }
 #t-facts dt { color: #a89f96; font-size: 15px; }
 #t-facts dd { margin: 0; font: 400 14px/1.7 'IBM Plex Mono', monospace; }
@@ -102,7 +101,7 @@ textarea {
 @media (max-aspect-ratio: 1/1) {
   #tour { right: 24px; width: auto; }
   #t-text { font-size: 15px; }
-  #tour > div:first-child { min-height: 218px; }
+  #tour > div:first-child { min-height: 226px; }
   #t-facts, #t-line { margin-top: 8px; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) { /* a phone on its side */

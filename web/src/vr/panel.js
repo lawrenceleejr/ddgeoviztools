@@ -177,8 +177,8 @@ export class Panel extends Group {
       text(line, L, y, o);
       return y + step;
     };
-    text(stop.name, L, 60, { size: 19, color: DIM });
-    let y = wrap(stop.head, 112, 44, { size: 36, weight: 500 });
+    text(`${i + 1} of ${TOTAL}`, L, 56, { size: 17, color: DIM });
+    let y = wrap(stop.name, 104, 42, { size: 34, weight: 500 });
     y = wrap(stop.text, y + 10, 32, { size: 22 });
     y += 14;
     for (const [k, v] of app.tourFacts()) {
@@ -186,7 +186,6 @@ export class Panel extends Group {
       text(v, L + 150, y, { size: 18, font: MONO });
       y += 32;
     }
-    text(`${i + 1} of ${TOTAL}`, W - L, 60, { size: 17, color: DIM, align: 'right' });
     rule(H - 100);
     button('back', '‹ Back', L, H - 50, () => tour.go(i - 1), { on: i > 0 });
     button('play', tour.playing ? 'Pause' : 'Play', L + 110, H - 50, () => tour.play(), { w: 60 });
