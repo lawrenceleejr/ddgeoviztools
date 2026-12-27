@@ -1,7 +1,7 @@
 // test-vr.mjs — drive the built VR page through an emulated Quest 3 (Meta's
 // IWER runtime) and check what a person in the headset would notice.
 //
-//   npm run build && npm run vr:test [-- --only grab] [--shots dir]
+//   npm run build && npm run vr:test [-- --only grab] [--shard 1/3] [--shots dir]
 //
 // The emulator covers sessions, poses, buttons and frames. It says nothing
 // about the headset's GPU: read the frame rate off the panel on the device.
@@ -78,6 +78,9 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
     window.xrd = new IWER.XRDevice(IWER.metaQuest3, {});
     xrd.installRuntime({ forceInstall: true });
   });
+  // Software drawing is slow. This reaches reloads and embedded frames too, so
+  // that no page a test opens by itself starves the others.
+  if (!full) await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.25 }));
   await page.addInitScript(inPage);
   await page.goto(`${URL_}${query}`);
   await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error);
@@ -705,10 +708,13 @@ const tests = {
 };
 
 const only = opt('only');
+const shard = opt('shard')?.split('/').map(Number); // --shard 1/3: every third test
+if (shard && !(shard[0] >= 1 && shard[0] <= shard[1])) throw new Error('--shard wants k/n with 1 ≤ k ≤ n');
 // The longest first, so that no worker is left with one at the end.
 const long = ['every panel button', 'ten sessions', 'the options change', 'script time'];
 const rank = ([n]) => (long.findIndex((l) => n.startsWith(l)) + long.length) % (long.length + 1);
-const queue = Object.entries(tests).filter(([n]) => !only || n.includes(only)).sort((a, b) => rank(a) - rank(b));
+const queue = Object.entries(tests).filter(([n]) => !only || n.includes(only)).sort((a, b) => rank(a) - rank(b))
+  .filter((_, i) => !shard || i % shard[1] === shard[0] - 1);
 let failed = 0;
 const t0 = Date.now();
 await Promise.all(Array.from({ length: 4 }, async () => {
