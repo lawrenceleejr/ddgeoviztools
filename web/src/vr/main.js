@@ -19,6 +19,7 @@ const BASE = import.meta.env.BASE_URL;
 const EVENTS = ['event_0000.json', 'event_0001.json', 'event_0002.json'];
 const VOID = new Color('#0a0a0b');
 const OVERLAY = 3; // layer of the labels, which the lens must not blur
+const coarse = matchMedia('(pointer: coarse)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const WALK = 2.5; // m/s
 const RISE = 1.5;
@@ -67,6 +68,9 @@ class App {
       document.fonts.load('500 21px Inter'),
       document.fonts.load('400 19px "IBM Plex Mono"'),
     ]);
+    // The collaboration's mark, for the panel. Nothing depends on it.
+    const logo = document.querySelector('.title img');
+    this.logo = await logo.decode().then(() => logo, () => null);
     this.detector = new Detector(model);
     this.groups = model.info.groups;
     this.shown = this.groups.map(() => true);
@@ -105,12 +109,14 @@ class App {
     this.orbit = new OrbitControls(this.camera, canvas);
     this.orbit.enableDamping = true;
     this.orbit.minDistance = 0.3;
-    this.orbit.maxDistance = 24;
+    this.orbit.maxDistance = 40;
     this.orbit.maxPolarAngle = 1.62;
+    // Pinching moves the camera, never the page. iOS ignores the viewport tag.
+    for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
     // The camera drifts until someone takes hold of it.
     this.orbit.autoRotate = !calm.matches;
     this.orbit.autoRotateSpeed = 0.25;
-    this.orbit.addEventListener('start', () => { this.orbit.autoRotate = false; });
+    this.orbit.addEventListener('start', () => { this.orbit.autoRotate = false; this.held = true; });
     this.setCut(90);
     this.setWorld('life');
     this.studio.setRoom(true, FLAT_FLOOR);
@@ -188,7 +194,10 @@ class App {
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.sizeLens();
     this.camera.aspect = innerWidth / innerHeight;
-    this.camera.fov = innerWidth < innerHeight ? 60 : 40;
+    this.camera.fov = innerWidth < innerHeight ? 50 : 40;
+    // Open with the whole detector in view on a narrow screen; once someone has
+    // moved the camera, turning the phone leaves it where they put it.
+    if (coarse.matches && !this.held) this.camera.position.setLength(Math.max(18.4, 15 / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect)));
     this.camera.updateProjectionMatrix();
   }
 

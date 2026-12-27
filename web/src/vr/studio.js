@@ -1,7 +1,9 @@
 // The room: a polished floor the detector is let into, warm darkness around it,
 // and dust that shows where the light falls.
-import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, Points, ShaderMaterial, BackSide, AdditiveBlending, CircleGeometry, SphereGeometry, Vector3 } from 'three';
-import { light, LIGHT, CAMERA_LOCAL } from './light.js';
+import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, Points, ShaderMaterial, BackSide, AdditiveBlending, CircleGeometry, SphereGeometry } from 'three';
+import { light, LIGHT, CAMERA_LOCAL, KEY_DIRECTION, SHAFTS } from './light.js';
+
+const glsl = (a) => `vec3(${[...a].map((x) => x.toFixed(5)).join(', ')})`;
 
 const toDetector = { value: new Matrix4() };
 
@@ -89,7 +91,7 @@ uniform float uTime, uHaze, uWedge;
 attribute vec3 aSeed;
 varying float vLit;
 ${CAMERA_LOCAL}
-const vec3 KEY = vec3(0.56036, 0.66042, 0.50032);
+const vec3 KEY = ${glsl(KEY_DIRECTION)};
 float beam(vec3 p, vec3 at, float w) {
   vec3 q = p - at;
   q -= KEY * dot(q, KEY);
@@ -97,7 +99,7 @@ float beam(vec3 p, vec3 at, float w) {
 }
 void main() {
   vec3 p = position + 0.12 * sin(uTime * (0.05 + 0.09 * aSeed) + 40.0 * aSeed.yzx);
-  float lit = beam(p, vec3(0.5, 0.45, -2.6), 0.20) + beam(p, vec3(0.25, 0.25, 0.0), 0.32) + beam(p, vec3(0.5, 0.45, 2.4), 0.16);
+  float lit = ${SHAFTS.map((b) => `${b.power.toFixed(2)} * beam(p, ${glsl(b.at)}, ${b.width.toFixed(3)})`).join(' + ')};
   float phi = atan(p.y, p.x);
   float inside = step(0.02, phi) * step(phi, uWedge - 0.02);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -112,7 +114,7 @@ void main() {
 varying float vLit;
 void main() {
   vec2 q = gl_PointCoord - 0.5;
-  gl_FragColor = vec4(vec3(1.0, 0.88, 0.72) * vLit * smoothstep(0.5, 0.0, length(q)) * 0.55, 1.0);
+  gl_FragColor = vec4(vec3(1.0, 0.88, 0.72) * vLit * smoothstep(0.5, 0.0, length(q)) * 0.32, 1.0);
   #include <colorspace_fragment>
 }`,
 });
@@ -129,15 +131,13 @@ export class Studio extends Group {
     const n = 700;
     const at = new Float32Array(n * 3);
     const seed = new Float32Array(n * 3);
-    const key = new Vector3(0.56036, 0.66042, 0.50032);
-    const beams = [[0.5, 0.45, -2.6, 0.2], [0.25, 0.25, 0, 0.32], [0.5, 0.45, 2.4, 0.16]];
     let s = 7;
     const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
     for (let i = 0; i < n; i++) {
-      const [x, y, z, w] = beams[i % 3];
+      const { at: [x, y, z], width: w } = SHAFTS[i % SHAFTS.length];
       const t = rnd() * 6;
-      const j = () => (rnd() + rnd() - 1) * 2.4 * w;
-      at.set([x + key.x * t + j(), y + key.y * t + j(), z + key.z * t + j()], i * 3);
+      const j = () => (rnd() + rnd() - 1) * 1.8 * w;
+      at.set([x + KEY_DIRECTION.x * t + j(), y + KEY_DIRECTION.y * t + j(), z + KEY_DIRECTION.z * t + j()], i * 3);
       seed.set([rnd(), rnd(), rnd()], i * 3);
     }
     const g = new BufferGeometry();

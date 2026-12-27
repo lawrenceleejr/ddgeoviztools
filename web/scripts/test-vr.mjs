@@ -63,8 +63,8 @@ function inPage() {
 
 const contexts = new AsyncLocalStorage();
 
-async function open({ sw = 'block', route, full = !!shots, query = '?nolens' } = {}) {
-  const context = await browser.newContext({ viewport: { width: 640, height: 400 }, serviceWorkers: sw, reducedMotion: 'reduce' });
+async function open({ sw = 'block', route, full = !!shots, query = '?nolens', phone = false } = {}) {
+  const context = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 400 } }), serviceWorkers: sw, reducedMotion: 'reduce' });
   const page = await context.newPage();
   contexts.getStore().push(context);
   page.setDefaultTimeout(20000);
@@ -461,6 +461,43 @@ const tests = {
       return out.join();
     });
     check(r === '1,1,1,0,0', r);
+  },
+
+  async 'on a phone, pinching moves the camera and never the page'() {
+    const page = await open({ phone: true });
+    const state = () => page.evaluate(() => ({ d: app.orbit.getDistance(), turn: app.orbit.getAzimuthalAngle(), page: visualViewport.scale, wide: document.documentElement.scrollWidth <= innerWidth }));
+    const before = await state();
+    check(before.wide, 'the page is wider than the phone');
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    const seen = [];
+    for (const y of [420, 125, 780]) { // over the detector, the title's buttons, the controls
+      await touch('touchStart', [[180, y], [210, y]]);
+      for (let k = 1; k <= 6; k++) await touch('touchMove', [[180 - 6 * k, y], [210 + 6 * k, y]]);
+      await touch('touchEnd', []);
+      await page.waitForTimeout(300);
+      seen.push(await state());
+      near(seen.at(-1).page, 1, 1e-3, `pinch at ${y} zoomed the page`);
+    }
+    check(seen[0].d < before.d * 0.8, `pinch did not bring the camera closer: ${before.d} → ${seen[0].d}`);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(200);
+    const pinched = await state();
+    near(pinched.d, seen.at(-1).d, 0.05, 'turning the phone lost the zoom');
+    await page.setViewportSize({ width: 390, height: 844 });
+    // The touch below lands only once the page has laid itself out again.
+    await page.waitForFunction(() => innerWidth === 390 && document.getElementById('gl').clientWidth === 390);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    check(await page.evaluate(() => document.elementFromPoint(200, 420).id === 'gl'), 'the detector is not under the finger');
+    await touch('touchStart', [[200, 420]]);
+    for (let k = 1; k <= 6; k++) await touch('touchMove', [[200 + 15 * k, 420]]);
+    await touch('touchEnd', []);
+    await page.waitForFunction((was) => Math.abs(app.orbit.getAzimuthalAngle() - was) > 0.2, pinched.turn, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(200);
+    const turned = await state();
+    check(Math.abs(turned.turn - pinched.turn) > 0.2, 'one finger does not turn the detector');
+    near(turned.d, pinched.d, 0.05, 'turning changed the distance');
+    clean(page);
   },
 
   async 'opens again without a network'() {

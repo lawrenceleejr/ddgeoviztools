@@ -2,20 +2,28 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0b0d11" />
+    <meta name="theme-color" content="#0a0a0b" />
     <title>MAIA in VR</title>
     <meta name="description" content="Walk through the MAIA muon-collider detector and its collision events in a Meta Quest browser." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="MAIA" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="apple-touch-icon" href="/vr/icon-192.png" />
     <link rel="manifest" href="/vr/manifest.webmanifest" />
-    <link rel="icon" href="/vr/icon-192.png" />
+    <link rel="icon" type="image/png" href="/vr/icon-192.png" />
     <link rel="stylesheet" href="/fonts/fonts.css" />
     <link rel="stylesheet" href="/src/vr/style.css" />
   </head>
   <body>
     <canvas id="gl" aria-label="The MAIA detector with a collision event; drag to orbit"></canvas>
     <header>
-      <h1>MAIA</h1>
+      <div class="title">
+        <a href="https://www.muoncollider.us/"><img src="/vr/usmcc.png" width="52" height="64" alt="US Muon Collider Collaboration" /></a>
+        <h1>MAIA</h1>
+      </div>
       <p id="status" role="status">Loading</p>
       <p id="error" role="alert"></p>
       <p class="enter">
