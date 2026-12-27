@@ -2,7 +2,12 @@
 // the dark end of the yoke, with a hairline to the part each one names. The two
 // parts too small to see from outside are named beside the collision, and only
 // once you are near it.
-import { BufferGeometry, BufferAttribute, CanvasTexture, DoubleSide, Mesh, ShaderMaterial, LinearMipmapLinearFilter } from 'three';
+//
+// The column stands at whichever end of the detector is farther away, so the
+// text always runs out into the dark. Nothing in the scene can cut into a
+// label: it is drawn over everything, or, when the detector itself is between
+// it and the eye, not at all.
+import { BufferGeometry, BufferAttribute, CanvasTexture, DoubleSide, Mesh, ShaderMaterial, LinearMipmapLinearFilter, Vector3 } from 'three';
 
 // Metres. `at` is the point on the section face [r, z]; `row` the height of the text.
 const COLUMN = -4.8;
@@ -70,23 +75,26 @@ export class Labels extends Mesh {
     const g = new BufferGeometry();
     for (const [name, size] of [['aAt', 2], ['aEnd', 2], ['aCorner', 4], ['aLook', 3], ['aText', 2]]) g.setAttribute(name, new BufferAttribute(new Float32Array(data[name]), size));
     g.setIndex(index);
-    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uDepth: { value: null }, uBehind: { value: 0 }, uFlat: { value: 1 } };
+    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uFlat: { value: 1 }, uEnd: { value: 1 }, uFade: { value: 1 }, uEye: { value: new Vector3(10, 5, 10) } };
     super(g, new ShaderMaterial({
       uniforms,
       transparent: true,
       side: DoubleSide, // a leader has no front
+      depthTest: false,
       depthWrite: false,
       vertexShader: /* glsl */ `
 attribute vec2 aAt, aEnd, aText;
 attribute vec4 aCorner; // corner, uv
 attribute vec3 aLook; // part, kind (0 text, 1 line, 2 dot), near
 uniform float uPhi, uFlat;
+uniform float uEnd, uFade; // 1 when the column is at the -z end, -1 at the other
+uniform vec3 uEye; // between the eyes, in the detector's coordinates, so both eyes agree
 uniform float uShow[${groups.length}];
 varying vec2 vUv, vQ;
 varying float vKind, vAlpha;
 // Just off the section face. The column stands upright when the opening
 // allows it, so its rows keep their distance at any cutaway.
-vec3 face(vec2 rz, float phi) { return vec3(rz.x * cos(phi), rz.x * sin(phi), rz.y) + vec3(sin(uPhi), -cos(uPhi), 0.0) * 0.05; }
+vec3 face(vec2 rz, float phi) { return vec3(rz.x * cos(phi), rz.x * sin(phi), rz.y * uEnd) + vec3(sin(uPhi), -cos(uPhi), 0.0) * 0.05; }
 void main() {
   vUv = aCorner.zw;
   vQ = aCorner.xy;
@@ -99,6 +107,11 @@ void main() {
   float far = length(to) / scale;
   float whole = length(cameraPosition - modelMatrix[3].xyz) / scale;
   vAlpha = aLook.z > 0.5 ? smoothstep(5.5, 4.0, whole) : smoothstep(4.0, 5.5, whole);
+  // Seen from in front of the section face, ...
+  vAlpha *= uFade * smoothstep(0.0, 0.5, dot(uEye.xy, vec2(sin(uPhi), -cos(uPhi))));
+  // ... and from below only past the rim of the lower half.
+  float rise = max(aEnd.x, 0.05) * sin(upright);
+  if (uEye.y < 0.0) vAlpha *= smoothstep(5.6, 6.2, uEye.x * rise / (rise - uEye.y));
   if (uShow[int(aLook.x + 0.5)] < 0.5 || vAlpha <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 right = normalize(vec3(to.z, 0.0, -to.x) + vec3(1e-5, 0.0, 0.0));
   vec3 up = normalize(cross(normalize(to), right));
@@ -115,7 +128,7 @@ void main() {
   if (vKind < 0.5) {
     // Text starts at the end of its leader and runs away from the detector,
     // to whichever side that is from here.
-    float side = dot(right, mat3(modelMatrix) * vec3(0.0, 0.0, -1.0)) < 0.0 ? -1.0 : 1.0;
+    float side = dot(right, mat3(modelMatrix) * vec3(0.0, 0.0, -uEnd)) < 0.0 ? -1.0 : 1.0;
     p += (right * (side > 0.0 ? 0.35 + aCorner.x : -0.35 - (aText.x - aCorner.x)) + up * aCorner.y) * em * scale;
   } else if (vKind < 1.5) {
     vec3 dir = b - a;
@@ -126,11 +139,18 @@ void main() {
   // Nudged towards the eye, so nothing sinks into the face it is drawn on.
   p += normalize(cameraPosition - p) * min(0.35 * scale, 0.2 * length(cameraPosition - p));
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  if (vKind < 0.5 && uFlat > 0.5) {
+    // On a narrow screen, text that would run off the edge moves in.
+    float side = dot(right, mat3(modelMatrix) * vec3(0.0, 0.0, -uEnd)) < 0.0 ? -1.0 : 1.0;
+    vec4 s = projectionMatrix * viewMatrix * vec4(a, 1.0);
+    vec4 e = projectionMatrix * viewMatrix * vec4(a + right * side * (0.5 + aText.x) * em * scale, 1.0);
+    float over = max(side * e.x / e.w - 0.97, 0.0);
+    gl_Position.x -= side * over * gl_Position.w;
+    vAlpha *= 1.0 - smoothstep(0.90, 0.99, side * s.x / s.w); // its line has left the screen
+  }
 }`,
       fragmentShader: /* glsl */ `
 uniform sampler2D map;
-uniform highp sampler2D uDepth; // the scene's depth, when a lens pass has flattened it
-uniform float uBehind;
 varying vec2 vUv, vQ;
 varying float vKind, vAlpha;
 void main() {
@@ -139,7 +159,6 @@ void main() {
   else if (vKind > 1.5) { float r = length(vQ); t.a = 0.95 * (1.0 - smoothstep(0.75, 1.0, r)); }
   t.a *= vAlpha;
   if (t.a < 0.02) discard;
-  if (uBehind > 0.5 && texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).x < gl_FragCoord.z) discard;
   gl_FragColor = vec4(pow(t.rgb, vec3(2.2)), t.a);
   #include <colorspace_fragment>
 }`,
@@ -150,4 +169,13 @@ void main() {
   }
 
   setCut(deg) { this.uniforms.uPhi.value = (deg / 180) * Math.PI; }
+
+  /** `eye` in the detector's coordinates. Changes ends out of sight, and not at every small move. */
+  update(eye, dt) {
+    const { uEye, uEnd, uFade } = this.uniforms;
+    uEye.value.copy(eye);
+    const turn = eye.z * uEnd.value < -1;
+    if (turn && uFade.value <= 0) uEnd.value *= -1;
+    else uFade.value = Math.min(1, Math.max(0, uFade.value + (turn ? -dt : dt) * 5));
+  }
 }

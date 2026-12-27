@@ -33,6 +33,7 @@ const embedded = query.has('embed'); // a small view inside someone else's page
 const $ = (id) => document.getElementById(id);
 const _v = new Vector3();
 const _s = new Spherical();
+const _m = new Matrix4();
 
 // Where the user stands, and how the detector is set down, for each scale.
 // The detector's opening faces +x.
@@ -91,7 +92,6 @@ class App {
     this.studio = new Studio(this.world);
     this.scene.add(this.studio);
     this.lens = new Lens();
-    this.labels.uniforms.uDepth.value = this.lens.sharp.depthTexture;
 
     this.events = [];
     this.eventIndex = 0;
@@ -516,6 +516,8 @@ class App {
       this.orbit.update(dt);
       this.watch(time);
     }
+    if (session) _v.copy(this.head).applyMatrix4(this.rig.matrixWorld); else _v.copy(this.camera.position);
+    this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     if (!calm.matches) light.uTime.value += dt;
     this.events[this.eventIndex]?.view.update(dt);
     this.draw(!session && this.lensOn, dt);
@@ -534,14 +536,12 @@ class App {
     this.lens.render(renderer, scene, camera, this.focus, this.aperture);
     // Labels stay sharp: they are type, not scenery.
     camera.layers.set(OVERLAY);
-    labels.uniforms.uBehind.value = 1;
     scene.background = null;
     renderer.autoClear = false;
     renderer.clearDepth();
     renderer.render(scene, camera);
     renderer.autoClear = true;
     scene.background = VOID;
-    labels.uniforms.uBehind.value = 0;
     camera.layers.set(0);
     camera.layers.enable(OVERLAY);
   }

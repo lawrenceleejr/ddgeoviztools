@@ -45,6 +45,8 @@ export class Panel extends Group {
     this.fps = new Mesh(new PlaneGeometry(128 * M, 24 * M), new MeshBasicMaterial({ map: this.fpsTex }));
     this.fps.position.set((W / 2 - 96) * M, (-H / 2 + 28) * M, 0.0008);
     this.add(this.face, this.rule, this.fps);
+    // Labels are drawn over the scene; the panel is drawn over them.
+    for (const m of this.children) { m.material.transparent = true; m.renderOrder = m === this.face ? 2 : 3; }
     this.ray = new Raycaster();
     this.point = new Vector3();
     this.inv = new Matrix4();

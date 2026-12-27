@@ -27,7 +27,7 @@ class Hand {
     this.body = new Mesh(new CylinderGeometry(0.011, 0.014, 0.1, 12).rotateX(-Math.PI / 2).translate(0, 0, 0.05), new MeshBasicMaterial({ color: 0x2b2724 }));
     this.ray.add(line, this.dot, this.body);
     this.ray.visible = false;
-    for (const m of this.ray.children) m.frustumCulled = false;
+    for (const m of this.ray.children) { m.frustumCulled = false; m.material.transparent = true; m.renderOrder = 4; } // over labels and panel
   }
 }
 
