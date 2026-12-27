@@ -1,0 +1,456 @@
+// test-vr.mjs — drive the built VR page through an emulated Quest 3 (Meta's
+// IWER runtime) and check what a person in the headset would notice.
+//
+//   npm run build && npm run vr:test [-- --only grab] [--shots dir]
+//
+// The emulator covers sessions, poses, buttons and frames. It says nothing
+// about the headset's GPU: read the frame rate off the panel on the device.
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const argv = process.argv.slice(2);
+const opt = (k) => (argv.includes(`--${k}`) ? argv[argv.indexOf(`--${k}`) + 1] : undefined);
+const IWER = fileURLToPath(new URL('../node_modules/iwer/build/iwer.min.js', import.meta.url));
+const shots = opt('shots');
+if (shots) mkdirSync(shots, { recursive: true });
+
+const server = await preview({ root: fileURLToPath(new URL('..', import.meta.url)), preview: { port: 4179, strictPort: false }, logLevel: 'error' });
+const URL_ = `${server.resolvedUrls.local[0]}vr/`;
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
+
+function check(ok, what) { if (!ok) throw new Error(what); }
+const near = (a, b, tol, what) => check(Math.abs(a - b) <= tol, `${what}: ${a} is not within ${tol} of ${b}`);
+
+/** Helpers that run inside the page. */
+function inPage() {
+  window.t = {
+    frames: (n = 3) => new Promise((done) => {
+      const from = app.stats.frames + app.tests;
+      const poll = () => (app.stats.frames + app.tests - from >= n ? done() : setTimeout(poll, 5));
+      poll();
+    }),
+    /** Stretch the page's clock, so a tap is a tap however slow this machine. */
+    slowClock() { const now = performance.now.bind(performance); const t0 = now(); performance.now = () => t0 + (now() - t0) / 50; },
+    /** Midpoint of the two eyes: three.js sets its combined camera behind them. */
+    eye: () => {
+      const [e, r] = app.renderer.xr.getCamera().cameras.map((c) => c.matrixWorld.elements);
+      return { x: (e[12] + r[12]) / 2, y: (e[13] + r[13]) / 2, z: (e[14] + r[14]) / 2, fx: -e[8], fy: -e[9], fz: -e[10] };
+    },
+    async tap(hand, id) { const c = xrd.controllers[hand]; c.updateButtonValue(id, 1); await t.frames(); c.updateButtonValue(id, 0); await t.frames(); },
+    /** Point a controller at a panel button from where the hand is. */
+    aim(hand, id) {
+      const b = app.panel.targets.find((q) => q.id === id);
+      const w = app.panel.position.clone().set((b.x + b.w / 2 - 280) / 1000, (320 - b.y - b.h / 2) / 1000, 0).applyMatrix4(app.panel.matrixWorld);
+      const local = w.applyMatrix4(app.rig.matrixWorld.clone().invert());
+      const from = { x: hand === 'right' ? 0.2 : -0.2, y: 1.2, z: -0.1 };
+      t.point(xrd.controllers[hand], from, local);
+    },
+    point(input, from, to) {
+      const m = app.world.matrix.clone().lookAt(app.head.clone().set(from.x, from.y, from.z), app.head.clone().set(to.x, to.y, to.z), app.head.clone().set(0, 1, 0));
+      const q = app.headQuat.clone().setFromRotationMatrix(m);
+      input.position.set(from.x, from.y, from.z);
+      input.quaternion.set(q.x, q.y, q.z, q.w);
+    },
+    world: () => { const e = app.world.matrix.elements; return { x: e[12], y: e[13], z: e[14], s: Math.hypot(e[0], e[1], e[2]) }; },
+  };
+}
+
+const contexts = new AsyncLocalStorage();
+
+async function open({ sw = 'block', route, full = !!shots } = {}) {
+  const context = await browser.newContext({ viewport: { width: 640, height: 400 }, serviceWorkers: sw });
+  const page = await context.newPage();
+  contexts.getStore().push(context);
+  page.setDefaultTimeout(20000);
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
+  if (route) await route(page);
+  await page.addInitScript({ path: IWER });
+  await page.addInitScript(() => {
+    window.xrd = new IWER.XRDevice(IWER.metaQuest3, {});
+    xrd.installRuntime({ forceInstall: true });
+  });
+  await page.addInitScript(inPage);
+  await page.goto(URL_);
+  await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error);
+  await page.evaluate((full) => {
+    // Software rendering is far slower than 250 ms a frame at times, which the
+    // app rightly does not count; count every frame here instead.
+    app.tests = 0;
+    if (!app.input) return;
+    // Most checks are about behaviour, not pixels. Drawing the detector in
+    // software would stretch a 100 ms tap past the 300 ms that makes it a hold.
+    app.detector.visible = full;
+    const resize = app.resize.bind(app);
+    app.resize = () => { resize(); if (full || app.renderer.xr.isPresenting) return; app.renderer.setPixelRatio(1); app.renderer.setSize(160, 100, false); };
+    app.resize();
+    const update = app.input.update;
+    app.input.update = function (...a) { app.tests++; return update.apply(this, a); };
+  }, full);
+  return page;
+}
+
+async function enter(page, id = 'vr') {
+  await page.click(`#${id}`);
+  await page.waitForFunction(() => app.renderer.xr.isPresenting && !app.pending && app.panel.visible);
+  await page.evaluate(() => t.frames(2));
+}
+const clean = (page) => check(!page.errors.length, `console errors: ${page.errors.join(' | ')}`);
+
+const tests = {
+  async 'loads small, in few draw calls'() {
+    const page = await open({ full: true });
+    const r = await page.evaluate(() => ({ ...app.renderer.info.render, err: document.getElementById('error').textContent }));
+    check(r.calls <= 9, `${r.calls} draw calls`);
+    check(r.triangles < 200000, `${r.triangles} triangles`);
+    check(!r.err, r.err);
+    clean(page);
+    return `${r.calls} draws, ${(r.triangles / 1000).toFixed(0)}k triangles`;
+  },
+
+  async 'head tracking moves both eyes'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const a = t.eye();
+      xrd.position.set(0.5, 1.9, -0.3);
+      xrd.quaternion.set(0, Math.sin(0.25), 0, Math.cos(0.25));
+      await t.frames();
+      const b = t.eye();
+      const [l, r] = app.renderer.xr.getCamera().cameras.map((c) => c.matrixWorld.elements.slice(12, 15));
+      return { a, b, ipd: Math.hypot(l[0] - r[0], l[1] - r[1], l[2] - r[2]), turn: Math.acos(a.fx * b.fx + a.fy * b.fy + a.fz * b.fz) };
+    });
+    near(Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z), Math.hypot(0.5, 0.3), 0.05, 'head moved');
+    near(r.b.y - r.a.y, 0.3, 0.05, 'head rose');
+    near(r.turn, 0.5, 0.05, 'head turned');
+    near(r.ipd, 0.063, 0.01, 'eye separation');
+    clean(page);
+  },
+
+  async 'starts facing the detector, wherever the user stands'() {
+    const page = await open();
+    await page.evaluate(() => { xrd.position.set(1.4, 1.7, -2.1); xrd.quaternion.set(0, Math.sin(1.1), 0, Math.cos(1.1)); });
+    await enter(page);
+    const start = await page.evaluate(() => t.eye());
+    near(start.x, 9.5, 0.1, 'x'); near(start.z, 4, 0.1, 'z'); near(start.y, 1.7, 0.1, 'eye height');
+    check((start.fx * -9.5 + start.fz * -4) / Math.hypot(9.5, 4) > 0.98, 'not facing the detector');
+    if (shots) await page.screenshot({ path: `${shots}/life.png` });
+    // The headset's own recentre gesture.
+    const again = await page.evaluate(async () => {
+      xrd.position.set(-0.5, 1.6, 0.9); xrd.quaternion.set(0, 0, 0, 1);
+      await t.frames();
+      app.renderer.xr.getReferenceSpace().dispatchEvent(new Event('reset'));
+      await t.frames();
+      return t.eye();
+    });
+    near(again.x, 9.5, 0.1, 'x after recentre'); near(again.z, 4, 0.1, 'z after recentre');
+    clean(page);
+  },
+
+  async 'buttons step events, cut and hide the panel'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      t.slowClock();
+      const out = [];
+      const see = () => out.push([app.eventIndex, app.cut, app.panel.visible].join());
+      await t.tap('right', 'a-button'); see();
+      await t.tap('right', 'b-button'); await t.tap('right', 'b-button'); see();
+      await t.tap('left', 'x-button'); see();
+      await t.tap('left', 'x-button'); see();
+      await t.tap('left', 'y-button'); see();
+      await t.tap('right', 'trigger'); see();
+      return out;
+    });
+    const want = ['1,90,true', '2,90,true', '2,0,true', '2,90,true', '2,90,false', '2,90,true'];
+    check(r.join(' ') === want.join(' '), r.join(' '));
+    clean(page);
+  },
+
+  async 'every panel button works by pointing'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const press = async (id) => {
+        t.aim('right', id); await t.frames();
+        if (app.panel.hover?.id !== id) throw new Error(`pointing at ${id} found ${app.panel.hover?.id}`);
+        await t.tap('right', 'trigger');
+      };
+      const seen = [];
+      for (const { id } of [...app.panel.targets]) {
+        if (id === 'exit' || id === 'hide') continue;
+        await press(id);
+        seen.push(id);
+      }
+      const after = { shown: app.shown.join(), ev: app.showEvent, lab: app.showLabels, cut: app.cut, scale: app.scaleName, i: app.eventIndex };
+      await press('hide');
+      return { after, hidden: !app.panel.visible, n: seen.length };
+    });
+    check(r.after.shown === Array(9).fill(false).join(), `parts: ${r.after.shown}`);
+    check(!r.after.ev && !r.after.lab && r.after.cut === 180 && r.after.scale === 'table' && r.after.i === 0, JSON.stringify(r.after));
+    check(r.hidden, 'panel did not hide');
+    clean(page);
+    return `${r.n + 1} buttons`;
+  },
+
+  async 'sticks walk, rise and snap-turn about the head'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      xrd.position.set(0.8, 1.6, 0.6); await t.frames();
+      const L = xrd.controllers.left; const R = xrd.controllers.right;
+      const a = t.eye();
+      R.updateAxes('thumbstick', 1, 0); await t.frames(5); R.updateAxes('thumbstick', 0, 0); await t.frames();
+      const b = t.eye();
+      L.updateAxes('thumbstick', 0, -1); await t.frames(6); L.updateAxes('thumbstick', 0, 0); await t.frames();
+      const c = t.eye();
+      R.updateAxes('thumbstick', 0, -1); await t.frames(6); R.updateAxes('thumbstick', 0, 0); await t.frames();
+      return { a, b, c, d: t.eye() };
+    });
+    near(Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z), 0, 0.01, 'head moved in a turn');
+    near(Math.acos(r.a.fx * r.b.fx + r.a.fz * r.b.fz), Math.PI / 6, 0.02, 'one snap turn');
+    const d = [r.c.x - r.b.x, r.c.z - r.b.z];
+    check((d[0] * r.b.fx + d[1] * r.b.fz) / Math.hypot(...d) > 0.99, 'did not walk forwards');
+    check(r.d.y > r.c.y + 0.02, 'did not rise');
+    clean(page);
+  },
+
+  async 'grab moves, two hands scale, letting go never jumps'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      app.place('table'); await t.frames();
+      const L = xrd.controllers.left; const R = xrd.controllers.right;
+      L.position.set(-0.2, 1.1, -0.4); R.position.set(0.2, 1.1, -0.4); await t.frames();
+      const w0 = t.world();
+      R.updateButtonValue('squeeze', 1); await t.frames();
+      const w1 = t.world();
+      R.position.set(0.2, 1.4, -0.4); await t.frames();
+      const w2 = t.world();
+      L.updateButtonValue('squeeze', 1); await t.frames();
+      const w3 = t.world();
+      L.position.set(-0.4, 1.4, -0.4); L.position.set(-0.4, 1.1, -0.4); R.position.set(0.4, 1.4, -0.4); await t.frames();
+      const w4 = t.world();
+      L.connected = false; await t.frames(); // controller lost mid-grab
+      const w5 = t.world();
+      L.connected = true; L.updateButtonValue('squeeze', 0); R.updateButtonValue('squeeze', 0); await t.frames();
+      return [w0, w1, w2, w3, w4, w5, t.world()];
+    });
+    const jump = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) + Math.abs(a.s - b.s);
+    near(jump(r[0], r[1]), 0, 1e-3, 'jump on grab');
+    near(r[2].y - r[1].y, 0.3, 0.01, 'followed the hand');
+    near(jump(r[2], r[3]), 0, 1e-3, 'jump on second hand');
+    near(r[4].s / r[3].s, Math.hypot(0.8, 0.3) / Math.hypot(0.4, 0.3), 0.05, 'two-hand scale');
+    near(jump(r[4], r[5]), 0, 1e-3, 'jump when a controller drops out');
+    near(jump(r[5], r[6]), 0, 1e-3, 'jump on release');
+    clean(page);
+  },
+
+  async 'a held trigger drags; it neither jumps nor opens the panel'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      app.togglePanel(false);
+      const R = xrd.controllers.right;
+      R.position.set(0.2, 1.1, -0.4); await t.frames();
+      const w0 = t.world();
+      R.updateButtonValue('trigger', 1); await t.frames();
+      await new Promise((r) => setTimeout(r, 400)); await t.frames();
+      const w1 = t.world();
+      R.position.set(0.2, 1.3, -0.4); await t.frames();
+      const w2 = t.world();
+      R.updateButtonValue('trigger', 0); await t.frames();
+      return { w0, w1, w2, panel: app.panel.visible };
+    });
+    near(r.w1.y, r.w0.y, 1e-3, 'jump on hold');
+    near(r.w2.y - r.w1.y, 0.2, 0.01, 'followed the hand');
+    check(!r.panel, 'a drag opened the panel');
+    clean(page);
+  },
+
+  async 'bare hands: pinch presses and recalls the panel'() {
+    const page = await open();
+    await page.evaluate(() => { xrd.primaryInputMode = 'hand'; });
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      t.slowClock();
+      const h = xrd.hands.right;
+      const pinch = async () => { h.updatePinchValue(1); await t.frames(); h.updatePinchValue(0); await t.frames(); };
+      // A hand's ray is offset from its wrist: search the pose that lands on it.
+      const b = app.panel.targets.find((q) => q.id === 'next');
+      const w = app.panel.position.clone().set((b.x + b.w / 2 - 280) / 1000, (320 - b.y - b.h / 2) / 1000, 0).applyMatrix4(app.panel.matrixWorld);
+      const local = w.applyMatrix4(app.rig.matrixWorld.clone().invert());
+      const wrist = { x: 0.2, y: 1.2, z: -0.1 };
+      const to = { x: local.x, y: local.y, z: local.z };
+      for (let i = 0; i < 8; i++) {
+        t.point(h, wrist, to); await t.frames(2);
+        const k = app.input.hands[1];
+        const inv = app.rig.matrixWorld.clone().invert();
+        const o = k.origin.clone().applyMatrix4(inv); const d = k.dir.clone().transformDirection(inv);
+        const s = local.clone().sub(o).length();
+        const miss = local.clone().sub(o.addScaledVector(d, s));
+        to.x += miss.x; to.y += miss.y; to.z += miss.z;
+      }
+      const hover = app.panel.hover?.id;
+      await pinch();
+      const i = app.eventIndex;
+      app.togglePanel(false); t.point(h, wrist, { x: 0.2, y: 1.2, z: 5 }); await t.frames();
+      await pinch();
+      return { hover, i, shown: app.panel.visible };
+    });
+    check(r.hover === 'next' && r.i === 1, JSON.stringify(r));
+    check(r.shown, 'pinch did not bring the panel back');
+    clean(page);
+  },
+
+  async 'passthrough opens at table scale with nothing behind it'() {
+    const page = await open();
+    await enter(page, 'ar');
+    const r = await page.evaluate(() => ({ bg: app.scene.background, alpha: app.renderer.getClearAlpha(), marks: app.marks.visible, s: app.scaleName, w: t.world(), e: t.eye() }));
+    check(r.bg === null && r.alpha === 0 && !r.marks, 'something covers the room');
+    check(r.s === 'table' && Math.abs(r.w.s - 0.1) < 1e-6, JSON.stringify(r.w));
+    if (shots) await page.screenshot({ path: `${shots}/room.png` });
+    clean(page);
+  },
+
+  async 'ten sessions in a row leak nothing and restore the page'() {
+    const page = await open();
+    const before = await page.evaluate(() => ({ ...app.renderer.info.memory, cam: app.camera.position.toArray() }));
+    let steady;
+    for (let i = 0; i < 10; i++) {
+      await enter(page, i % 2 ? 'ar' : 'vr');
+      if (i % 3 === 0) await page.evaluate(async () => { t.aim('right', 'exit'); await t.frames(); xrd.controllers.right.updateButtonValue('trigger', 1); });
+      else await page.evaluate(() => app.exit());
+      await page.waitForFunction(() => !app.renderer.xr.isPresenting);
+      await page.evaluate(() => { xrd.controllers.right.updateButtonValue('trigger', 0); });
+      const m = await page.evaluate(() => ({ ...app.renderer.info.memory }));
+      if (i === 1) steady = m;
+      if (i > 1) check(m.geometries === steady.geometries && m.textures === steady.textures, `leak: ${JSON.stringify([steady, m])}`);
+    }
+    const after = await page.evaluate(() => ({ cam: app.camera.position.toArray(), orbit: app.orbit.enabled, panel: app.panel.visible, bg: !!app.scene.background, text: document.getElementById('session').textContent }));
+    after.cam.forEach((v, i) => near(v, before.cam[i], 0.05, 'page camera'));
+    check(after.orbit && !after.panel && after.bg, JSON.stringify(after));
+    clean(page);
+  },
+
+  async 'survives the system menu and headset removal'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const L = xrd.controllers.left;
+      L.updateAxes('thumbstick', 0, -1); await t.frames(2);
+      xrd.updateVisibilityState('visible-blurred');
+      await new Promise((r) => setTimeout(r, 300));
+      const a = app.rig.position.clone();
+      await new Promise((r) => setTimeout(r, 600));
+      const still = app.rig.position.distanceTo(a);
+      L.updateAxes('thumbstick', 0, 0);
+      xrd.updateVisibilityState('visible');
+      await t.frames();
+      return { still, moved: app.rig.position.distanceTo(a), on: app.renderer.xr.isPresenting };
+    });
+    check(r.still === 0, 'moved behind the system menu');
+    check(r.on && r.moved < 0.2, JSON.stringify(r));
+    clean(page);
+  },
+
+  async 'a refused session says so and can be retried'() {
+    const page = await open();
+    await page.evaluate(() => {
+      const real = navigator.xr.requestSession.bind(navigator.xr);
+      navigator.xr.requestSession = () => { navigator.xr.requestSession = real; return Promise.reject(new DOMException('refused', 'NotAllowedError')); };
+    });
+    await page.click('#vr');
+    await page.waitForFunction(() => document.getElementById('error').textContent.includes('could not start'));
+    await enter(page);
+    check(await page.evaluate(() => !document.getElementById('error').textContent), 'old error still shown');
+  },
+
+  async 'a lost graphics context ends the session with a message'() {
+    const page = await open();
+    await enter(page);
+    await page.evaluate(() => app.renderer.getContext().getExtension('WEBGL_lose_context').loseContext());
+    await page.waitForFunction(() => document.getElementById('error').textContent.includes('Reload') && !app.renderer.xr.getSession());
+  },
+
+  async 'bad and missing event files are reported, good ones load'() {
+    const page = await open({ route: (p) => p.route('**/event_0001.json', (r) => r.abort()) });
+    check(await page.evaluate(() => app.events.length === 2 && document.body.dataset.ready === 'true'), 'one missing sample stopped the page');
+    const file = (name, text) => ({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
+    await page.setInputFiles('#file', [file('broken.json', '{'), file('other.json', '{"a":1}')]);
+    await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event/.test(document.getElementById('error').textContent));
+    check(await page.evaluate(() => app.events.length === 2), 'bad files replaced the events');
+    const messy = { event_number: 7, tracks: [{ points: [[0, 0, 0]] }, null, { points: [[0, 0, 0], [0, 'x', 0], [0, 900, 0]], charge: 1 }, { points: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }], calo_hits: [{ position: [0, 2000, 0], energy_gev: 1 }, { position: null }, { position: [1, 2, 3], energy_gev: -1 }] };
+    await page.setInputFiles('#file', [file('messy.json', JSON.stringify(messy)), file('empty.json', '{"tracks":[]}')]);
+    await page.waitForFunction(() => app.eventName === 'messy.json');
+    const r = await page.evaluate(() => ({ t: app.event.tracks, h: app.event.hits.length, n: app.events.length, bad: app.events[0].view.children.some((m) => Object.values(m.geometry.attributes).some((a) => a.array.some(Number.isNaN))) }));
+    check(r.h === 1 && r.n === 2 && !r.bad, JSON.stringify(r));
+    await enter(page);
+  },
+
+  async 'a failed download is explained'() {
+    const page = await open({ route: (p) => p.route('**/detector.bin*', (r) => r.fulfill({ status: 503 })) });
+    check(await page.evaluate(() => /HTTP 503/.test(document.getElementById('error').textContent) && document.getElementById('vr').hidden), 'no message, or VR offered without a detector');
+  },
+
+  async 'opens again without a network'() {
+    const page = await open({ sw: 'allow' });
+    // One visit has to be enough.
+    await page.waitForFunction(() => document.body.dataset.offline);
+    await page.context().setOffline(true);
+    await page.reload();
+    await page.waitForFunction(() => document.body.dataset.ready);
+    check(await page.evaluate(() => app.events.length === 3 && document.fonts.check('500 21px Inter')), 'incomplete offline copy');
+  },
+
+  async 'script time per frame is a small part of 11 ms'() {
+    const page = await open({ full: true });
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const times = [];
+      const render = app.renderer.render;
+      let inside = 0;
+      app.renderer.render = function (...a) { const s = performance.now(); render.apply(this, a); inside = performance.now() - s; };
+      const frame = app.frame;
+      app.frame = function (...a) { const s = performance.now(); frame.apply(this, a); times.push([performance.now() - s - inside, inside]); };
+      xrd.controllers.left.updateAxes('thumbstick', 0.3, -0.3);
+      await t.frames(60);
+      const med = (k) => times.map((x) => x[k]).sort((a, b) => a - b)[times.length >> 1];
+      return { app: med(0), draw: med(1), calls: app.renderer.info.render.calls };
+    });
+    check(r.app < 2, `app code ${r.app.toFixed(2)} ms`);
+    return `app ${r.app.toFixed(2)} ms, submit ${r.draw.toFixed(2)} ms, ${r.calls} draws for both eyes`;
+  },
+};
+
+const only = opt('only');
+const queue = Object.entries(tests).filter(([n]) => !only || n.includes(only));
+let failed = 0;
+const t0 = Date.now();
+await Promise.all(Array.from({ length: 4 }, async () => {
+  for (let job; (job = queue.shift());) {
+    const [name, run] = job;
+    const s = Date.now();
+    const mine = [];
+    try {
+      const note = await contexts.run(mine, run);
+      console.log(`ok    ${name}${note ? ` — ${note}` : ''}  (${((Date.now() - s) / 1000).toFixed(1)} s)`);
+    } catch (e) {
+      failed++;
+      console.log(`FAIL  ${name}\n      ${e.message.split('\n').slice(0, 4).join('\n      ')}`);
+    }
+    // A finished page would go on drawing and slow the others down.
+    await Promise.all(mine.map((c) => c.close().catch(() => {})));
+  }
+}));
+console.log(`\n${failed ? `${failed} failed` : 'all passed'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+await browser.close();
+await server.close();
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0b0d11" />
+    <title>MAIA in VR</title>
+    <meta name="description" content="Walk through the MAIA muon-collider detector and its collision events in a Meta Quest browser." />
+    <link rel="manifest" href="/vr/manifest.webmanifest" />
+    <link rel="icon" href="/vr/icon-192.png" />
+    <link rel="stylesheet" href="/fonts/fonts.css" />
+    <link rel="stylesheet" href="/src/vr/style.css" />
+  </head>
+  <body>
+    <canvas id="gl" aria-label="The MAIA detector with a collision event; drag to orbit"></canvas>
+    <header>
+      <h1>MAIA</h1>
+      <p id="status" role="status">Loading</p>
+      <p id="error" role="alert"></p>
+      <p class="enter">
+        <button id="vr" hidden>Enter VR</button>
+        <button id="ar" hidden>View in your room</button>
+      </p>
+      <p id="noxr" hidden>To walk through it, open this page in the browser on a Meta Quest.</p>
+      <p id="session"></p>
+    </header>
+    <footer>
+      <p><span id="event"></span> <span id="source" class="dim"></span></p>
+      <p class="row">
+        <button id="prev">‹ Previous</button>
+        <button id="next">Next ›</button>
+        <label>Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
+        <label class="file">Open event files<input id="file" type="file" accept=".json,application/json" multiple /></label>
+      </p>
+    </footer>
+    <noscript>This page needs JavaScript and WebGL 2.</noscript>
+    <script type="module" src="/src/vr/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,180 @@
+// Headset input, read straight from the WebXR input sources each frame.
+// Works with controllers and with bare hands (a pinch is a trigger).
+import { Vector3, Quaternion, Matrix4, Mesh, MeshBasicMaterial, CylinderGeometry, SphereGeometry, Group } from 'three';
+
+const TAP_MS = 300;
+const DEAD = 0.15;
+const UP = new Vector3(0, 1, 0);
+
+class Hand {
+  constructor() {
+    this.source = null;
+    this.tracked = false;
+    this.pos = new Vector3(); // in rig space
+    this.quat = new Quaternion();
+    this.origin = new Vector3(); // in world space
+    this.dir = new Vector3();
+    this.was = [];
+    this.select = 0; // time the trigger went down away from the panel, or 0
+    this.squeeze = false;
+    this.moved = false;
+    this.snap = true;
+    this.distance = 0;
+    this.ray = new Group();
+    const line = new Mesh(new CylinderGeometry(0.0012, 0.0012, 1, 6).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x8b9099 }));
+    this.line = line;
+    this.dot = new Mesh(new SphereGeometry(0.005, 12, 8), new MeshBasicMaterial({ color: 0xffffff }));
+    this.body = new Mesh(new CylinderGeometry(0.011, 0.014, 0.1, 12).rotateX(-Math.PI / 2).translate(0, 0, 0.05), new MeshBasicMaterial({ color: 0x3a3e46 }));
+    this.ray.add(line, this.dot, this.body);
+    this.ray.visible = false;
+    for (const m of this.ray.children) m.frustumCulled = false;
+  }
+}
+
+export class Input {
+  /** `app` receives the actions; `rig` is the group that carries the user. */
+  constructor(app, rig) {
+    this.app = app;
+    this.rig = rig;
+    this.hands = [new Hand(), new Hand()];
+    for (const h of this.hands) rig.add(h.ray);
+    this.grabbing = 0;
+    this.grab = { p: new Vector3(), yaw: 0, d: 1, world: new Matrix4() };
+    this.now = { p: new Vector3(), yaw: 0, d: 1 };
+  }
+
+  attach(session) {
+    this.reset();
+    const hand = (e) => this.hands.find((h) => h.source === e.inputSource);
+    session.addEventListener('selectstart', (e) => this.press(hand(e)));
+    session.addEventListener('selectend', (e) => this.release(hand(e)));
+    session.addEventListener('squeezestart', (e) => { const h = hand(e); if (h) h.squeeze = true; });
+    session.addEventListener('squeezeend', (e) => { const h = hand(e); if (h) h.squeeze = false; });
+    session.addEventListener('inputsourceschange', () => this.reset());
+  }
+
+  reset() {
+    for (const h of this.hands) {
+      h.source = null; h.tracked = false; h.select = 0; h.squeeze = false; h.moved = false;
+      h.was.length = 0; h.snap = true; h.ray.visible = false;
+    }
+    this.grabbing = 0;
+    this.app.panel.setHover(null);
+  }
+
+  press(h) {
+    if (!h) return;
+    const hit = h.tracked && this.app.panel.hit(h.origin, h.dir);
+    if (hit) hit.target?.run();
+    else { h.select = performance.now(); h.moved = false; }
+  }
+
+  release(h) {
+    if (!h?.select) return;
+    // A tap anywhere brings the panel back; a held trigger drags the detector.
+    if (!h.moved && performance.now() - h.select < TAP_MS) this.app.togglePanel(true);
+    h.select = 0;
+  }
+
+  update(dt, frame, space, session) {
+    const { app, rig } = this;
+    let n = 0;
+    for (const source of session.inputSources) {
+      if (n === 2) break;
+      if (source.targetRayMode !== 'tracked-pointer') continue;
+      // Hold on to a hand's slot, so a press and its release always pair up.
+      const h = this.hands[source.handedness === 'right' ? 1 : 0];
+      n++;
+      h.source = source;
+      const pose = frame.getPose(source.targetRaySpace, space);
+      h.tracked = !!pose;
+      h.ray.visible = h.tracked;
+      if (pose) {
+        const { position: p, orientation: q } = pose.transform;
+        h.pos.set(p.x, p.y, p.z);
+        h.quat.set(q.x, q.y, q.z, q.w);
+        h.ray.position.copy(h.pos);
+        h.ray.quaternion.copy(h.quat);
+        h.origin.copy(h.pos).applyMatrix4(rig.matrixWorld);
+        h.dir.set(0, 0, -1).applyQuaternion(h.quat).transformDirection(rig.matrixWorld);
+        h.body.visible = !source.hand;
+      }
+      if (source.gamepad) this.pad(h, source, dt);
+    }
+    this.point();
+    this.drag();
+  }
+
+  pad(h, { gamepad, handedness }, dt) {
+    const { app } = this;
+    const [, , x = 0, y = 0] = gamepad.axes;
+    if (handedness === 'left') {
+      if (Math.hypot(x, y) > DEAD) app.walk(x, y, dt);
+    } else {
+      if (Math.abs(x) > 0.7 && h.snap) { app.turn(-Math.sign(x) * (Math.PI / 6)); h.snap = false; }
+      if (Math.abs(x) < 0.3) h.snap = true;
+      if (Math.abs(y) > 0.3 && Math.abs(x) < 0.5) app.rise(-y, dt);
+    }
+    for (const i of [4, 5]) {
+      const down = !!gamepad.buttons[i]?.pressed;
+      if (down && !h.was[i]) {
+        if (handedness === 'right') app.stepEvent(i === 4 ? 1 : -1); // A, B
+        else if (i === 4) app.setCut(app.cut ? 0 : 90); // X
+        else app.togglePanel(); // Y
+      }
+      h.was[i] = down;
+    }
+  }
+
+  point() {
+    let hover = null;
+    for (const h of this.hands) {
+      if (!h.tracked) continue;
+      const hit = h.select || h.squeeze ? null : this.app.panel.hit(h.origin, h.dir);
+      h.dot.visible = !!hit;
+      if (hit) {
+        hover = hit.target ?? hover;
+        h.dot.position.set(0, 0, -hit.distance);
+      }
+      h.line.scale.z = hit ? hit.distance : 0.25;
+    }
+    this.app.panel.setHover(hover);
+  }
+
+  /** One hand moves and turns the detector; two hands also scale it. */
+  drag() {
+    const held = this.hands.filter((h) => h.tracked && (h.squeeze || (h.select && performance.now() - h.select >= TAP_MS)));
+    const { now, grab, app } = this;
+    if (held.length) {
+      const [a, b] = held;
+      if (b) {
+        now.p.addVectors(a.origin, b.origin).multiplyScalar(0.5);
+        now.yaw = Math.atan2(b.origin.x - a.origin.x, b.origin.z - a.origin.z);
+        now.d = Math.max(0.02, a.origin.distanceTo(b.origin));
+      } else {
+        now.p.copy(a.origin);
+        now.yaw = 2 * Math.atan2(a.quat.y, a.quat.w);
+        now.d = 1;
+      }
+      for (const h of held) h.moved = true;
+    }
+    // Start again whenever the number of hands changes, so nothing jumps.
+    if (held.length !== this.grabbing) {
+      this.grabbing = held.length;
+      grab.p.copy(now.p); grab.yaw = now.yaw; grab.d = now.d;
+      grab.world.copy(app.world.matrix);
+      return;
+    }
+    if (!held.length) return;
+    const from = Math.hypot(grab.world.elements[0], grab.world.elements[1], grab.world.elements[2]);
+    const s = Math.min(2, Math.max(0.02, (from * now.d) / grab.d)) / from;
+    _q.setFromAxisAngle(UP, now.yaw - grab.yaw);
+    _m.compose(now.p, _q, _s.setScalar(s)).multiply(_t.makeTranslation(-grab.p.x, -grab.p.y, -grab.p.z)).multiply(grab.world);
+    app.moveWorld(_m);
+  }
+}
+
+const _q = new Quaternion();
+const _s = new Vector3();
+const _m = new Matrix4();
+const _t = new Matrix4();

@@ -1,0 +1,92 @@
+{
+ "version": "83259d284178",
+ "vertices": 153240,
+ "indices": 263844,
+ "stride": 24,
+ "extent": 6.2,
+ "uMax": 128,
+ "sectors": 24,
+ "groups": [
+  {
+   "id": "beampipe",
+   "label": "Beam pipe",
+   "rgb": [
+    196,
+    198,
+    202
+   ]
+  },
+  {
+   "id": "nozzle",
+   "label": "Nozzles",
+   "rgb": [
+    128,
+    126,
+    124
+   ]
+  },
+  {
+   "id": "vertex",
+   "label": "Vertex",
+   "rgb": [
+    128,
+    152,
+    190
+   ]
+  },
+  {
+   "id": "inner",
+   "label": "Inner tracker",
+   "rgb": [
+    116,
+    140,
+    172
+   ]
+  },
+  {
+   "id": "outer",
+   "label": "Outer tracker",
+   "rgb": [
+    104,
+    126,
+    156
+   ]
+  },
+  {
+   "id": "solenoid",
+   "label": "Solenoid",
+   "rgb": [
+    160,
+    158,
+    156
+   ]
+  },
+  {
+   "id": "ecal",
+   "label": "ECal",
+   "rgb": [
+    134,
+    164,
+    152
+   ]
+  },
+  {
+   "id": "hcal",
+   "label": "HCal",
+   "rgb": [
+    158,
+    142,
+    120
+   ]
+  },
+  {
+   "id": "yoke",
+   "label": "Yoke",
+   "rgb": [
+    112,
+    110,
+    110
+   ]
+  }
+ ]
+}
