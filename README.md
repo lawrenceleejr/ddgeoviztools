@@ -12,13 +12,12 @@ CLI tools for working with ddsim/DD4hep GDML detector geometries:
 Everything runs inside a Docker container — no local Python environment or
 library installation required.
 
-There is also a **web page**: a scroll-driven exploded view of MAIA built
-with three.js from the converted meshes, deployed to GitHub Pages from
-`web/`. See [`web/DESIGN.md`](web/DESIGN.md) for the look, the stack and
+There is also a **web page** built with three.js from the converted meshes,
+deployed to GitHub Pages from `web/`: MAIA with example collisions and a timed
+tour that takes it apart. See [`web/DESIGN.md`](web/DESIGN.md) for the look, the stack and
 the asset pipeline, and the *Web page* section at the end of this file.
 
-And there is **MAIA in VR**, for Meta Quest headsets: a web page, so there is
-nothing to install. See *MAIA in VR* at the end of this file.
+The same page is **MAIA in VR** on a Meta Quest headset, with nothing to install. See *MAIA in VR* at the end of this file.
 
 ---
 
@@ -509,19 +508,20 @@ stacks.
 
 ---
 
-## Web page (exploded view)
+## Web page
 
-`web/` is a small Vite + three.js site that takes the detector apart one
-system at a time as you scroll. It is published to GitHub Pages by
+`web/` is a small Vite + three.js site. Its front page opens `vr/`, described
+below. The first, scroll-driven exploded view, which the tour in `vr/` has
+replaced, is still built at `story.html`; nothing links to it. The site is published to GitHub Pages by
 `.github/workflows/pages.yml` on every push to `main` that touches `web/`.
 
 ```bash
 cd web
 npm ci
-npm run models      # data/output/*.gltf → public/models/*.glb + parts.json (4.7 MB)
+npm run models      # for story.html: data/output/*.gltf → public/models/*.glb + parts.json (4.7 MB)
 npm run dev         # http://localhost:5173/ddgeoviztools/
 npm run build && npm run preview
-npm run shots       # Playwright screenshots of every chapter → web/shots/
+npm run shots       # Playwright screenshots of every chapter of story.html → web/shots/
 ```
 
 The site is built and published by GitHub Actions on every push that
@@ -551,6 +551,12 @@ one visit it also opens without a network.
 | Next, previous event | A, B | panel |
 | Cutaway on, off | X | panel |
 | Panel on, off | Y | tap a pinch to bring it back |
+
+**Explore MAIA** starts a tour of about two minutes: the detector comes apart and is
+put together again from the inside out, one system at a time. It runs by itself;
+dragging or Space pauses it, the arrow keys step, Escape ends it. In a headset the
+detector changes size in front of you and you stay where you are. A link to
+`vr/?tour` starts it directly.
 
 On a laptop or a phone, **Options** has the event list, cutaway, detector parts,
 viewpoints, picture settings, full screen and *Save picture*.

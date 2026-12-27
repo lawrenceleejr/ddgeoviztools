@@ -1,5 +1,8 @@
 # MAIA exploded view — look and tool stack
 
+> The tour in `vr/` has replaced this page as the front of the site. It is
+> still built, at `story.html`. The section on the VR page is further down.
+
 A single scrolling page that takes the MAIA muon-collider detector apart,
 one system at a time, from the beam pipe outward. It is built like an
 Apple hardware page: one object on a near-black stage, a camera that
@@ -222,8 +225,13 @@ the palette and typefaces and nothing else: the exploded view's materials and
   link, a credit and *Full screen* taken away. It leaves the wheel and an upward
   swipe to the page around it, and stops drawing when scrolled out of view.
 - **Paths are relative**, so one build works in a sub-path and at the root of
-  maiavr.muoncollider.us, where `/` opens `/vr/` and `/#story` this page's
-  neighbour.
+  maiavr.muoncollider.us, where `/` opens `/vr/`.
+- **The tour** (`tour.js`) is a table of stops and a function of time that gives,
+  for each part, how far apart it is and how lit. The vertex shader moves the
+  pieces: each vertex knows its stave (two of the 24 sectors) and its piece
+  (barrel, either end, tracker layer), so the detector stays one draw call and
+  nothing more is downloaded. On a screen the camera flies; in a headset only the
+  model moves, because moving the viewer makes people ill.
 - **Nothing loads during a session.** Buffers, textures and shaders are on the
   GPU before the Enter buttons appear. If 90 Hz is missed for 2 s running, the
   page raises foveation, then simplifies the light (no shafts, single-tap

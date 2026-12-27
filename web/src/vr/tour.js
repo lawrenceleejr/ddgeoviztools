@@ -30,7 +30,7 @@ export const STOPS = [
     head: 'Three shells, fourteen disks.',
     text: 'Silicon modules on carbon-fibre shells measure the curve of every charged track in the 5 T field. The disks carry that coverage forward, toward the beam.',
     facts: [['Layers', 'r 127, 340, 554 mm'], ['Disks', '7 pairs, to 2.19 m']],
-    size: [3.6, 1.1], at: [0, 0, 0], from: [58, 24],
+    size: [4.3, 1.1], at: [0, 0, 0], from: [58, 24],
   },
   {
     name: 'Outer tracker',
@@ -38,7 +38,7 @@ export const STOPS = [
     head: 'The last measurement before the magnet.',
     text: 'Three cylinders of silicon strips, up to three metres across, and four pairs of disks. Together with the inner tracker they fix the path of each particle.',
     facts: [['Layers', 'r 819, 1153, 1486 mm'], ['Disks', '4 pairs, to 2.19 m']],
-    size: [4.3, 2.0], at: [0, 0, 0], from: [68, 26],
+    size: [4.8, 2.0], at: [0, 0, 0], from: [68, 26],
   },
   {
     name: 'Solenoid',
@@ -46,7 +46,7 @@ export const STOPS = [
     head: 'Five tesla.',
     text: 'A superconducting coil more than three metres across bends every charged particle inside it. The trackers sit in its bore; the calorimeters close around it.',
     facts: [['Field', '5 T'], ['Bore', 'Ø 3.0 m'], ['Length', '4.6 m']],
-    size: [5.0, 2.4], at: [0, 0, 2.4], from: [60, 22],
+    size: [5.7, 2.4], at: [0, 0, 2.65], from: [60, 22],
   },
   {
     name: 'Electromagnetic calorimeter',
@@ -189,7 +189,7 @@ export class Tour {
   look() {
     const { app, world: w } = this;
     const { size, at, from } = this.stop;
-    if (!app.renderer.xr.isPresenting) { app.fly(size, at, from, this.calm ? 0 : 2.4); return; }
+    if (!app.renderer.xr.isPresenting) { app.fly(size, at, from, this.calm ? 0 : 2.4, this.stop.event ? app.fitting() : 0); return; }
     if (this.stop.event && app.scaleName === 'life') { // the real size, at last
       w.t = 1;
       this.jump = true;

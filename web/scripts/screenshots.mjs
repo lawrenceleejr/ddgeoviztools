@@ -10,7 +10,7 @@ const args = Object.fromEntries(process.argv.slice(2).map((a, i, arr) => (a.star
 // Default query: ?still (no idle spin, snapping spring) &fast (cheap shader for
 // software GL) &lite (skip >100k-triangle systems). Pass --full 1 to keep the
 // full geometry (≈ 11 s of SwiftShader GPU time per frame).
-const url = (args.url ?? 'http://localhost:4173/ddgeoviztools/') + (args.query ?? (args.full ? '?still&fast' : '?still&fast&lite'));
+const url = (args.url ?? 'http://localhost:4173/ddgeoviztools/story.html') + (args.query ?? (args.full ? '?still&fast' : '?still&fast&lite'));
 const out = args.out ?? 'shots';
 mkdirSync(out, { recursive: true });
 

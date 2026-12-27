@@ -80,15 +80,15 @@ export class Options {
   }
 
   /** Screen that words cover, so the detector can sit in the middle of the rest:
-   *  pixels on the right (negative: on the left), and at the bottom. */
+   *  pixels on the right (negative: on the left), at the bottom, and at the top. */
   get covered() {
     if (this.app.tour.on) {
       const box = $('tour').getBoundingClientRect();
-      return innerWidth > innerHeight ? [-box.right, 0] : [0, innerHeight - box.top];
+      return innerWidth > innerHeight ? [-box.right, 0, 0] : [0, innerHeight - box.top, document.querySelector('.title').getBoundingClientRect().bottom];
     }
-    if (!this.isOpen) return [0, 0];
+    if (!this.isOpen) return [0, 0, 0];
     const { width, height } = this.root.getBoundingClientRect();
-    return width < innerWidth - 1 ? [width, 0] : [0, height];
+    return width < innerWidth - 1 ? [width, 0, 0] : [0, height, 0];
   }
 
   sync() {

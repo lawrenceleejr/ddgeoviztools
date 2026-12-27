@@ -306,16 +306,16 @@ class App {
   }
 
   /** Move the camera to see `size` (half width, half height, m) around `at`. */
-  fly(size, at, [azimuth, elevation], time) {
-    const [right, below] = this.options.covered;
+  fly(size, at, [azimuth, elevation], time, least = 0) {
+    const [right, below, above] = this.options.covered;
     const w = innerWidth - Math.abs(right);
-    const h = innerHeight - below;
+    const h = innerHeight - below - above;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const [az, el] = [(azimuth * Math.PI) / 180, (elevation * Math.PI) / 180];
     // The near end of a long thing is what has to fit.
     const near = Math.abs(size[0] * Math.cos(az)) * Math.cos(el);
     const far = Math.max((size[0] * Math.sin(az) * innerHeight) / w, (size[1] * innerHeight) / h) / tan * 1.06 + Math.max(near, size[1] * 0.6);
-    _s.set(far, Math.PI / 2 - el, az);
+    _s.set(Math.max(far, least), Math.PI / 2 - el, az);
     this.glideTo(_s, _v.fromArray(at), time);
   }
 
@@ -411,8 +411,8 @@ class App {
 
   /** Keep the detector in the middle of what the words leave free. */
   makeRoom() {
-    const [right, below] = this.options.covered;
-    this.room = [right / 2, below / 2];
+    const [right, below, above] = this.options.covered;
+    this.room = [right / 2, (below - above) / 2];
     if (calm.matches) this.stepRoom(1);
   }
 
@@ -623,7 +623,7 @@ class App {
   placePanel() {
     // Within reach of the eye, below and left of the view of the detector.
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    const yaw = this.rig.rotation.y + this.headYaw() + 0.6;
+    const yaw = this.rig.rotation.y + this.headYaw() + (this.tour.on ? 0.74 : 0.6);
     this.panel.position.set(head.x - Math.sin(yaw) * 0.95, head.y - 0.22, head.z - Math.cos(yaw) * 0.95);
     this.panel.lookAt(head);
     this.panel.updateMatrixWorld();
