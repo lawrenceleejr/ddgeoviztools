@@ -5,6 +5,7 @@
 const ROOTS = [2, 10, 5, 1, 8, 4, 11, 7]; // D B♭ F D♭ A♭ E B G
 const NINTH = [4, 7, 11, 14]; // third, fifth, seventh, ninth over the root
 const BAR = 16; // seconds from one chord to the next, about half of it spent sliding
+const FULL = 1.2; // gain at full volume; the loudest moments then reach about 0.65
 const AHEAD = 4; // seconds scheduled in advance
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 const between = (a, b) => a + (b - a) * Math.random();
@@ -36,12 +37,15 @@ class Band {
   constructor(ctx) {
     this.ctx = ctx;
     this.out = new GainNode(ctx, { gain: 0 });
-    const limit = new DynamicsCompressorNode(ctx, { threshold: -10, ratio: 12, attack: 0.01, release: 0.4 });
-    limit.connect(this.out).connect(ctx.destination);
+    // No compressor or limiter: they bend low sines audibly. The levels below
+    // leave room instead, 3 dB or more at full volume. Small speakers cannot play
+    // the lowest octave and buzz when asked to, so it is taken out.
+    const mix = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 55, Q: 0.7 });
+    mix.connect(this.out).connect(ctx.destination);
     this.dry = new GainNode(ctx, { gain: 0.55 });
-    this.dry.connect(limit);
+    this.dry.connect(mix);
     // A large hall: noise that dies away, darker as it goes.
-    const n = Math.round(ctx.sampleRate * 5);
+    const n = Math.round(ctx.sampleRate * 4);
     const hall = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: ctx.sampleRate });
     for (let c = 0; c < 2; c++) {
       const d = hall.getChannelData(c);
@@ -53,7 +57,7 @@ class Band {
       }
     }
     this.wet = new GainNode(ctx, { gain: 0.9 });
-    this.wet.connect(new ConvolverNode(ctx, { buffer: hall })).connect(limit);
+    this.wet.connect(new ConvolverNode(ctx, { buffer: hall })).connect(mix);
     this.notes = [54, 57, 61, 64]; // D major ninth
     this.bar = 0;
   }
@@ -124,8 +128,8 @@ class Band {
     this.notes = voicing(root, this.notes);
     const low = this.low ?? 38;
     this.low = root + 12 * Math.round((low - root) / 12);
-    if (this.low < 29) this.low += 12;
-    if (this.low > 42) this.low -= 12;
+    if (this.low < 34) this.low += 12;
+    if (this.low > 46) this.low -= 12;
     const want = [...this.notes, this.low, this.low + 12];
     if (!this.players) {
       this.players = want.map((n, i) => this.player(t, n, [
@@ -133,8 +137,8 @@ class Band {
         { loud: 0.075, pan: 0.35, wet: 0.8, spread: 4 },
         { loud: 0.075, pan: -0.2, wet: 0.8, spread: 3.5 },
         { loud: 0.075, pan: 0.6, wet: 0.8, spread: 4.5 },
-        { loud: 0.12, pan: 0, wet: 0.2, spread: 0.8 },
-        { loud: 0.035, pan: 0, wet: 0.4, spread: 1.5 },
+        { loud: 0.07, pan: 0, wet: 0.1, spread: 0.8 },
+        { loud: 0.03, pan: 0, wet: 0.3, spread: 1.5 },
       ][i]));
       for (const p of this.players) p.gain.linearRampToValueAtTime(p.loud, t + 5);
       for (const p of this.players) p.free = t + 5;
@@ -210,7 +214,7 @@ export class Music {
   constructor(changed) {
     this.changed = changed;
     this.on = true; // wanted; a browser allows sound only after a first touch
-    this.volume = 0.5;
+    this.volume = 0.6;
     this.hushed = false; // a view inside another page keeps quiet
     try { Object.assign(this, JSON.parse(localStorage.getItem(KEY))); } catch { /* private window */ }
     const first = (e) => {
@@ -249,7 +253,7 @@ export class Music {
     clearTimeout(this.rest);
     // Slider steps should sound even, so loudness follows the square.
     band.out.gain.cancelScheduledValues(ctx.currentTime);
-    band.out.gain.setTargetAtTime(want ? this.volume ** 2 * 2.2 : 0, ctx.currentTime, want ? 0.5 : 0.25);
+    band.out.gain.setTargetAtTime(want ? this.volume ** 2 * FULL : 0, ctx.currentTime, want ? 0.5 : 0.25);
     if (want) {
       ctx.resume().catch(() => {});
       this.timer ??= setInterval(() => this.compose(), 500);
@@ -268,7 +272,7 @@ export class Music {
   async render(seconds, sampleRate = 32000) {
     const ctx = new OfflineAudioContext(2, seconds * sampleRate, sampleRate);
     const band = new Band(ctx);
-    band.out.gain.value = 0.4;
+    band.out.gain.value = FULL;
     for (let t = 0; t < seconds; t += BAR) band.chord(t);
     return ctx.startRendering();
   }

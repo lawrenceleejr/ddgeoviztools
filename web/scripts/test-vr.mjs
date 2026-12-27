@@ -745,7 +745,7 @@ const tests = {
       });
       return { tones, peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
     });
-    check(heard.tones.every((t) => t > 2) && heard.peak > 0.05 && heard.peak < 0.6, `heard ${JSON.stringify(heard)}`);
+    check(heard.tones.every((t) => t > 2) && heard.peak > 0.05 && heard.peak < 0.85, `heard ${JSON.stringify(heard)}`);
     clean(page);
   },
 
