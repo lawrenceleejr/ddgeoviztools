@@ -83,7 +83,7 @@ export const STOPS = [
   {
     name: 'MAIA',
     head: 'Every system, in its place.',
-    text: 'Trackers, magnet, two calorimeters, iron. Each one stops what the one before it let through.',
+    text: 'The trackers follow each particle, the calorimeters stop it, and the iron catches what is left.',
     facts: [],
     all: true,
     size: [8.8, 7.8], at: [0, 0, 0], from: [58, 27],

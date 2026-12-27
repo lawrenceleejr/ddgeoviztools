@@ -232,6 +232,7 @@ class App {
   }
 
   onScreen = true;
+  aperture = 1;
 
   changed() {
     this.panel.draw();
@@ -310,8 +311,11 @@ class App {
     const w = innerWidth - Math.abs(right);
     const h = innerHeight - below;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
-    const far = Math.max((size[0] * innerHeight) / w, (size[1] * innerHeight) / h) / tan + size[1] * 0.6;
-    _s.set(far, Math.PI / 2 - (elevation * Math.PI) / 180, (azimuth * Math.PI) / 180);
+    const [az, el] = [(azimuth * Math.PI) / 180, (elevation * Math.PI) / 180];
+    // The near end of a long thing is what has to fit.
+    const near = Math.abs(size[0] * Math.cos(az)) * Math.cos(el);
+    const far = Math.max((size[0] * Math.sin(az) * innerHeight) / w, (size[1] * innerHeight) / h) / tan * 1.06 + Math.max(near, size[1] * 0.6);
+    _s.set(far, Math.PI / 2 - el, az);
     this.glideTo(_s, _v.fromArray(at), time);
   }
 
@@ -527,7 +531,8 @@ class App {
     const want = camera.position.distanceTo(this.orbit.target);
     this.focus = this.focus && !calm.matches ? this.focus + (want - this.focus) * Math.min(1, dt * 1.6) : want;
     camera.layers.set(0);
-    this.lens.render(renderer, scene, camera, this.focus);
+    this.aperture += ((this.tour.on ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
+    this.lens.render(renderer, scene, camera, this.focus, this.aperture);
     // Labels stay sharp: they are type, not scenery.
     camera.layers.set(OVERLAY);
     labels.uniforms.uBehind.value = 1;
