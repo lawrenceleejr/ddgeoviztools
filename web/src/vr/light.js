@@ -52,6 +52,14 @@ vec3 cameraLocal() {
   return (d * mat3(modelMatrix)) / dot(modelMatrix[0].xyz, modelMatrix[0].xyz);
 }`;
 
+// A light's own axes as columns: reflections are tested in its frame.
+const frame = (n) => {
+  const u = new Vector3(n.z, 0, -n.x).normalize();
+  const w = new Vector3().crossVectors(n, u);
+  return `mat3(${[u, w, n].flatMap((a) => a.toArray()).map((a) => a.toFixed(5)).join(', ')})`;
+};
+const FILL = new Vector3(0.7071, 0.1294, -0.6952);
+const RIM = new Vector3(-0.6509, 0.5859, -0.4826);
 const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})`;
 
 export const LIGHT = /* glsl */ `
@@ -59,8 +67,11 @@ uniform highp sampler2DShadow uShadow;
 uniform float uWedge, uOuter, uHaze, uFine, uPost, uFront, uTime;
 
 const vec3 KEY = ${v3(KEY)};
-const vec3 FILL = vec3(0.7071, 0.1294, -0.6952);
-const vec3 RIM = vec3(-0.6509, 0.5859, -0.4826);
+const vec3 FILL = ${v3(FILL)};
+const vec3 RIM = ${v3(RIM)};
+const mat3 KEY_M = ${frame(KEY)};
+const mat3 FILL_M = ${frame(FILL)};
+const mat3 RIM_M = ${frame(RIM)};
 const vec3 KEY_C = vec3(1.0, 0.885, 0.745) * 3.1;
 const vec3 FILL_C = vec3(0.66, 0.74, 0.90) * 0.52;
 const vec3 RIM_C = vec3(1.0, 0.95, 0.88) * 1.9;
@@ -68,7 +79,6 @@ const vec3 SKY = vec3(0.092, 0.096, 0.106);
 const vec3 GROUND = vec3(0.040, 0.035, 0.032);
 
 float shadow(vec3 s, float spread) {
-  if (any(greaterThan(abs(s - 0.5), vec3(0.499)))) return 1.0;
   if (uFine < 0.5) return texture(uShadow, s);
   vec4 o = vec4(0.38, 0.92, -0.92, 0.38) * spread;
   return 0.25 * (texture(uShadow, vec3(s.xy + o.xy, s.z)) + texture(uShadow, vec3(s.xy + o.zw, s.z))
@@ -76,22 +86,24 @@ float shadow(vec3 s, float spread) {
 }
 
 /** A soft box as seen in a reflection; blur widens it and keeps its energy. */
-float box(vec3 d, vec3 n, vec2 size, float blur) {
-  float z = dot(d, n);
-  if (z <= 0.02) return 0.0;
-  vec3 u = normalize(vec3(n.z, 0.0, -n.x));
-  vec2 q = abs(vec2(dot(d, u), dot(d, cross(n, u)))) / z;
-  vec2 e = smoothstep(size + blur, size - min(blur, 0.9 * size.x), q);
-  return e.x * e.y * size.x * size.y / ((size.x + 0.5 * blur) * (size.y + 0.5 * blur));
+float box(vec3 q, vec2 size, float blur) {
+  vec2 e = clamp((size + blur - abs(q.xy) / max(q.z, 0.02)) / (blur + min(blur, 0.9 * size.x)), 0.0, 1.0);
+  e *= e * (3.0 - 2.0 * e);
+  return q.z > 0.02 ? e.x * e.y * size.x * size.y / ((size.x + 0.5 * blur) * (size.y + 0.5 * blur)) : 0.0;
 }
 
 /** The studio itself, for reflections. */
 vec3 studio(vec3 d, float rough, float key) {
   float b = 0.03 + 1.5 * rough * rough;
   vec3 c = mix(GROUND, SKY, 0.5 + 0.5 * d.y) * 1.3;
-  c += KEY_C * 1.9 * key * box(d, KEY, vec2(0.34, 0.5), b);
-  c += FILL_C * 1.4 * box(d, FILL, vec2(0.75, 0.45), b);
-  c += RIM_C * 1.8 * box(d, RIM, vec2(0.13, 0.95), b);
+  if (uFine < 0.5) {
+    float k = max(dot(d, KEY), 0.0);
+    k *= k; k *= k;
+    return c + KEY_C * key * k * k * 0.8; // one soft highlight, no boxes
+  }
+  c += KEY_C * 1.9 * key * box(d * KEY_M, vec2(0.34, 0.5), b);
+  c += FILL_C * 1.4 * box(d * FILL_M, vec2(0.75, 0.45), b);
+  c += RIM_C * 1.8 * box(d * RIM_M, vec2(0.13, 0.95), b);
   return c;
 }
 
@@ -108,8 +120,11 @@ float open(vec3 p, vec3 n) {
 vec3 eventLight(vec3 p, vec3 n) {
   float d = length(p);
   float face = 0.35 + 0.65 * max(dot(n, -p / max(d, 1e-3)), 0.0);
-  float x = (d - uFront) * 2.6;
-  float wave = exp(-x * x) * 1.5 / (1.0 + 0.35 * d * d);
+  float wave = 0.0;
+  if (uFront < 1e8) {
+    float x = (d - uFront) * 2.6;
+    wave = exp(-x * x) * 1.5 / (1.0 + 0.35 * d * d);
+  }
   return vec3(1.0, 0.80, 0.58) * face * (0.10 / (0.10 + d * d) + wave);
 }
 
@@ -121,6 +136,7 @@ vec3 shade(vec3 p, vec3 n, vec3 v, vec3 albedo, float rough, float metal, float 
                + mix(GROUND, SKY, 0.5 + 0.5 * n.y) * 2.0 * occ
                + eventLight(p, n);
   vec3 f0 = mix(vec3(0.045), albedo, metal);
+  if (uFine < 0.5) return albedo * (1.0 - 0.75 * metal) * diffuse * 0.42 + f0 * studio(reflect(-v, n), rough, sh) * occ;
   // Karis' fit of the environment BRDF.
   vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
   float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
@@ -129,24 +145,36 @@ vec3 shade(vec3 p, vec3 n, vec3 v, vec3 albedo, float rough, float metal, float 
   return albedo * (1.0 - 0.75 * metal) * diffuse * 0.42 + (f0 * ab.x + ab.y) * mirror;
 }
 
-float erf1(float x) { return sign(x) * sqrt(1.0 - exp(-1.2732 * x * x)); }
+vec3 erf3(vec3 x) { return sign(x) * sqrt(1.0 - exp(-1.2732 * x * x)); }
 
-/** Light scattered towards the eye by a soft shaft, exactly, between 0 and T. */
-float shaft(vec3 o, vec3 d, float T, vec3 at, float width) {
-  vec3 q = o - at;
-  vec3 oo = q - KEY * dot(q, KEY);
-  vec3 dd = d - KEY * dot(d, KEY);
-  float A = max(dot(dd, dd), 1e-3);
-  float B = dot(oo, dd);
-  float k = 1.0 / (width * sqrt(2.0 * A));
-  float area = width * 1.2533 / sqrt(A) * (erf1((A * T + B) * k) - erf1(B * k));
-  float miss = max(dot(oo, oo) - B * B / A, 0.0);
-  float along = dot(q + d * clamp(-B / A, 0.0, T), KEY);
-  return area * exp(-0.5 * miss / (width * width)) * smoothstep(-0.9, 1.2, along) * smoothstep(13.0, 3.0, along);
+// The three shafts: where each crosses the detector, width, strength.
+const mat3 SHAFT = mat3(0.5, 0.45, -2.6, 0.25, 0.25, 0.0, 0.5, 0.45, 2.4);
+const vec3 WIDTH = vec3(0.20, 0.32, 0.16);
+const vec3 POWER = vec3(1.0, 1.3, 0.8);
+
+/** Light scattered towards the eye by the shafts between 0 and T, exactly: a
+ *  Gaussian beam seen along a line is a Gaussian in t. All three at once. */
+float shafts(vec3 o, vec3 d, float T) {
+  float dk = dot(d, KEY);
+  float A = max(1.0 - dk * dk, 1e-3);
+  float od = dot(o, d);
+  float ok = dot(o, KEY);
+  vec3 sk = KEY * SHAFT;
+  vec3 qk = ok - sk;                                 // height above each crossing
+  vec3 qd = od - d * SHAFT;
+  vec3 qq = dot(o, o) - 2.0 * (o * SHAFT) + vec3(${[[0.5, 0.45, -2.6], [0.25, 0.25, 0], [0.5, 0.45, 2.4]].map((a) => a.reduce((t, x) => t + x * x, 0).toFixed(4)).join(', ')});
+  vec3 B = qd - qk * dk;
+  vec3 miss = max(qq - qk * qk - B * B / A, 0.0);
+  vec3 g = exp(-0.5 * miss / (WIDTH * WIDTH));
+  vec3 k = 0.70711 / (WIDTH * sqrt(A));
+  vec3 area = WIDTH * (1.2533 / sqrt(A)) * (erf3((A * T + B) * k) - erf3(B * k));
+  vec3 along = qk + dk * clamp(-B / A, 0.0, T);
+  vec3 ends = clamp((along + 0.9) * 0.476, 0.0, 1.0) * clamp((13.0 - along) * 0.1, 0.0, 1.0);
+  return dot(area * g * ends, POWER);
 }
 
 vec3 haze(vec3 eye, vec3 p) {
-  if (uHaze <= 0.0) return vec3(0.0);
+  if (uHaze <= 0.0 || uFine < 0.5) return vec3(0.0);
   vec3 d = p - eye;
   float T = length(d);
   d /= T;
@@ -155,10 +183,8 @@ vec3 haze(vec3 eye, vec3 p) {
   float h = sqrt(max(dot(eye, eye) - t0 * t0, 0.0) + 0.02);
   float glow = (atan((T - t0) / h) + atan(t0 / h)) / h;
   vec3 c = vec3(1.0, 0.80, 0.58) * glow * 0.0022 * (1.0 + 6.0 * exp(-uFront * 1.3));
-  if (uFine > 0.5 && uWedge > 0.1) {
-    float s = shaft(eye, d, T, vec3(0.5, 0.45, -2.6), 0.20)
-            + 1.3 * shaft(eye, d, T, vec3(0.25, 0.25, 0.0), 0.32)
-            + 0.8 * shaft(eye, d, T, vec3(0.5, 0.45, 2.4), 0.16);
+  if (uWedge > 0.1) {
+    float s = shafts(eye, d, T);
     // Haze scatters forwards: shafts brighten as you look up into the light.
     float g = max(dot(d, KEY), 0.0);
     c += KEY_C * s * 0.029 * (0.8 + 2.2 * g * g * g) * smoothstep(0.1, 1.2, uWedge);
@@ -166,12 +192,14 @@ vec3 haze(vec3 eye, vec3 p) {
   return c * uHaze;
 }
 
+/** Filmic curve with the display's encoding built in (Hejl and Burgess-Dawson):
+ *  deep blacks, soft highlights, and no power function on any pixel. */
 vec3 tone(vec3 c) {
-  // Less exposure and a touch of contrast than the raw scene, for deep blacks.
-  c = pow(c * 1.02, vec3(1.12));
-  return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
+  c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.22) - 0.011, 0.0);
+  return (c * (6.2 * c + 0.5)) / (c * (6.2 * c + 1.7) + 0.06);
 }
 
+/** Final colour for the screen, or light for the lens pass to develop. */
 vec3 expose(vec3 c) { return uPost > 0.5 ? c : tone(c); }
 
 /** Under one step of an 8-bit display: keeps dark gradients from banding. */

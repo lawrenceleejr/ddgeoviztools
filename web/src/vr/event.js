@@ -141,7 +141,6 @@ void main() {
   // The growing tip is still hot.
   c += vec3(1.0, 0.82, 0.60) * 1.6 * exp((vArc - uFront) * 3.5);
   gl_FragColor = vec4(expose(c + haze(vEye, vP)), 1.0);
-  #include <colorspace_fragment>
 }`,
 });
 
@@ -201,7 +200,6 @@ void main() {
   vec3 c = metal(vP, n, normalize(vEye - vP), uColor, 0.20, vSh);
   c += vec3(1.0, 0.82, 0.60) * 1.8 * vHot;
   gl_FragColor = vec4(expose(c + haze(vEye, vP)), 1.0);
-  #include <colorspace_fragment>
 }`,
 });
 

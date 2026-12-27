@@ -207,7 +207,6 @@ class App {
       this.orbit.enabled = false;
       this.scene.background = ar ? null : VOID;
       this.studio.setRoom(!ar, 0);
-      light.uFine.value = 1;
       this.stats.start(session);
       this.input.attach(session);
       this.pending = ar ? 'table' : 'life';

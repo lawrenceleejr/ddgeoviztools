@@ -196,7 +196,7 @@ the palette and typefaces and nothing else: the exploded view's materials and
   for is uncomfortable. The page drops the lens by itself if frames take longer
   than 34 ms for 2 s; `?nolens` turns it off, `?lens` keeps it on.
 - **Nothing loads during a session.** Buffers, textures and shaders are on the
-  GPU before the Enter buttons appear. If 90 Hz is missed for 3 s running, the
+  GPU before the Enter buttons appear. If 90 Hz is missed for 2 s running, the
   page raises foveation, then simplifies the light (no shafts, single-tap
   shadows), then drops to 72 Hz.
 

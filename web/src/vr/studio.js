@@ -41,7 +41,7 @@ void main() {
   }
   vec3 v = normalize(vEye - vP);
   float r = length(vP.xz);
-  float sh = shadow(vS, 0.012);
+  float sh = r < 14.0 ? shadow(vS, 0.012) : 1.0; // the map ends there
   float pool = exp(-r * r / 210.0);
   // Contact: the floor darkens where the body stands close above it.
   float near = smoothstep(9.0, 4.0, length(vP.xz * vec2(1.0, 0.8)) + max(-vP.y - 5.9, 0.0));
@@ -51,7 +51,6 @@ void main() {
   c = mix(backdrop(-v), c, smoothstep(30.0, 9.0, r));
   c += haze(vEye, vP);
   gl_FragColor = vec4(expose(c), 1.0);
-  #include <colorspace_fragment>
   gl_FragColor.rgb += grain();
 }`,
 });
@@ -76,7 +75,6 @@ varying vec3 vP, vEye;
 void main() {
   vec3 d = normalize(vP - vEye);
   gl_FragColor = vec4(expose(backdrop(d) + haze(vEye, vEye + d * 40.0)), 1.0);
-  #include <colorspace_fragment>
   gl_FragColor.rgb += grain();
 }`,
 });

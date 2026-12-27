@@ -81,15 +81,18 @@ void main() {
 ${LIGHT}
 uniform sampler2D uMap, uSoft, uGlow; uniform vec2 uPx; uniform float uAspect; varying vec2 vUv;
 void main() {
-  // A small tent hides the half-resolution grid of the blurred image.
-  vec2 h = uPx;
-  vec4 soft = 0.25 * (texture2D(uSoft, vUv + h) + texture2D(uSoft, vUv - h) + texture2D(uSoft, vUv + vec2(h.x, -h.y)) + texture2D(uSoft, vUv + vec2(-h.x, h.y)));
+  // Fill between the disc's samples, so small bright things blur to discs
+  // and not to crumbs.
+  vec4 soft = texture2D(uSoft, vUv) * 0.2;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7854;
+    soft += texture2D(uSoft, vUv + vec2(cos(a), sin(a)) * uPx * (i % 2 == 0 ? 1.9 : 1.1)) * 0.1;
+  }
   vec3 c = mix(texture2D(uMap, vUv).rgb, soft.rgb, smoothstep(0.15, 1.3, soft.a));
   c += texture2D(uGlow, vUv).rgb * 0.35;
   vec2 q = (vUv - 0.5) * vec2(min(uAspect, 1.5), 1.0);
   c *= 1.0 - 0.55 * smoothstep(0.12, 0.95, dot(q, q));
   gl_FragColor = vec4(tone(c), 1.0);
-  #include <colorspace_fragment>
   gl_FragColor.rgb += grain();
 }`);
     const g = new BufferGeometry();

@@ -160,26 +160,26 @@ void main() {
   line = mix(line, vLine, smoothstep(0.25, 0.7, w));
 
   vec3 n = normalize(vN);
-  float crisp = (1.0 - smoothstep(0.05, 0.22, w)) * step(0.001, vLine) * uFine;
-  if (crisp > 0.0) {
+  if (uFine > 0.5) { // a uniform, so the derivatives below are well defined
+    float crisp = (1.0 - smoothstep(0.05, 0.22, w)) * step(0.001, vLine);
     // Round the edges of each plate, so it catches the light like a real one.
     vec3 px = dFdx(vP), py = dFdy(vP);
     vec3 g = cross(py, n) * dFdx(vU) + cross(n, px) * dFdy(vU);
     float x = (fract(vU) - vLine) / (1.0 - vLine); // 0..1 across a plate
     float edge = smoothstep(0.14, 0.0, 1.0 - x) - smoothstep(0.14, 0.0, x) * step(0.0, x);
-    n = normalize(n + normalize(g + 1e-12) * sign(dot(cross(px, py), n)) * edge * 0.75 * crisp);
+    n = normalize(n + g * inversesqrt(dot(g, g) + 1e-20) * sign(dot(cross(px, py), n)) * edge * 0.75 * crisp);
   }
   vec3 v = normalize(vEye - vP);
   float occ = open(vP, normalize(vN));
-  float sh = dot(vN, KEY) > 0.0 ? shadow(vS, 0.0016) : 0.0;
+  float sh = 0.0;
+  if (dot(vN, KEY) > 0.0) sh = shadow(vS, 0.0016);
   vec3 albedo = vColor;
-  if (vFinish.z > 0.5) {
+  if (vFinish.z * uFine > 0.5) {
     // Interference in the wafer's oxide: the hue turns with the viewing angle.
     float path = 1.15 * sqrt(1.0 - 0.45 * (1.0 - pow(abs(dot(n, v)), 2.0)));
     albedo *= 1.0 + vec3(0.22, 0.14, 0.26) * cos(6.2832 * (path * vec3(1.0, 1.18, 1.42) + vec3(0.30, 0.05, -0.30)));
   }
   vec3 c = shade(vP, n, v, albedo, vFinish.x, vFinish.y, sh, occ) * (1.0 - 0.72 * line);
   gl_FragColor = vec4(expose(c + haze(vEye, vP)), 1.0);
-  #include <colorspace_fragment>
   gl_FragColor.rgb += grain();
 }`;

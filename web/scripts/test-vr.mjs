@@ -89,6 +89,7 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens' } =
     // software would stretch a 100 ms tap past the 300 ms that makes it a hold.
     app.detector.visible = full;
     app.studio.visible = full;
+    if (!full) app.shadow.update = () => {};
     const resize = app.resize.bind(app);
     app.resize = () => { resize(); if (full || app.renderer.xr.isPresenting) return; app.renderer.setPixelRatio(1); app.renderer.setSize(160, 100, false); };
     app.resize();
@@ -441,6 +442,25 @@ const tests = {
     });
     check(inside === 0, 'depth of field ran in the headset');
     clean(page);
+  },
+
+  async 'a headset that cannot keep up gets lighter work, and remembers'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const { stats, light, renderer } = app;
+      app.renderer.setAnimationLoop(null);
+      const session = { visibilityState: 'visible' };
+      const run = (seconds, ms) => { for (let i = 0; i < (seconds * 1000) / ms; i++) stats.tick(stats.last + ms, session, renderer); };
+      stats.start({ frameRate: 90 }); stats.last = 1000;
+      const out = [light.uFine.value];
+      run(5, 11); out.push(light.uFine.value);      // steady: nothing changes
+      run(1.2, 25); run(3, 11); out.push(light.uFine.value); // one bad second: nothing
+      run(5, 25); out.push(light.uFine.value);      // a trend: simpler light
+      stats.start({ frameRate: 90 }); out.push(light.uFine.value);
+      return out.join();
+    });
+    check(r === '1,1,1,0,0', r);
   },
 
   async 'opens again without a network'() {
