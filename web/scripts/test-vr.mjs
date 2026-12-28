@@ -798,17 +798,26 @@ const tests = {
       }
       const d = (await ctx.startRendering()).getChannelData(0);
       const level = (a, b) => { let s = 0; for (let i = a * rate | 0; i < b * rate; i++) s += d[i] * d[i]; return 10 * Math.log10(s / ((b - a) * rate) + 1e-12); };
-      // The share of the sound above f, by taking everything below it away.
-      const above = (hz, a, b) => { const k = 1 - Math.exp((-2 * Math.PI * hz) / rate); let l = 0; let m = 0; let hi = 0; let all = 0; for (let i = a * rate | 0; i < b * rate; i++) { l += (d[i] - l) * k; const x = d[i] - l; m += (x - m) * k; hi += (x - m) ** 2; all += d[i] ** 2; } return hi / all; };
-      return { rest: level(0, 0.9), lens: level(1.4, 1.9), between: level(2.8, 3.1), start: level(3.25, 3.4), servo: level(3.9, 4.3), end: level(4.8, 4.95), after: level(5.5, 6),
-        pitch: [[3.25, 3.4], [3.9, 4.3], [4.8, 4.95]].map(([a, b]) => { let n = 0; for (let i = a * rate | 0; i < b * rate; i++) n += d[i] < 0 && d[i + 1] >= 0; return n / (b - a); }),
-        hiss: Math.max(above(4000, 1.1, 2.2), above(4000, 3.3, 4.9)), peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
+      // Ticks: how many a second, how far apart from silence, and at what pitch.
+      const ticks = (a, b) => {
+        let n = 0; let env = 0; let quiet = true; let cross = 0; let loud = 0; let peak = 0;
+        for (let i = a * rate | 0; i < b * rate; i++) peak = Math.max(peak, Math.abs(d[i]));
+        for (let i = a * rate | 0; i < b * rate; i++) {
+          env = Math.max(Math.abs(d[i]), env * 0.992);
+          if (quiet && env > 0.3 * peak) { n++; quiet = false; } else if (env < 0.12 * peak) quiet = true;
+          if (env > 0.12 * peak) { loud++; cross += d[i] < 0 && d[i + 1] >= 0; }
+        }
+        return { rate: n / (b - a), pitch: (cross * rate) / loud, crest: 20 * Math.log10(peak) - level(a, b) };
+      };
+      return { rest: level(0, 0.9), lens: level(1.4, 1.9), between: level(2.8, 3.1), servo: level(3.9, 4.3), after: level(5.5, 6),
+        slow: ticks(3.2, 3.6), fast: ticks(3.8, 4.4), ring: ticks(1.3, 2), peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
     });
     const heardAs = JSON.stringify(wave);
     check(wave.rest < -80 && wave.between < -65 && wave.after < -65, `not quiet at rest: ${heardAs}`);
-    check(wave.lens > -36 && wave.servo > -36 && wave.lens < -22 && wave.servo < -22 && wave.peak < 0.3, `level: ${heardAs}`);
-    check(wave.servo > wave.start + 3 && wave.servo > wave.end + 3 && wave.pitch[1] > 1.3 * wave.pitch[0] && wave.pitch[1] > 1.3 * wave.pitch[2], `does not swell with the movement: ${heardAs}`);
-    check(wave.hiss < 0.01, `hisses: ${heardAs}`);
+    check(wave.lens > -54 && wave.servo > -54 && wave.lens < -34 && wave.servo < -34 && wave.peak < 0.1, `level: ${heardAs}`);
+    check(wave.fast.rate > 1.2 * wave.slow.rate && wave.fast.rate < 25 && wave.ring.rate < 30, `the ticks do not follow the movement, or run together: ${heardAs}`);
+    check([wave.slow, wave.fast, wave.ring].every((w) => w.crest > 12), `a tone, not ticks: ${heardAs}`);
+    check(Math.abs(wave.fast.pitch / wave.slow.pitch - 1) < 0.1, `the pitch slides: ${heardAs}`);
     // A collision: one deep thud for each event shown, and none while the event is hidden.
     const thuds = await page.evaluate(() => {
       const f = app.music.foley; let n = 0; const out = [];
@@ -832,7 +841,7 @@ const tests = {
     await page.click('#music');
     await page.waitForFunction(() => app.music.quick.state === 'suspended');
     clean(page);
-    return `lens ${wave.lens.toFixed(0)} dB, hiss ${(100 * wave.hiss).toFixed(2)}%, servo ${wave.servo.toFixed(0)} dB`;
+    return `${wave.slow.rate.toFixed(0)} to ${wave.fast.rate.toFixed(0)} ticks a second at ${wave.fast.pitch.toFixed(0)} Hz; lens ${wave.lens.toFixed(0)} dB, servo ${wave.servo.toFixed(0)} dB`;
   },
 
   async 'the options change the picture, on a laptop and on a phone'() {
