@@ -548,6 +548,10 @@ one visit it also opens without a network.
 | Cutaway on, off | X | panel |
 | Panel on, off | Y | tap a pinch to bring it back |
 
+For each collision a bunch of muons comes in from either side, they cross at the
+interaction point with a flash, and the particles they made fly out. Where the device
+asks for less motion, the collision is there at once, without beams or flash.
+
 The page opens on a closed detector, cuts it open and then shows a collision. On
 a touch screen a hand then shows that the view can be turned. Where the device asks
 for less motion, the detector is open from the start and nothing moves by itself.

@@ -51,7 +51,8 @@ export const light = {
   uHaze: { value: 1 }, // light in the air; 0 over passthrough
   uFine: { value: 1 }, // 0 sheds the costly half of the shading
   uPost: { value: 0 }, // 1 when a lens pass does the tone mapping
-  uFront: { value: 1e9 }, // how far the event has spread, m
+  uFront: { value: 1e9 }, // how far the event has spread, m; before it, how far the beams have to go, negative
+  uKick: { value: 1 }, // 0 for people who asked for less motion: no flash
   uTime: { value: 0 },
 };
 
@@ -74,7 +75,7 @@ const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})
 
 export const LIGHT = /* glsl */ `
 uniform highp sampler2DShadow uShadow;
-uniform float uWedge, uOuter, uHaze, uFine, uPost, uFront, uTime;
+uniform float uWedge, uOuter, uHaze, uFine, uPost, uFront, uKick, uTime;
 
 const vec3 KEY = ${v3(KEY)};
 const vec3 FILL = ${v3(FILL)};
@@ -126,7 +127,11 @@ float open(vec3 p, vec3 n) {
   return mix(1.0, see, inside);
 }
 
-/** Light from the event: a glow at the collision and the wave that leaves it. */
+/** The flash of the collision: there at once, gone in half a second. */
+float flash() { return uFront < 0.0 ? 0.0 : exp(-uFront * 1.3); }
+
+/** Light from the event: the beams on their way in, the flash, a glow that stays
+ *  at the collision and the wave that leaves it. */
 vec3 eventLight(vec3 p, vec3 n) {
   float d = length(p);
   float face = 0.35 + 0.65 * max(dot(n, -p / max(d, 1e-3)), 0.0);
@@ -134,6 +139,8 @@ vec3 eventLight(vec3 p, vec3 n) {
   if (uFront < 1e8) {
     float x = (d - uFront) * 2.6;
     wave = exp(-x * x) * 1.5 / (1.0 + 0.35 * d * d);
+    float z = abs(p.z) - abs(uFront); // to the nearer beam
+    wave += uKick * (flash() * 2.4 / (0.25 + d * d) + 0.05 * exp(-max(uFront, 0.0) * 0.45) / (0.04 + dot(p.xy, p.xy) + z * z));
   }
   return vec3(1.0, 0.80, 0.58) * face * (0.10 / (0.10 + d * d) + wave);
 }
@@ -191,7 +198,7 @@ vec3 haze(vec3 eye, vec3 p) {
   float t0 = -dot(eye, d);
   float h = sqrt(max(dot(eye, eye) - t0 * t0, 0.0) + 0.02);
   float glow = (atan((T - t0) / h) + atan(t0 / h)) / h;
-  vec3 c = vec3(1.0, 0.80, 0.58) * glow * 0.0022 * (1.0 + 6.0 * exp(-uFront * 1.3));
+  vec3 c = vec3(1.0, 0.80, 0.58) * glow * 0.0022 * (1.0 + (6.0 + mix(3.0, 22.0, uPost) * uKick) * flash());
   if (uWedge > 0.1) {
     float s = shafts(eye, d, T);
     // Haze scatters forwards: shafts brighten as you look up into the light.
