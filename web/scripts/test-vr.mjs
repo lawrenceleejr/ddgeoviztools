@@ -720,17 +720,23 @@ const tests = {
     }, p);
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
-    const tap = async (at) => { await touch('touchStart', [at.x, at.y]); await touch('touchEnd'); };
+    // The times are given, so that a busy machine does not turn a tap into a long press.
+    const tap = async (at) => {
+      const timestamp = Date.now() / 1000;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y, id: 0 }], timestamp });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: timestamp + 0.06 });
+    };
+    await page.evaluate(() => { const { square } = app; app.square = function () { square.call(this); const e = document.getElementById('focus'); const b = e.firstChild.getBoundingClientRect(); app.marked = !e.hidden && [b.left + b.width / 2, b.top + b.height / 2]; }; });
     await page.evaluate(() => { app.detector.visible = true; app.hold(); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }); // the camera stands still
     const home = await page.evaluate(() => app.camera.position.toArray());
     // The lower cut face of the HCal, on the side near the camera and on the far side.
     for (const p of [[3, 0, 2.2], [3, 0, -2.2]]) {
       const at = await spot(p);
       await page.evaluate(() => { app.pulled = []; const { render } = app.lens; app.lens.render = function (r, s, c, f, a) { app.pulled.push(f); return render.call(this, r, s, c, f, a); }; });
-      const before = await page.evaluate(() => { app.subjectBefore = app.subject; return app.focus; });
+      const before = await page.evaluate(() => { app.subjectBefore = app.subject; app.marked = null; return app.focus; });
       await tap(at);
       // A square marks the spot while the focus moves.
-      const mark = await page.waitForFunction(() => { const e = document.getElementById('focus'); const b = e.firstChild.getBoundingClientRect(); return app.subject !== app.subjectBefore && !e.hidden && [b.left + b.width / 2, b.top + b.height / 2]; }).then((h) => h.jsonValue());
+      const mark = await page.waitForFunction(() => app.subject !== app.subjectBefore && app.marked).then((h) => h.jsonValue());
       near(mark[0], at.x, 2, 'square, across');
       near(mark[1], at.y, 2, 'square, down');
       await page.waitForFunction(() => app.subject !== app.subjectBefore && app.pull === 1);
