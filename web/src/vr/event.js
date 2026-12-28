@@ -9,6 +9,9 @@ import { light, LIGHT, CAMERA_LOCAL } from './light.js';
 // Metals, not markers: rose gold, platinum, silver, champagne.
 export const COLORS = { positive: '#ecbfa3', negative: '#abc3e0', neutral: '#c9c7c1', hit: '#edd2a4' };
 const SPEED = 6; // m/s of the front that draws the event outward from the collision
+const LEAD = 0.6; // s that the beams take to arrive, from 9 m away
+// Time itself slows down towards the collision, so all that moves stays in step.
+const front = (t) => (t < 0 ? SPEED * t - 15 * t * t : SPEED * t);
 const SIDES = 6;
 const CUBE_1GEV = 0.055; // edge of a 1 GeV hit, m
 
@@ -290,15 +293,21 @@ export class EventView extends Group {
     return new Mesh(g, CUBE);
   }
 
-  /** Restart the outward propagation from the collision point. */
-  play() { light.uFront.value = 0; }
+  /** From the start: with the beams on their way in, or from the collision itself. */
+  play(beams) {
+    this.t = beams ? -LEAD : 0;
+    light.uFront.value = front(this.t);
+  }
 
+  /** True when the beams meet. */
   update(dt) {
-    if (light.uFront.value < 1e8) {
-      // Curling low-momentum tracks can be tens of metres long; do not wait.
-      light.uFront.value += dt * SPEED;
-      if (light.uFront.value > Math.min(this.reach, 9)) light.uFront.value = 1e9;
-    }
+    if (light.uFront.value > 1e8) return false;
+    const before = this.t;
+    this.t += dt;
+    light.uFront.value = front(this.t);
+    // Curling low-momentum tracks can be tens of metres long; do not wait.
+    if (light.uFront.value > 9) light.uFront.value = 1e9;
+    return before < 0 && this.t >= 0;
   }
 
   dispose() { for (const c of this.children) c.geometry.dispose(); }

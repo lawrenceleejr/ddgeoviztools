@@ -330,6 +330,57 @@ const tests = {
     clean(page);
   },
 
+  async 'two beams meet at the origin, and there it flashes'() {
+    let page = await open({ motion: 'no-preference' });
+    const r = await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      app.setCut(90);
+      app.orbit.autoRotate = false;
+      let hits = 0;
+      app.collide = () => { hits++; };
+      const front = app.lattice.material.uniforms.uFront;
+      const gl = app.renderer.getContext();
+      let T = app.last;
+      // The brightest pixel at the middle of the picture, where the origin is.
+      const see = () => {
+        const { width: w, height: h } = app.renderer.domElement;
+        app.draw(false);
+        const px = new Uint8Array(4 * 25);
+        gl.readPixels(Math.round(w / 2 + app.shift[0] * w / innerWidth) - 2, Math.round(h / 2 - app.shift[1] * h / innerHeight) - 2, 5, 5, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return { at: front.value, hits, beams: app.beams.visible, light: Math.max(...px.filter((_, i) => i % 4 < 3)) };
+      };
+      const go = (s) => { for (let i = 0; i < Math.round(s / 0.02); i++) app.frame((T += 20)); return see(); };
+      app.stepEvent(1);
+      app.events[1].view.children.forEach((c) => { c.visible = false; }); // only the light of the beams
+      const out = [go(0.1), go(0.44), go(0.1), go(2)];
+      // Stepping on before they meet: only the last one collides.
+      app.stepEvent(1); go(0.3); app.stepEvent(1); out.push(go(0.8));
+      // Nothing without an event.
+      app.toggleEvent(); out.push(go(0.8)); app.toggleEvent(); go(3);
+      return out;
+    });
+    const [far, close, flash, after, next, off] = r;
+    check(far.at < -5 && far.beams && far.hits === 0, `on the way: ${JSON.stringify(far)}`);
+    check(close.at > -1 && close.at < 0 && close.hits === 0, `about to meet: ${JSON.stringify(close)}`);
+    check(flash.at > 0 && flash.at < 0.5 && flash.hits === 1 && flash.light > 200 && flash.light > far.light + 60, `flash: ${JSON.stringify([far, flash])}`);
+    check(!after.beams && after.hits === 1 && after.light < flash.light - 60, `after: ${JSON.stringify(after)}`);
+    check(next.hits === 2 && !off.beams && off.hits === 2, `next: ${JSON.stringify([next, off])}`);
+    clean(page);
+    // With less motion asked for, the collision happens at once, without beams or flash.
+    page = await open();
+    const calm = await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      let hits = 0;
+      app.collide = () => { hits++; };
+      app.stepEvent(1);
+      const now = hits;
+      app.frame(app.last + 20);
+      return [now, app.beams.visible, app.lattice.material.uniforms.uKick.value].join();
+    });
+    check(calm === '1,false,0', `less motion: ${calm}`);
+    clean(page);
+  },
+
   async 'the options end with the credits'() {
     for (const phone of [false, true]) {
       const page = await open({ phone });
