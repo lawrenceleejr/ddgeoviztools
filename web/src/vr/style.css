@@ -195,9 +195,10 @@ textarea {
 #press span { padding: 4px 12px; border-radius: 8px; background: rgba(28, 26, 25, 0.72); }
 #inside { position: fixed; z-index: 1; left: max(24px, env(safe-area-inset-left)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--foot, 48px) + 10px); width: min(360px, 34vw); }
 #inside h2 { font-size: clamp(22px, 2.6vw, 32px); margin: 4px 0 8px; text-wrap: balance; }
-#i-formula { font-size: 18px; margin-bottom: 8px; }
-#i-formula sup, #i-scale sup { font-size: 0.68em; line-height: 0; }
-#i-formula .bar { text-decoration: overline; text-decoration-thickness: 1px; }
+#inside math { font-family: 'STIX Two Math', math, serif; }
+#i-formula { font-size: 23px; margin-bottom: 8px; line-height: 1.6; white-space: nowrap; }
+math .under { padding-top: 0.07em; } /* room below the bar */
+#i-scale math { font-size: 1.12em; }
 #i-text { font-size: 15px; }
 #i-scale { display: grid; grid-template-columns: max-content 1fr; column-gap: 14px; margin-top: 8px; font-size: 14px; }
 #i-scale dt { color: #a89f96; }
@@ -210,7 +211,7 @@ textarea {
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   #inside { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 92px); width: 36vw; }
   #inside h2 { font-size: 19px; margin: 0 0 2px; }
-  #i-formula { font-size: 15px; margin-bottom: 2px; }
+  #i-formula { font-size: 18px; margin-bottom: 2px; line-height: 1.4; }
   #i-text { font-size: 12px; line-height: 1.4; }
   #i-scale { display: none; }
 }

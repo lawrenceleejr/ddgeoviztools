@@ -58,7 +58,7 @@ const fork = (at, x, y, t, s) => [
 
 export const PROCESSES = {
   'WW>HH>bbbb': {
-    name: 'Two Higgs bosons', formula: 'W- W+ > H H > b bbar b bbar',
+    name: 'Two Higgs bosons', formula: 'W+ W- > H H > b bbar b bbar',
     text: 'Each muon gives off a W boson. The two make a pair of Higgs bosons, and each of those decays to a b quark and its antiquark. The four quarks become four jets.',
     legs: [...beams('W'), ['H', HUB, H1, FUSED, 2.8], ['H', HUB, H2, FUSED, 2.8], ...fork(H1, 'b', 'bbar', 2.8, -1), ...fork(H2, 'b', 'bbar', 2.8, 1)],
   },
@@ -68,19 +68,19 @@ export const PROCESSES = {
     legs: [...beams('a', [F1, F2]), ...swap('q', 'q', 'qbar')],
   },
   'WW>H>aa': {
-    name: 'A Higgs boson to two photons', formula: 'W- W+ > H > a a',
+    name: 'A Higgs boson to two photons', formula: 'W+ W- > H > a a',
     text: 'Two W bosons fuse into a Higgs boson. It cannot turn into light directly. For a moment it becomes a loop of W bosons, and the loop gives off two photons.',
     legs: [...beams('W'), ['H', HUB, [0, 0.42, 0], FUSED, 2.55],
       ['W', [0, 0.42, 0], [0, 0.95, -0.38], 2.55, 2.95, { quiet: 1 }], ['W', [0, 0.42, 0], [0, 0.95, 0.38], 2.55, 2.95], ['W', [0, 0.95, -0.38], [0, 0.95, 0.38], 2.8, 3.1, { quiet: 1 }],
       ['a', [0, 0.95, -0.38], [0.4, 1.95, -1.25], 3.0, 4.1, { out: 1 }], ['a', [0, 0.95, 0.38], [-0.4, 1.95, 1.25], 3.0, 4.1, { out: 1 }]],
   },
   'WW>Z>mumu': {
-    name: 'A Z boson to two muons', formula: 'W- W+ > Z > mu- mu+',
+    name: 'A Z boson to two muons', formula: 'W+ W- > Z > mu+ mu-',
     text: 'Two W bosons fuse into a Z boson, which decays to a muon and an antimuon. Those two cross the whole detector.',
     legs: [...beams('W'), ['Z', HUB, D, FUSED, 2.65], ...pair('mu-', 'mu+')],
   },
   'WW>H>ZZ>eemumu': {
-    name: 'A Higgs boson to four leptons', formula: 'W- W+ > H > Z Z > e- e+ mu- mu+',
+    name: 'A Higgs boson to four leptons', formula: 'W+ W- > H > Z Z > e+ e- mu+ mu-',
     text: 'Two W bosons fuse into a Higgs boson. It decays to two Z bosons, one to an electron and a positron, the other to a muon and an antimuon.',
     legs: [...beams('W'), ['H', HUB, [0, 0.3, 0], FUSED, 2.45], ['Z', [0, 0.3, 0], [0.1, 0.86, -0.6], 2.45, 3.0], ['Z', [0, 0.3, 0], [-0.1, 0.86, 0.6], 2.45, 3.0],
       ...fork([0.1, 0.86, -0.6], 'e-', 'e+', 3.0, -1), ...fork([-0.1, 0.86, 0.6], 'mu-', 'mu+', 3.0, 1)],
@@ -92,17 +92,17 @@ export const PROCESSES = {
       ['g', [0.17, 0.72, -0.76], [-0.1, 1.95, -0.1], 2.7, 3.8, { out: 1 }], ['qbar', F2, [-0.45, 1.8, 1.25], FUSED + 0.1, 3.5, { out: 1 }]],
   },
   'aa>WW>munuqq': {
-    name: 'Two W bosons', formula: 'a a > W- W+ > mu- nubar q qbar',
+    name: 'Two W bosons', formula: "a a > W+ W- > q qbar' mu- nubar",
     text: 'Two photons make a pair of W bosons. One decays to a muon and an antineutrino, which nothing in the detector sees. The other makes two jets.',
     legs: [...beams('a'), ['W-', HUB, H1, FUSED, 2.8], ['W+', HUB, H2, FUSED, 2.8], ...fork(H1, 'mu-', 'nubar', 2.8, -1), ...fork(H2, 'q', 'qbar', 2.8, 1)],
   },
   'aa>ee': {
-    name: 'An electron and a positron', formula: 'a a > e- e+',
+    name: 'An electron and a positron', formula: 'a a > e+ e-',
     text: 'Each muon gives off a photon. The photons exchange an electron, and an electron and a positron fly out.',
     legs: [...beams('a', [F1, F2]), ...swap('e-', 'e-', 'e+')],
   },
   'WW>bb': {
-    name: 'Two b quarks', formula: 'W- W+ > b bbar',
+    name: 'Two b quarks', formula: 'W+ W- > b bbar',
     text: 'Two W bosons meet by exchanging a top quark, the heaviest particle known. A b quark and its antiquark fly out with 400 GeV each.',
     legs: [...beams('W', [F1, F2]), ...swap('t', 'b', 'bbar')],
   },
@@ -113,7 +113,7 @@ export const PROCESSES = {
   },
   // For a file that does not say.
   '': {
-    name: 'Two muons meet', formula: 'mu- mu+ > Z > f fbar',
+    name: 'Two muons meet', formula: 'mu+ mu- > Z > f fbar',
     text: 'The file does not say what happened. This is the simplest thing that can: the muon and the antimuon turn into a Z boson or a photon, and that into a new pair.',
     legs: [['mu-', [0, -0.8, -2.9], HUB, 0, FUSED, { in: 1 }], ['mu+', [0, -0.8, 2.9], HUB, 0, FUSED, { in: 1 }], ['Z', HUB, D, FUSED, 2.65], ...pair('f', 'fbar')],
   },
@@ -122,14 +122,24 @@ const LOOP = 10.5; // s, from one time to the next
 const FADE = 0.8;
 const MOST = 40;
 
-/** A formula as HTML, from the names in PARTICLES. */
+/** A formula for the page, from the names in PARTICLES. The browser itself sets it
+ *  (MathML), in the font STIX Two Math. */
 export function formula(text) {
-  return text.split(' ').map((w) => {
-    if (w === '>') return ' → ';
-    const [s, sign, bar] = PARTICLES[w];
-    return `<span${bar ? ' class="bar"' : ''}>${s}</span>${sign ? `<sup>${sign}</sup>` : ''}`;
-  }).join(' ');
+  return math(text.split(' ').map((w) => {
+    if (w === '>') return '<mo>→</mo>';
+    const [s, sign, bar] = PARTICLES[w.replace("'", '')];
+    const symbol = `<mi>${s}</mi>`;
+    const letter = bar ? `<mover accent="true">${symbol.replace('<mi>', '<mi class="under">')}<mo stretchy="false">¯</mo></mover>` : symbol;
+    if (w.endsWith("'")) return `${letter}<mo lspace="0" rspace="0">′</mo>`; // its sign is raised already
+    // The W leans into its sign.
+    return sign ? `<msup>${letter}<mrow>${s === 'W' ? '<mspace width="0.12em"></mspace>' : ''}<mo>${sign}</mo></mrow></msup>` : letter;
+  }).join(''));
 }
+export const size = (power) => math(`<msup><mn>10</mn><mrow><mo>−</mo><mn>${-power}</mn></mrow></msup><mspace width="0.2em"></mspace><mi mathvariant="normal">m</mi>`);
+const math = (inner) => `<math display="inline">${inner}</math>`;
+
+/** The slanted letters of mathematics, which have places of their own in the font. */
+const slanted = (c) => ({ μ: '𝜇', ν: '𝜈', γ: '𝛾', π: '𝜋' })[c] ?? String.fromCodePoint(c.codePointAt(0) + (c < 'a' ? 0x1d434 - 65 : 0x1d44e - 97));
 
 const time = { uT: { value: 0 }, uWave: { value: 0 }, uFade: { value: 1 }, uDeep: { value: 5 }, uBold: { value: 1 } }; // uDeep: where the fog begins, m
 
@@ -347,20 +357,23 @@ function atlas() {
   const at = {};
   let [x, y] = [0, 0];
   for (const [id, [symbol, sign, bar, word]] of Object.entries(PARTICLES)) {
-    const big = `500 ${EM}px Inter, sans-serif`;
+    const big = `400 ${EM * 1.14}px 'STIX Two Math', serif`;
+    const raised = `400 ${EM * 0.76}px 'STIX Two Math', serif`;
     const small = `400 ${EM * 0.6}px Inter, sans-serif`;
     g.font = big;
-    const w = g.measureText(symbol).width;
-    g.font = small;
+    const w = g.measureText(slanted(symbol)).width;
+    g.font = raised;
     const s = sign ? g.measureText(sign).width + 2 : 0;
+    g.font = small;
     const width = Math.ceil(w + s + 14 + g.measureText(word).width) + 12;
     if (x + width > c.width) { x = 0; y += ROW; }
     const [left, base] = [x + 6, y + 66];
     g.font = big;
-    g.fillText(symbol, left, base);
-    if (bar) g.fillRect(left + w * 0.08, base - EM * (/[bdfhkl]/.test(symbol) ? 0.86 : 0.70), w * 0.84, 4);
+    g.fillText(slanted(symbol), left, base);
+    if (bar) g.fillRect(left + w * 0.2, base - EM * (/[bdfhkl]/.test(symbol) ? 0.92 : 0.70), w * 0.8, 3.5);
+    g.font = raised;
+    if (sign) g.fillText(sign, left + w + 3, base - EM * 0.36);
     g.font = small;
-    if (sign) g.fillText(sign, left + w + 2, base - EM * 0.42);
     g.globalAlpha = 0.72;
     g.fillText(word, left + w + s + 14, base);
     g.globalAlpha = 1;

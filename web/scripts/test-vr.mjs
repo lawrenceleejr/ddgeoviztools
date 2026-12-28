@@ -321,12 +321,22 @@ const tests = {
   },
 
   async 'charge is conserved wherever particles meet'() {
-    const page = await open();
+    const page = await open({ phone: true });
     const bad = await page.evaluate(() => {
       const Q = { 'mu-': -1, 'mu+': 1, 'e-': -1, 'e+': 1, b: -1 / 3, bbar: 1 / 3, t: 2 / 3, 'W-': -1, 'W+': 1, 'pi-': -1, 'pi+': 1, q: 2 / 3, qbar: -2 / 3 };
       const { quanta } = app.inside;
       const out = [];
       const names = app.events.map((e) => e.view.event.process);
+      // The formula is set as mathematics, in its font, and fits.
+      if (!document.fonts.check('20px "STIX Two Math"', '𝜇')) out.push('no font for the formulas');
+      app.inside.enter();
+      names.forEach((_, i) => {
+        app.stepEvent(i - app.eventIndex);
+        const f = document.querySelector('#i-formula math');
+        if (f?.namespaceURI !== 'http://www.w3.org/1998/Math/MathML' || /undefined/.test(f.textContent)) out.push(`formula ${i}: ${f?.textContent}`);
+        const [a, b] = [f.getBoundingClientRect(), document.getElementById('inside').getBoundingClientRect()];
+        if (a.width < 40 || a.right > b.right + 1) out.push(`formula ${i} is ${a.width} px wide, of ${b.width}`);
+      });
       if (new Set(names).size !== 10 || names.includes('')) out.push(`events: ${names}`);
       for (const p of [...names, '']) {
         quanta.set(p);
