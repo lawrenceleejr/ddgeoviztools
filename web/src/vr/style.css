@@ -70,9 +70,9 @@ input[type='range'] {
   -webkit-appearance: none; appearance: none; width: 150px; height: 44px; margin: 0; background: var(--line); cursor: pointer; touch-action: none;
 }
 input[type='range']::-webkit-slider-runnable-track { height: 44px; background: none; }
-input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: var(--knob); height: var(--knob); margin-top: calc(22px - var(--knob) / 2); border: 0; border-radius: 50%; background: #f5eee6; }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: var(--knob); height: var(--knob); margin-top: calc(22px - var(--knob) / 2); border: 0; border-radius: 50%; background: #f5eee6; transition: box-shadow 0.25s; }
 input[type='range']::-moz-range-track { height: 44px; background: none; }
-input[type='range']::-moz-range-thumb { width: var(--knob); height: var(--knob); border: 0; border-radius: 50%; background: #f5eee6; }
+input[type='range']::-moz-range-thumb { width: var(--knob); height: var(--knob); border: 0; border-radius: 50%; background: #f5eee6; transition: box-shadow 0.25s; }
 input[type='range'].held::-webkit-slider-thumb { box-shadow: 0 0 0 8px rgba(245, 238, 230, 0.22); }
 input[type='range'].held::-moz-range-thumb { box-shadow: 0 0 0 8px rgba(245, 238, 230, 0.22); }
 output { font: 400 15px 'IBM Plex Mono', monospace; min-width: 4ch; }
@@ -183,6 +183,15 @@ textarea {
   #t-text { font-size: 13px; }
   #t-facts { display: none; }
 }
+
+/* Shows on a phone that the detector can be turned. The fingertip is at the middle. */
+#finger { position: fixed; left: 50%; top: 52%; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity 0.35s; }
+#finger.on { opacity: 1; }
+#finger svg { position: absolute; fill: none; stroke: #f5eee6; stroke-linecap: round; stroke-linejoin: round; }
+#finger .way { left: -100px; top: -12px; stroke-width: 1.5; opacity: 0.5; }
+#finger .hand { left: -31.5px; top: -13.8px; stroke-width: 1; overflow: visible; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5)); }
+#finger .hand path { fill: rgba(28, 25, 23, 0.82); }
+#finger .hand circle { fill: rgba(245, 238, 230, 0.22); stroke: none; }
 
 /* A small view inside another page. */
 #credit { display: none; }
