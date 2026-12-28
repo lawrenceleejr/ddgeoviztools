@@ -1,0 +1,149 @@
+// Beam-induced background. Muons in the beams decay on their way in; what comes of
+// that showers in the nozzles, and what leaks out of them sprays the detector with
+// soft hits: most in the electromagnetic calorimeter, fewer the further out. They
+// come with the beams, a little before the products of the collision, and fizzle out
+// over the next seconds, as reconstruction leaves the background behind. What stays
+// is the physics.
+//
+// One pool of hits, made once. Each collision turns it, mirrors it and leaves a
+// third of it out, so that no two look the same and nothing is uploaded.
+import {
+  AddEquation, BufferAttribute, CustomBlending, GreaterDepth, Group, InstancedBufferAttribute, InstancedBufferGeometry,
+  LessEqualDepth, Mesh, OneFactor, ShaderMaterial, ZeroFactor,
+} from 'three';
+import { light, LIGHT, CAMERA_LOCAL } from './light.js';
+
+const N = { nozzle: 3000, barrel: 7600, endcap: 3600, tracker: 1300, hcal: 260 };
+export const LASTS = 4.2; // s after the collision, when the last one is gone
+
+// Where the silicon is, m: [radius, half length] and [z, inner radius, outer radius].
+const LAYERS = [[0.031, 0.07], [0.052, 0.07], [0.075, 0.07], [0.102, 0.07], [0.127, 0.48], [0.345, 0.48], [0.556, 0.69], [0.822, 1.26], [1.152, 1.26], [1.485, 1.26]];
+const DISKS = [[0.08, 0.03, 0.11], [0.12, 0.03, 0.11], [0.2, 0.04, 0.11], [0.28, 0.05, 0.11], [0.52, 0.1, 0.43], [0.81, 0.17, 0.55], [1.08, 0.2, 0.55], [1.38, 0.25, 0.55], [1.66, 0.28, 0.55], [1.95, 0.31, 0.55], [2.18, 0.33, 0.55], [1.31, 0.6, 1.48], [1.61, 0.6, 1.48], [1.88, 0.6, 1.48], [2.19, 0.6, 1.48]];
+/** The outside of a nozzle at a distance along the beam, m. */
+export const nozzle = (z) => (z < 1 ? 0.01 + ((z - 0.06) / 0.94) * 0.166 : 0.176 + ((z - 1) / 4.95) * 0.374);
+
+/** Where each hit is, when it comes (as the distance that the event's front has gone;
+ *  negative before the collision), its size, and whether it is inside a nozzle. */
+export function shower(random = Math.random) {
+  const all = [];
+  const pick = (a) => a[Math.floor(random() * a.length)];
+  const fall = (length, most) => { let x; do x = -Math.log(1 - random()) * length; while (x > most); return x; };
+  const side = () => (random() < 0.5 ? -1 : 1);
+  const add = (x, y, z, inside = 0) => {
+    // It left one of the beams somewhere along a nozzle and flew here in a straight line.
+    const from = side() * (Math.max(1.2, Math.abs(z)) + random() * 3.5);
+    const at = inside ? -Math.abs(z) + fall(0.15, 1) : Math.hypot(x, y, z - from) - Math.abs(from) + fall(0.25, 2);
+    all.push([x, y, z, 0.004 + 0.008 * random() ** 3, at, inside]);
+  };
+  const around = (r, z, inside) => { const a = 2 * Math.PI * random(); add(r * Math.cos(a), r * Math.sin(a), z, inside); };
+  for (let i = 0; i < N.nozzle; i++) {
+    // Densest around the bore and towards the tip, where the walls are thin.
+    const z = 0.08 + 5.8 * random() ** 1.5;
+    around(Math.min(0.97 * nozzle(z), 0.004 + fall(0.4 * nozzle(z), nozzle(z))), side() * z, 1);
+  }
+  for (let i = 0; i < N.barrel; i++) {
+    // Twelve flat staves, most of it in their first layers.
+    const a = (Math.floor(random() * 12) + 0.5) * (Math.PI / 6);
+    const r = 1.865 + fall(0.04, 0.185);
+    const t = (2 * random() - 1) * r * Math.tan(Math.PI / 12);
+    add(r * Math.cos(a) - t * Math.sin(a), r * Math.sin(a) + t * Math.cos(a), (2 * random() - 1) * 2.3);
+  }
+  for (let i = 0; i < N.endcap; i++) around(0.32 + fall(0.42, 1.7), side() * (2.315 + fall(0.05, 0.25)));
+  for (let i = 0; i < N.tracker; i++) {
+    if (random() < 0.55) { const [r, l] = LAYERS[Math.min(LAYERS.length - 1, Math.floor(fall(3, 10)))]; around(r, (2 * random() - 1) * l); } else {
+      const [z, r0, r1] = pick(DISKS);
+      around(r0 + fall((r1 - r0) * 0.35, r1 - r0), side() * z);
+    }
+  }
+  for (let i = 0; i < N.hcal; i++) {
+    if (random() < 0.5) around(2.16 + fall(0.25, 1.8), (2 * random() - 1) * 2.4); else around(0.45 + fall(0.5, 3), side() * (2.62 + fall(0.25, 1.5)));
+  }
+  return all;
+}
+
+export class Bib extends Group {
+  constructor() {
+    super();
+    const hits = shower();
+    const g = new InstancedBufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array([-1.7321, -1, 0, 1.7321, -1, 0, 0, 2, 0]), 3)); // around a disc
+    g.setIndex([0, 1, 2]);
+    g.setAttribute('aHit', new InstancedBufferAttribute(new Float32Array(hits.flatMap((h) => h.slice(0, 4))), 4));
+    g.setAttribute('aWhen', new InstancedBufferAttribute(new Float32Array(hits.flatMap((h) => [h[4], h[5], Math.random()])), 3));
+    g.instanceCount = hits.length;
+    this.uniforms = { ...light, uAge: { value: 0 }, uTurn: { value: 0 }, uFlip: { value: 1 }, uSeed: { value: 0 } };
+    const material = (depthFunc, shares) => new ShaderMaterial({
+      uniforms: { ...this.uniforms, uShare: { value: shares } },
+      depthFunc,
+      vertexShader: /* glsl */ `
+attribute vec4 aHit;  // where, m; half its size
+attribute vec3 aWhen; // when it comes, 1 inside a nozzle, a random number
+uniform float uFront, uAge, uTurn, uFlip, uSeed, uKick;
+uniform vec2 uShare;
+varying vec2 vQ;
+varying vec3 vC;
+${CAMERA_LOCAL}
+void main() {
+  float chance = fract(aWhen.z * 91.7 + uSeed);
+  float since = uFront - aWhen.x; // m of flight since it came
+  // Each goes out in its own time, the last ones together with none left behind.
+  float end = 1.1 + 2.9 * fract(aWhen.z * 37.3 + uSeed * 1.7);
+  float left = 1.0 - smoothstep(end - 0.7, end, uAge);
+  if (chance > 0.67 || since < 0.0 || left <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vQ = position.xy;
+  float c = cos(uTurn), s = sin(uTurn);
+  vec3 p = vec3(aHit.x * c - aHit.y * s, aHit.x * s + aHit.y * c, aHit.z * uFlip);
+  float size = length(modelMatrix[0].xyz);
+  vec4 at = modelViewMatrix * vec4(p, 1.0);
+  // Between the least that a screen can show and a speck, however close one is.
+  float hair = 0.0016 * length(cameraLocal() - p);
+  float half_ = clamp(aHit.w * 1.6, hair, 2.6 * hair) * (0.6 + 0.4 * left);
+  at.xy += position.xy * half_ * size;
+  gl_Position = projectionMatrix * at;
+  // Bright as it lands, then a dying ember that gutters.
+  float hot = 1.0 + 2.5 * exp(-max(since, 0.0) * 1.6);
+  float gutter = 1.0 - 0.6 * uKick * (1.0 - left) * step(0.5, fract(uAge * 7.0 + aWhen.z * 13.0));
+  vec3 tint = mix(vec3(0.52, 0.76, 1.0), vec3(0.78, 0.86, 1.0), fract(aWhen.z * 7.7));
+  vC = tint * hot * left * gutter * mix(uShare.x, uShare.y, aWhen.y);
+}`,
+      fragmentShader: /* glsl */ `
+${LIGHT}
+varying vec2 vQ;
+varying vec3 vC;
+void main() {
+  float r2 = dot(vQ, vQ);
+  if (r2 > 1.0) discard;
+  vec3 c = vC * (1.0 - r2) * (1.0 - r2);
+  gl_FragColor = vec4(uPost > 0.5 ? c : 0.8 * (1.0 - exp(-c)), 0.0);
+}`,
+      transparent: true,
+      depthWrite: false,
+      blending: CustomBlending,
+      blendEquation: AddEquation,
+      blendSrc: OneFactor,
+      blendDst: OneFactor,
+      blendSrcAlpha: ZeroFactor,
+      blendDstAlpha: OneFactor,
+    });
+    // In full where nothing is in front; through metal faintly, but well inside a nozzle.
+    for (const m of [new Mesh(g, material(LessEqualDepth, [0.9, 1])), new Mesh(g, material(GreaterDepth, [0.11, 0.55]))]) {
+      m.frustumCulled = false;
+      m.renderOrder = 0.65;
+      this.add(m);
+    }
+  }
+
+  /** Another one of the many that there could have been. */
+  shuffle() {
+    const { uTurn, uFlip, uSeed } = this.uniforms;
+    uTurn.value = Math.floor(Math.random() * 12) * (Math.PI / 6); // the calorimeter has twelve sides
+    uFlip.value = Math.random() < 0.5 ? -1 : 1;
+    uSeed.value = Math.random();
+  }
+
+  /** `t`: s since the beams met. */
+  update(t, there) {
+    this.visible = there && t < LASTS;
+    this.uniforms.uAge.value = Math.max(0, t);
+  }
+}

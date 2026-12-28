@@ -552,6 +552,12 @@ For each collision a bunch of muons comes in from either side, they cross at the
 interaction point with a flash, and the particles they made fly out. Where the device
 asks for less motion, the collision is there at once, without beams or flash.
 
+Pale specks come with the beams: beam-induced background, drawn at random for each
+collision (`web/src/vr/bib.js`). It showers in the nozzles and leaves soft hits in the
+detector, most of them in the electromagnetic calorimeter and fewer further out. It
+fades within four seconds and the reconstructed event stays. It is an illustration and
+not a simulation.
+
 The page opens on a closed detector, cuts it open and then shows a collision. On
 a touch screen a hand then shows that the view can be turned. Where the device asks
 for less motion, the detector is open from the start and nothing moves by itself.

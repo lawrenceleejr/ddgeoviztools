@@ -82,7 +82,7 @@ export const STOPS = [
   },
   {
     name: 'A collision',
-    text: 'This is one of the example events. The curved lines are charged particles and the small blocks are energy measured in the calorimeters. You can step through the other events after the tour.',
+    text: 'This is one of the example events. The curved lines are charged particles and the small blocks are energy measured in the calorimeters. The pale specks that fade are background from the beams. You can step through the other events after the tour.',
     facts: [],
     event: true,
     size: [6.4, 5.4], at: [0, 0, 0], from: [54, 25],

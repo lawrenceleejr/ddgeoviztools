@@ -114,6 +114,10 @@ const clean = (page) => check(!page.errors.length, `console errors: ${page.error
 const tests = {
   async 'loads small, in few draw calls'() {
     const page = await open({ full: true });
+    // For the seconds that the background shows there is a little more to draw.
+    const busy = await page.evaluate(() => { app.renderer.setAnimationLoop(null); app.showCurrent(); for (let k = 1; k < 9; k++) app.frame(app.last + 50); return { ...app.renderer.info.render, bib: app.bib.visible }; });
+    check(busy.bib && busy.calls <= 11 && busy.triangles < 220000, `with background: ${JSON.stringify(busy)}`);
+    await page.evaluate(() => { for (let k = 0; k < 100; k++) { app.last += 50; app.event && app.events[app.eventIndex].view.update(0.05); } app.frame(app.last + 50); });
     const r = await page.evaluate(() => ({ ...app.renderer.info.render, err: document.getElementById('error').textContent }));
     check(r.calls <= 9, `${r.calls} draw calls`);
     check(r.triangles < 200000, `${r.triangles} triangles`);
@@ -379,6 +383,48 @@ const tests = {
     });
     check(calm === '1,false,0', `less motion: ${calm}`);
     clean(page);
+  },
+
+  async 'background comes with the beams, mostly in the ECal, and leaves the event behind'() {
+    const page = await open({ motion: 'no-preference' });
+    const r = await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      app.setCut(90);
+      const { aHit, aWhen } = app.bib.children[0].geometry.attributes;
+      const hits = Array.from({ length: aHit.count }, (_, i) => ({ r: Math.hypot(aHit.getX(i), aHit.getY(i)), z: Math.abs(aHit.getZ(i)), at: aWhen.getX(i), nozzle: aWhen.getY(i) }));
+      const [inside, out] = [hits.filter((h) => h.nozzle), hits.filter((h) => !h.nozzle)];
+      const barrel = out.filter((h) => h.r > 1.85 && h.r < 2.13 && h.z < 2.31);
+      const endcap = out.filter((h) => h.z > 2.31 && h.z < 2.58 && h.r < 2.1);
+      const ring = (a, b) => endcap.filter((h) => h.r >= a && h.r < b).length / (b * b - a * a); // per area
+      const all = {
+        nozzle: inside.length,
+        stray: inside.filter((h) => h.z > 5.95 || h.r > (h.z < 1 ? 0.01 + 0.177 * (h.z - 0.06) : 0.176 + 0.0756 * (h.z - 1))).length,
+        ecal: (barrel.length + endcap.length) / out.length,
+        depth: [barrel.filter((h) => h.r < 1.95).length, barrel.filter((h) => h.r > 2.03).length],
+        area: [ring(0.32, 0.6), ring(0.9, 1.2), ring(1.6, 2)],
+        early: out.filter((h) => h.at < Math.hypot(h.r, h.z)).length / out.length,
+        before: inside.filter((h) => h.at < 0).length / inside.length,
+      };
+      let T = app.last;
+      const see = () => ({ t: app.events[app.eventIndex].view.t, bib: app.bib.visible, event: app.events[app.eventIndex].view.visible });
+      const go = (s) => { for (let i = 0; i < Math.round(s / 0.05); i++) app.frame((T += 50)); return see(); };
+      const { uSeed } = app.bib.uniforms;
+      app.stepEvent(1);
+      const seed = uSeed.value;
+      const seen = [go(0.3), go(1.5), go(3.4)];
+      app.stepEvent(1);
+      const again = [uSeed.value !== seed, go(0.3).bib];
+      app.toggleEvent();
+      return { all, seen, again, off: go(0.3).bib };
+    });
+    const { all, seen } = r;
+    check(all.nozzle > 2000 && !all.stray && all.before > 0.9, `nozzles: ${JSON.stringify(all)}`);
+    check(all.ecal > 0.8 && all.depth[0] > 8 * all.depth[1] && all.area[0] > 3 * all.area[1] && all.area[1] > 3 * all.area[2], `where it lands: ${JSON.stringify(all)}`);
+    check(all.early > 0.95, `later than the products of the collision: ${JSON.stringify(all)}`);
+    check(seen[0].t < 0 && seen[0].bib && seen[1].bib && !seen[2].bib && seen[2].event && seen[2].t < 5, `when: ${JSON.stringify(seen)}`);
+    check(r.again.join() === 'true,true' && !r.off, `again: ${JSON.stringify(r)}`);
+    clean(page);
+    return `${(100 * all.ecal).toFixed(0)} % of the hits outside the nozzles are in the ECal`;
   },
 
   async 'the flash never blinds, however close one is'() {
