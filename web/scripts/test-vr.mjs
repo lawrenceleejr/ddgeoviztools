@@ -717,12 +717,17 @@ const tests = {
       await page.evaluate(() => { app.pulled = []; const { render } = app.lens; app.lens.render = function (r, s, c, f, a) { app.pulled.push(f); return render.call(this, r, s, c, f, a); }; });
       const before = await page.evaluate(() => { app.subjectBefore = app.subject; return app.focus; });
       await tap(at);
+      // A square marks the spot while the focus moves.
+      const mark = await page.waitForFunction(() => { const e = document.getElementById('focus'); const b = e.firstChild.getBoundingClientRect(); return app.subject !== app.subjectBefore && !e.hidden && [b.left + b.width / 2, b.top + b.height / 2]; }).then((h) => h.jsonValue());
+      near(mark[0], at.x, 2, 'square, across');
+      near(mark[1], at.y, 2, 'square, down');
       await page.waitForFunction(() => app.subject !== app.subjectBefore && app.pull === 1);
       const r = await page.evaluate(() => ({ focus: app.focus, steps: app.pulled }));
       near(r.focus, at.z, 0.35, `focus after a tap at ${p}`);
       const between = r.steps.filter((f) => Math.abs(f - before) > 0.05 && Math.abs(f - r.focus) > 0.05);
       check(between.length >= 3, `the focus jumped: ${r.steps.map((f) => f.toFixed(1))}`);
     }
+    await page.waitForFunction(() => document.getElementById('focus').hidden);
     // It stays on its subject while the camera turns; a drag chooses nothing.
     const kept = await page.evaluate(() => app.subject.toArray().join());
     await touch('touchStart', [200, 330]);

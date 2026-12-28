@@ -365,6 +365,30 @@ class App {
     this.subject = Number.isFinite(z) ? eye.addScaledVector(ray, z / along) : null;
     this.pullFrom = this.focus;
     this.pull = 0;
+    this.square();
+  }
+
+  /** Mark what the focus is moving to, until it is there. */
+  square() {
+    this.marking?.cancel();
+    if (!this.subject) return;
+    $('focus').hidden = false;
+    const small = { transform: 'scale(1)', opacity: 1 };
+    this.marking = $('focus').firstChild.animate([
+      { transform: calm.matches ? 'scale(1)' : 'scale(1.5)', opacity: 0, easing: 'ease-out' },
+      { ...small, offset: 0.14 }, { ...small, offset: 0.82 }, { ...small, opacity: 0 },
+    ], (PULL + 0.6) * 1000);
+    const mine = this.marking;
+    mine.onfinish = mine.oncancel = () => { if (this.marking === mine) $('focus').hidden = true; };
+    this.markAt();
+  }
+
+  /** The square stays on its spot while the camera moves. */
+  markAt() {
+    if ($('focus').hidden) return;
+    if (!this.subject) { this.marking.cancel(); return; }
+    _v.copy(this.subject).project(this.camera);
+    $('focus').style.transform = `translate(${((_v.x + 1) / 2) * innerWidth}px, ${((1 - _v.y) / 2) * innerHeight}px)`;
   }
 
   /** Someone has taken the camera. */
@@ -607,6 +631,7 @@ class App {
     this.aperture += ((this.tour.on && !this.subject ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
     this.lens.render(renderer, scene, camera, this.focus, this.aperture);
     if (this.tap) this.focusOn(this.tap);
+    this.markAt();
     // Labels stay sharp: they are type, not scenery.
     camera.layers.set(OVERLAY);
     scene.background = null;
