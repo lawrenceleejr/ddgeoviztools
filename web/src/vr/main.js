@@ -372,6 +372,8 @@ class App {
   pull = 1; // how far a focus pull has come, 0..1
   pullFrom = 0;
   pullTime = PULL;
+  arrive = 1; // the share of that time until it is there, before it makes sure
+  hunt = 0; // how much it does so, 0..1
 
   /** A tap that is not a drag or a pinch chooses what is sharp. */
   tapping(canvas) {
@@ -412,7 +414,7 @@ class App {
     this.hunt = calm.matches ? 0 : far;
     this.pullFrom = this.focus;
     this.pullTime = main + HUNT * this.hunt;
-    this.arrive = main / this.pullTime; // the share of the time until it is there, before it makes sure
+    this.arrive = main / this.pullTime;
     this.pull = 0;
     this.square();
   }
@@ -607,8 +609,9 @@ class App {
     try {
       this.shadow.update(renderer);
       this.labels.uniforms.uFlat.value = 1;
+      this.labels.uniforms.uInk.value = 0;
       if (this.lensOn) {
-        const open = this.aperture * 0.8; // no zone of true sharpness here, so a smaller opening
+        const open = this.aperture * (1 - this.apart) * 0.8; // no zone of true sharpness here, so a smaller opening
         const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
         const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
         const tan = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom;
@@ -656,6 +659,7 @@ class App {
     } finally {
       renderer.setRenderTarget(null);
       scene.background = VOID;
+      this.labels.uniforms.uInk.value = 1;
       under?.dispose();
       camera.position.copy(at);
       this.unshift();
@@ -952,7 +956,7 @@ class App {
       const k = x * x * (3 - 2 * x);
       // Then it hunts: a little too far, a little back, and still.
       const q = Math.max(0, (this.pull - this.arrive) / (1 - this.arrive || 1));
-      const past = 0.2 * this.hunt * Math.sin(3 * Math.PI * q) * (1 - q) ** 1.5 * Math.sign(want - this.pullFrom);
+      const past = 0.13 * this.hunt * Math.sin(3 * Math.PI * q) * (1 - q) ** 1.5 * Math.sign(want - this.pullFrom);
       // The ring turns with the pull, faster for a longer one. A short one is short, not hurried.
       this.ring = x === 1 ? 0.35 * this.hunt * Math.abs(Math.cos(3 * Math.PI * q)) * (1 - q) : ((6 * x * (1 - x)) / PULL) * (0.45 + 0.55 * Math.min(1, Math.abs(Math.log(want / this.pullFrom)) * 4));
       this.focus = (1 + past) / ((1 - k) / this.pullFrom + k / want);

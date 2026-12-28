@@ -77,7 +77,7 @@ export class Labels extends Mesh {
     const g = new BufferGeometry();
     for (const [name, size] of [['aAt', 2], ['aEnd', 2], ['aCorner', 4], ['aLook', 3], ['aText', 2]]) g.setAttribute(name, new BufferAttribute(new Float32Array(data[name]), size));
     g.setIndex(index);
-    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uFlat: { value: 1 }, uEnd: { value: 1 }, uAxis: { value: 0 }, uFade: { value: 1 }, uEye: { value: new Vector3(10, 5, 10) } };
+    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uInk: { value: 1 }, uFlat: { value: 1 }, uEnd: { value: 1 }, uAxis: { value: 0 }, uFade: { value: 1 }, uEye: { value: new Vector3(10, 5, 10) } };
     super(g, new ShaderMaterial({
       uniforms,
       transparent: true,
@@ -163,13 +163,14 @@ void main() {
 uniform sampler2D map;
 varying vec2 vUv, vQ;
 varying float vKind, vAlpha;
+uniform float uInk; // 0 in a picture, whose colours are not converted for the screen
 void main() {
   vec4 t = vec4(0.97, 0.945, 0.91, 0.62);
   if (vKind < 0.5) t = texture2D(map, vUv);
   else if (vKind > 1.5) { float r = length(vQ); t.a = 0.95 * (1.0 - smoothstep(0.75, 1.0, r)); }
   t.a *= vAlpha;
   if (t.a < 0.02) discard;
-  gl_FragColor = vec4(pow(t.rgb, vec3(2.2)), t.a);
+  gl_FragColor = vec4(pow(t.rgb, vec3(1.0 + 1.2 * uInk)), t.a);
   #include <colorspace_fragment>
 }`,
     }));
