@@ -165,7 +165,7 @@ github-pages → Deployment branches**.
 
 ## MAIA in VR (`/vr/`)
 
-A second page on the same stack, built for the Quest's mobile GPU. It shares
+A second page on the same stack, built for a headset's mobile GPU. It shares
 the palette and typefaces and nothing else: the exploded view's materials and
 1.9 M triangles are far over what a headset can draw twice, 90 times a second.
 

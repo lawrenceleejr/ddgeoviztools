@@ -17,7 +17,7 @@ deployed to GitHub Pages from `web/`: MAIA with example collisions and a timed
 tour that takes it apart. See [`web/DESIGN.md`](web/DESIGN.md) for the look, the stack and
 the asset pipeline, and the *Web page* section at the end of this file.
 
-The same page is **MAIA in VR** on a Meta Quest headset, with nothing to install. See *MAIA in VR* at the end of this file.
+The same page is **MAIA in VR** in a VR headset, with nothing to install. See *MAIA in VR* at the end of this file.
 
 ---
 
@@ -533,7 +533,7 @@ site is live at <https://lawrenceleejr.github.io/ddgeoviztools/>.
 
 ---
 
-## MAIA in VR (Meta Quest)
+## MAIA in VR
 
 Open <https://lawrenceleejr.github.io/ddgeoviztools/vr/> in the headset's own
 browser and choose **Enter VR** (life size: the detector is 12 m long) or
