@@ -900,6 +900,25 @@ const tests = {
         return { n, short: Math.min(a.width, a.height), view: app.renderer.domElement.width, same: Math.abs(a.width / a.height - app.renderer.domElement.width / app.renderer.domElement.height) < 0.01, left: left / a.width, right: right / a.width, top: top / a.height };
       }, file);
       check(signed.same && signed.short >= 1000 && signed.view === 160 && signed.n > 1000 && signed.left < 0.1 && signed.right < 0.6 && signed.top > 0.85, `logo and title: ${JSON.stringify(signed)}`);
+      // With a share sheet, a phone uses it, and downloads only if it fails; a laptop always downloads.
+      const saves = [];
+      page.on('download', (d) => saves.push(d.suggestedFilename()));
+      await page.evaluate(() => {
+        window.shared = [];
+        Object.defineProperty(navigator, 'canShare', { value: ({ files }) => files.length === 1 });
+        Object.defineProperty(navigator, 'share', { value: async ({ files: [f], ...more }) => {
+          shared.push([f.name, f.type, f.size > 10000, Object.keys(more).length]);
+          if (window.refuse) throw new DOMException('no', window.refuse);
+        } });
+      });
+      for (const [refuse, sheets, files] of phone ? [['', 1, 0], ['AbortError', 2, 0], ['NotAllowedError', 3, 1]] : [['', 0, 1]]) {
+        await page.evaluate((r) => { window.refuse = r; }, refuse);
+        await press('#save');
+        if (sheets) await page.waitForFunction((n) => shared.length === n, sheets);
+        if (files) for (let k = 0; k < 50 && saves.length < files; k++) await page.waitForTimeout(100); else await page.waitForTimeout(300);
+        const sent = await page.evaluate(() => shared);
+        check(sent.length === sheets && saves.length === files && sent.every((s) => s.join() === 'MAIA event 3.png,image/png,true,0'), `share sheet${refuse && `, ${refuse}`}: ${JSON.stringify([sent, saves])}`);
+      }
       if (!phone) { // the keys that the buttons name
         await page.keyboard.press('o');
         check(await get(() => app.options.isOpen), 'O opens the options');

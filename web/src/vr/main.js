@@ -462,13 +462,23 @@ class App {
     renderer.setPixelRatio(usual);
     this.sizeLens();
     this.draw(this.lensOn);
-    picture.toBlob((blob) => {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = this.showEvent ? `MAIA event ${this.eventIndex + 1}.png` : 'MAIA.png';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    });
+    const name = this.showEvent ? `MAIA event ${this.eventIndex + 1}.png` : 'MAIA.png';
+    picture.toBlob((blob) => { if (blob) this.hand(new File([blob], name, { type: 'image/png' })); }, 'image/png');
+  }
+
+  /** Give a file away: by the share sheet on a phone, which can also save it to the photos, or as a download. */
+  async hand(file) {
+    if (coarse.matches && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; } catch (e) {
+        // Closed without a choice, or open already. Anything else: download it after all.
+        if (e.name === 'AbortError' || e.name === 'InvalidStateError') return;
+      }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
 
   /** The heading of the page at about half its size, at the bottom left. */
