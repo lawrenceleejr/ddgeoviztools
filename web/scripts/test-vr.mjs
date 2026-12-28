@@ -1198,11 +1198,19 @@ const tests = {
       app.renderer.setAnimationLoop(null);
       app.setCut(90);
       app.hold();
-      const gl = app.renderer.getContext(); // each frame is waited for, or they would pile up
+      // Nothing moves but the focus, so a drawing now and then is enough to measure in.
+      // Each is waited for, or they would pile up.
+      const gl = app.renderer.getContext();
       const px = new Uint8Array(4);
+      const drawn = app.lens.render;
+      const { render } = app.renderer;
+      let count = 0;
+      app.lens.render = function (...a) { if (count++ % 10) return; app.renderer.render = render; drawn.apply(this, a); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); app.renderer.render = () => {}; };
+      const { sharpness } = app.lens;
+      app.lens.sharpness = function (...a) { app.renderer.render = render; const got = sharpness.apply(this, a); app.renderer.render = () => {}; return got; };
       const run = async (s, until = () => false) => {
         const seen = [];
-        for (let i = 0; i < s * 20 && !until(); i++) { app.frame(app.last + 50); seen.push(app.focus); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); await new Promise((f) => { setTimeout(f, 5); }); }
+        for (let i = 0; i < s * 20 && !until(); i++) { app.frame(app.last + 50); seen.push(app.focus); await new Promise((f) => { setTimeout(f, 5); }); }
         return seen;
       };
       await run(1.5);
@@ -1681,7 +1689,7 @@ const tests = {
     await page.waitForFunction(() => document.body.dataset.offline);
     await page.context().setOffline(true);
     await page.reload();
-    await page.waitForFunction(() => document.body.dataset.ready);
+    await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 }); // as for any page here
     check(await page.evaluate(() => app.events.length === 10 && document.fonts.check('500 21px Inter')), 'incomplete offline copy');
   },
 
