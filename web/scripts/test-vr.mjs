@@ -912,7 +912,10 @@ const tests = {
     // Listen to two chords: is each one's ninth there, and is nothing clipped?
     const heard = await page.evaluate(async () => {
       const rate = 16000;
-      const b = await app.music.render(32, rate);
+      const { random } = Math; // the same performance every time
+      let seed = 7;
+      Math.random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+      const b = await app.music.render(32, rate).finally(() => { Math.random = random; });
       const d = b.getChannelData(0);
       const power = (midi, from) => { // Goertzel in quarter seconds: wide enough for detuned strings, too wide for the bass
         const n = midi < 36 ? rate : rate / 4;

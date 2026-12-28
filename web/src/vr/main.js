@@ -577,7 +577,9 @@ class App {
   frame(time, frame) {
     if (!frame && !this.onScreen) return; // scrolled out of the page around it
     // After a pause (headset off, system menu) carry on without a jump.
-    const dt = Math.min(0.05, Math.max(0, (time - this.last) / 1000));
+    const passed = Math.max(0, (time - this.last) / 1000);
+    const dt = Math.min(0.05, passed);
+    this.pulling = Math.min(0.25, passed); // a focus pull keeps time with its square on a slow machine, too
     this.last = time;
     const session = frame && this.renderer.xr.getSession();
     if (session) {
@@ -639,7 +641,7 @@ class App {
     }
     if (this.pull < 1) {
       // Even steps on a lens's focus ring are even steps in 1 / distance.
-      this.pull = Math.min(1, this.pull + dt / PULL);
+      this.pull = Math.min(1, this.pull + (dt && this.pulling) / PULL);
       const k = this.pull ** 2 * (3 - 2 * this.pull);
       // The ring turns with the pull, further for a longer one.
       this.ring = ((6 * this.pull * (1 - this.pull)) / PULL) * (0.45 + 0.55 * Math.min(1, Math.abs(Math.log(want / this.pullFrom)) * 4));
