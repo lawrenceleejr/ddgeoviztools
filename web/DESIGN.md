@@ -165,7 +165,7 @@ github-pages → Deployment branches**.
 
 ## MAIA in VR (`/vr/`)
 
-A second page on the same stack, built for the Quest's mobile GPU. It shares
+A second page on the same stack, built for a headset's mobile GPU. It shares
 the palette and typefaces and nothing else: the exploded view's materials and
 1.9 M triangles are far over what a headset can draw twice, 90 times a second.
 
@@ -185,8 +185,8 @@ the palette and typefaces and nothing else: the exploded view's materials and
   rose gold for positive, platinum for negative, silver for neutral, champagne
   for hits (volume ∝ energy). A hidden stretch of track is drawn faint, because
   a gap would read as a break. Labels are one size of type in one column, with a
-  hairline to each part; vertex and beam pipe appear only up close. The panel is text, with
-  no boxes.
+  hairline to each part; vertex and beam pipe appear only up close. The panel is text;
+  only the buttons pressed repeatedly (previous, next, pause) have an outline.
 - **The USMCC mark** (`public/vr/usmcc.png`) is the collaboration's own white
   logo from muoncollider.us/resources, with its empty margin trimmed. It is on the
   page, the panel and the app icon.
@@ -199,6 +199,10 @@ the palette and typefaces and nothing else: the exploded view's materials and
 - **Event metal mirrors its surroundings.** Each reflection either leaves
   through the opening and finds the lights, or meets the blue of the trackers
   and the copper of the coil.
+- **The page's options are a sheet of glass** that rises over the detector: the
+  picture behind it blurred by the browser, and a tile of fine grain for a matte surface.
+- **A tap pulls the focus** to what is under the finger, read from the depth of the
+  last picture, in 1.3 s of even steps in 1 / distance. It then stays on that spot.
 - **Depth of field is for the page only** (`src/vr/lens.js`), with bloom and a
   vignette. In a headset the eye does the focusing, and a blur it did not ask
   for is uncomfortable. The page drops the lens by itself if frames take longer

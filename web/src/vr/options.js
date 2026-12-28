@@ -1,5 +1,5 @@
 // The page's own options, for a laptop or a phone: everything the in-headset
-// panel does, plus what only a flat screen needs. Text and hairlines, no boxes.
+// panel does, plus what only a flat screen needs. Text and hairlines.
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -17,10 +17,33 @@ const VIEWS = {
   'The tunnel': [7.5, 3.4, 27],
 };
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** The surface of matte glass: a small tile of fine grain, white and black of
+ *  low opacity, two dots to a pixel. Each dot is softened by its neighbours
+ *  across the edges too, so the tile repeats unseen. */
+function matte(size = 256) {
+  const h = Float32Array.from({ length: size * size }, () => Math.random() - 0.5);
+  const at = (x, y) => h[((y + size) % size) * size + ((x + size) % size)];
+  const canvas = el('canvas', { width: size, height: size });
+  const c = canvas.getContext('2d');
+  const img = c.createImageData(size, size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const v = (at(x, y) * 2 + at(x + 1, y) + at(x - 1, y) + at(x, y + 1) + at(x, y - 1)) / 3;
+    const k = (y * size + x) * 4;
+    img.data.fill(v > 0 ? 255 : 0, k, k + 3);
+    img.data[k + 3] = Math.abs(v) * (v > 0 ? 15 : 26);
+  }
+  c.putImageData(img, 0, 0);
+  return `url(${canvas.toDataURL()})`;
+}
+
 export class Options {
   constructor(app) {
     this.app = app;
     this.root = $('options');
+    this.root.style.setProperty('--glass', matte());
+    this.dragging(this.root.querySelector('.top'));
 
     $('cuts').append(...[0, 45, 90, 135, 180].map((d) => el('button', { textContent: `${d}°`, value: d, onclick: () => app.setCut(d) })));
 
@@ -64,14 +87,44 @@ export class Options {
       if (e.key === 'o' && !document.documentElement.classList.contains('embed')) this.toggle();
       if (e.key === 'f') app.fullScreen();
       if (e.key === 'm') app.music.toggle();
+      if (e.key === 'r') app.resetCamera();
     });
   }
 
-  get isOpen() { return !this.root.hidden; }
+  isOpen = false;
+
+  /** On a phone the sheet can be pulled down by its top. */
+  dragging(top) {
+    let from = null;
+    const by = (e) => Math.max(0, e.clientY - from);
+    top.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button') || !e.isPrimary || this.root.offsetWidth < innerWidth) return;
+      from = e.clientY;
+      top.setPointerCapture(e.pointerId);
+      this.root.style.transition = 'none';
+    });
+    top.addEventListener('pointermove', (e) => { if (from !== null) this.root.style.transform = `translateY(${by(e)}px)`; });
+    const drop = (e) => {
+      if (from === null) return;
+      const far = e.type === 'pointerup' && by(e) > 70;
+      from = null;
+      this.root.style.transition = this.root.style.transform = '';
+      if (far) this.toggle(false);
+    };
+    top.addEventListener('pointerup', drop);
+    top.addEventListener('pointercancel', drop);
+  }
 
   toggle(on = !this.isOpen) {
     if (on === this.isOpen || (on && this.app.tour.on)) return;
-    this.root.hidden = !on;
+    this.isOpen = on;
+    clearTimeout(this.leaving);
+    this.root.inert = !on;
+    if (on) {
+      this.root.hidden = false;
+      this.root.offsetHeight; // laid out below the edge first, so that it has somewhere to rise from
+    } else this.leaving = setTimeout(() => { this.root.hidden = true; }, calm.matches ? 0 : 340);
+    this.root.classList.toggle('up', on);
     document.body.classList.toggle('options', on);
     $('open').setAttribute('aria-expanded', on);
     $('copied').textContent = '';
@@ -87,8 +140,8 @@ export class Options {
       return innerWidth > innerHeight ? [-box.right, 0, 0] : [0, innerHeight - box.top, document.querySelector('.title').getBoundingClientRect().bottom];
     }
     if (!this.isOpen) return [0, 0, 0];
-    const { width, height } = this.root.getBoundingClientRect();
-    return width < innerWidth - 1 ? [width, 0, 0] : [0, height, 0];
+    const { offsetWidth: width, offsetHeight: height } = this.root; // where it will stand, not where it is on its way
+    return width < innerWidth - 1 ? [width + 12, 0, 0] : [0, height, document.querySelector('.title').getBoundingClientRect().bottom];
   }
 
   sync() {

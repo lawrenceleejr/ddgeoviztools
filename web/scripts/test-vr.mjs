@@ -226,7 +226,7 @@ const tests = {
       for (let i = 0; i < n; i++) {
         if (tour.i !== i) return `stop ${i} did not follow by itself`;
         tour.t = tour.stop.time / 2; tour.pose(0);
-        out.push({ head: document.getElementById('t-head').textContent, shown: ids.filter((_, k) => u.uShow.value[k]), apart: ids.filter((_, k) => u.uApart.value[k] && u.uShow.value[k]), event: app.events[app.eventIndex].view.visible,
+        out.push({ head: document.getElementById('t-head').textContent, shown: ids.filter((_, k) => u.uShow.value[k]), apart: ids.filter((_, k) => u.uApart.value[k] && u.uShow.value[k]), event: app.events[app.eventIndex].view.visible, lit: [...u.uLit.value],
           fits: ['t-head', 't-text', 't-end', 't-next'].every((id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.width > 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }) });
         tour.t = tour.stop.time - 0.001; tour.step(0.002);
       }
@@ -238,6 +238,8 @@ const tests = {
     check(seen.out[1].shown.join() === 'beampipe,vertex' && seen.out[1].apart.join() === 'beampipe,vertex', JSON.stringify(seen.out[1]));
     check(seen.out[6].shown.length === 7 && seen.out[6].apart.join() === 'hcal', JSON.stringify(seen.out[6]));
     check(seen.out[9].apart.join() === 'nozzle,ecal,hcal,yoke', JSON.stringify(seen.out[9]));
+    const [, , , , , , , , nozzles] = seen.out; // on their own: lit, over a dim detector
+    check(nozzles.apart.join() === 'nozzle' && nozzles.lit[1] > 1.5 && nozzles.lit.every((v, k) => k === 1 || v < 0.2), JSON.stringify(nozzles));
     check(seen.out[10].event && seen.out[10].shown.length === 9 && !seen.out[10].apart.length && !seen.out[5].event, JSON.stringify(seen.out[10]));
     const after = await page.evaluate(state);
     check(JSON.stringify(after) === JSON.stringify(before), `left behind: ${JSON.stringify([before, after])}`);
@@ -661,6 +663,83 @@ const tests = {
     clean(page);
   },
 
+  async 'a thumb works the sliders and buttons on a phone'() {
+    const page = await open({ phone: true });
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
+    const at = (id) => page.evaluate((i) => { const e = document.getElementById(i); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, knob: b.left + 15 + ((e.value - e.min) / (e.max - e.min)) * (b.width - 30), value: Number(e.value) }; }, id);
+    const got = { cut: () => page.evaluate(() => app.cut), volume: () => page.evaluate(() => Math.round(app.music.volume * 100)) };
+    for (const id of ['cut', 'volume']) {
+      const b = await at(id);
+      check(b.h >= 44 && b.w >= 150, `${id} is ${b.w} × ${b.h}`);
+      // Beside the knob and near the edge of the control: nothing jumps, then it follows.
+      await touch('touchStart', [b.knob + 20, b.y + 4]);
+      check((await at(id)).value === b.value, `${id} jumped when touched`);
+      for (const f of [0.3, 0.6, 1]) await touch('touchMove', [b.knob + 20 - f * (b.knob - b.x - 15), b.y - 30]);
+      await touch('touchEnd');
+      check((await at(id)).value === 0 && await got[id]() === 0, `${id} did not follow the thumb`);
+      // Far from the knob: it comes to the finger.
+      await touch('touchStart', [b.x + b.w - 8, b.y + b.h - 4]);
+      await touch('touchEnd');
+      const max = id === 'cut' ? 180 : 100;
+      check((await at(id)).value === max && await got[id]() === max, `${id} did not come to the finger`);
+      await touch('touchMove', [b.x + 20, b.y + 10]).catch(() => {});
+      check((await at(id)).value === max, `${id} moved after it was let go`);
+    }
+    const sizes = (ids) => page.evaluate((list) => list.map((i) => { const b = document.getElementById(i).getBoundingClientRect(); return [i, b.width, b.height, b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight]; }), ids);
+    for (const [i, w, h, inside] of await sizes(['prev', 'next'])) check(w > 120 && h >= 44 && inside, `${i} is ${w} × ${h}`);
+    await page.tap('#next');
+    check(await page.evaluate(() => app.eventIndex === 1), 'next event');
+    await page.tap('#explore');
+    for (const [i, w, h, inside] of await sizes(['t-back', 't-play', 't-next', 't-end'])) check(w > 55 && h >= 44 && inside, `${i} is ${w} × ${h}`);
+    await page.tap('#t-next');
+    check(await page.evaluate(() => app.tour.i === 1), 'next stop');
+    clean(page);
+  },
+
+  async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
+    const page = await open({ phone: true, query: '?lens' });
+    const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far
+      const { camera } = app; camera.updateMatrixWorld();
+      const v = camera.position.clone().set(...q);
+      const z = -v.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      v.project(camera);
+      return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, z };
+    }, p);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
+    const tap = async (at) => { await touch('touchStart', [at.x, at.y]); await touch('touchEnd'); };
+    await page.evaluate(() => { app.detector.visible = true; app.hold(); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }); // the camera stands still
+    const home = await page.evaluate(() => app.camera.position.toArray());
+    // The lower cut face of the HCal, on the side near the camera and on the far side.
+    for (const p of [[3, 0, 2.2], [3, 0, -2.2]]) {
+      const at = await spot(p);
+      await page.evaluate(() => { app.pulled = []; const { render } = app.lens; app.lens.render = function (r, s, c, f, a) { app.pulled.push(f); return render.call(this, r, s, c, f, a); }; });
+      const before = await page.evaluate(() => { app.subjectBefore = app.subject; return app.focus; });
+      await tap(at);
+      await page.waitForFunction(() => app.subject !== app.subjectBefore && app.pull === 1);
+      const r = await page.evaluate(() => ({ focus: app.focus, steps: app.pulled }));
+      near(r.focus, at.z, 0.35, `focus after a tap at ${p}`);
+      const between = r.steps.filter((f) => Math.abs(f - before) > 0.05 && Math.abs(f - r.focus) > 0.05);
+      check(between.length >= 3, `the focus jumped: ${r.steps.map((f) => f.toFixed(1))}`);
+    }
+    // It stays on its subject while the camera turns; a drag chooses nothing.
+    const kept = await page.evaluate(() => app.subject.toArray().join());
+    await touch('touchStart', [200, 330]);
+    for (let k = 1; k <= 5; k++) await touch('touchMove', [200 + 20 * k, 330]);
+    await touch('touchEnd');
+    await page.waitForTimeout(500);
+    const turned = await page.evaluate(() => { const v = app.camera.position.clone(); app.camera.updateMatrixWorld(); return { kept: app.subject.toArray().join(), focus: app.focus, z: -app.subject.clone().applyMatrix4(app.camera.matrixWorldInverse).z, at: v.toArray() }; });
+    check(turned.kept === kept, 'a drag changed the subject');
+    near(turned.focus, turned.z, 0.3, 'focus while turning');
+    check(Math.hypot(...turned.at.map((v, i) => v - home[i])) > 1, 'the drag did not turn the camera');
+    await page.tap('#reset');
+    await page.waitForFunction(() => !app.glide);
+    const back = await page.evaluate(() => ({ at: app.camera.position.toArray(), subject: app.subject, target: app.orbit.target.length() }));
+    check(Math.hypot(...back.at.map((v, i) => v - home[i])) < 0.05 && !back.subject && back.target < 1e-6, `not back: ${JSON.stringify(back)} from ${home}`);
+    clean(page);
+  },
+
   async 'the options change the picture, on a laptop and on a phone'() {
     for (const phone of [false, true]) {
       const page = await open({ phone });
@@ -675,6 +754,7 @@ const tests = {
       await press('#full');
       await page.waitForFunction(() => !document.fullscreenElement);
       await press('#open');
+      await page.waitForFunction(() => { const e = document.getElementById('options'); return e.getAnimations().length === 0 && e.classList.contains('up'); });
       const seen = await page.evaluate(() => { const b = document.getElementById('options').getBoundingClientRect(); return { b: [b.left, b.top, b.right, b.bottom], w: innerWidth, h: innerHeight, off: app.camera.view?.enabled, focus: document.activeElement.id }; });
       check(seen.b[0] >= 0 && seen.b[1] >= 0 && seen.b[2] <= seen.w + 0.5 && seen.b[3] <= seen.h + 0.5, `options off the screen: ${JSON.stringify(seen)}`);
       check(seen.off && seen.focus === 'close', 'the detector did not make room, or focus was left behind');
@@ -699,7 +779,20 @@ const tests = {
       check(/^MAIA event 3\.png$/.test(download.suggestedFilename()), 'saved picture');
       check(await get(() => { const t = document.getElementById('snippet').value; return t.includes(`src="${location.origin}`) && t.includes('?embed"'); }), 'snippet address');
       await press('#close');
-      check(await get(() => document.getElementById('options').hidden && !app.camera.view?.enabled), 'close');
+      await page.waitForFunction(() => document.getElementById('options').hidden);
+      check(await get(() => !app.options.isOpen && !app.camera.view?.enabled), 'close');
+      if (phone) { // pulled down by its top
+        await press('#open');
+        await page.waitForFunction(() => document.getElementById('options').getBoundingClientRect().bottom <= innerHeight + 0.5);
+        const cdp = await page.context().newCDPSession(page);
+        const y = await get(() => document.querySelector('#options .top').getBoundingClientRect().top + 12);
+        const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((v) => ({ x: 195, y: v, id: 0 })) });
+        await touch('touchStart', y);
+        for (const d of [30, 70, 120]) await touch('touchMove', y + d);
+        await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.getElementById('options')).transform).f > 100); // it follows the finger
+        await touch('touchEnd');
+        await page.waitForFunction(() => document.getElementById('options').hidden && !app.options.isOpen);
+      }
       clean(page);
     }
   },

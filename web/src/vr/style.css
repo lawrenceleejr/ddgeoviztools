@@ -10,7 +10,7 @@ header { top: max(24px, env(safe-area-inset-top)); }
 footer { bottom: max(20px, env(safe-area-inset-bottom)); }
 header > *, footer > * { max-width: 60ch; }
 header button, footer button, footer label { pointer-events: auto; }
-body.options footer { right: 384px; }
+body.options footer { right: 408px; }
 h1 b { font-weight: 700; }
 h1 { font: 300 clamp(26px, 6.4vw, 41px)/1.05 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02em; }
 .title { display: flex; align-items: center; gap: 18px; }
@@ -25,6 +25,14 @@ button, .row a {
   text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 6px;
 }
 button:hover { text-decoration-color: #fff; }
+/* The buttons pressed again and again have an edge to aim at. */
+.key, #tour .key {
+  min-height: 48px; min-width: 88px; margin-right: 4px; padding: 0 18px; white-space: nowrap; touch-action: manipulation;
+  text-decoration: none; background: rgba(28, 26, 25, 0.72); border: 1px solid rgba(255, 255, 255, 0.32); border-radius: 8px;
+}
+#next { margin-right: 24px; }
+.key:active:enabled { background: rgba(245, 238, 230, 0.26); }
+@media (hover: hover) { .key:hover:enabled { border-color: #f5eee6; } }
 :focus-visible, .file:focus-within { outline: 2px solid #f5eee6; outline-offset: 4px; }
 .enter button { font-size: 24px; }
 [hidden] { display: none !important; }
@@ -38,25 +46,48 @@ footer input { pointer-events: auto; }
 small { font-size: 9px; color: #a89f96; white-space: nowrap; }
 small a { color: inherit; pointer-events: auto; padding: 8px 0; text-underline-offset: 3px; text-decoration-color: rgba(255, 255, 255, 0.35); }
 footer small { position: absolute; right: 0; bottom: 12px; }
-#volume { width: 90px; }
-input[type='range'] { accent-color: #f5eee6; width: 150px; }
+/* The whole 48 px of height takes hold of the slider (slider.js). */
+input[type='range'] {
+  --knob: 18px; --at: 0.5; --line: linear-gradient(#f5eee6, #f5eee6) 0 50% / calc(var(--knob) / 2 + var(--at) * (100% - var(--knob))) 3px no-repeat, linear-gradient(rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.28)) 0 50% / 100% 3px no-repeat;
+  -webkit-appearance: none; appearance: none; width: 150px; height: 48px; margin: 0; background: var(--line); cursor: pointer; touch-action: none;
+}
+#volume { width: 110px; }
+input[type='range']::-webkit-slider-runnable-track { height: 48px; background: none; }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: var(--knob); height: var(--knob); margin-top: calc(24px - var(--knob) / 2); border: 0; border-radius: 50%; background: #f5eee6; }
+input[type='range']::-moz-range-track { height: 48px; background: none; }
+input[type='range']::-moz-range-thumb { width: var(--knob); height: var(--knob); border: 0; border-radius: 50%; background: #f5eee6; }
+input[type='range'].held::-webkit-slider-thumb { box-shadow: 0 0 0 8px rgba(245, 238, 230, 0.22); }
+input[type='range'].held::-moz-range-thumb { box-shadow: 0 0 0 8px rgba(245, 238, 230, 0.22); }
 output { font: 400 15px 'IBM Plex Mono', monospace; min-width: 4ch; }
 .file { cursor: pointer; font-weight: 500; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 6px; }
 .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 
-/* Options: a column beside the detector, or a sheet below it on a phone. */
+/* Options: a sheet of matte glass that comes up, beside the detector or, on a
+   phone, below it. The texture is a tile made in options.js. */
 #options {
-  position: fixed; z-index: 2; top: 0; right: 0; bottom: 0; width: 360px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
-  padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) 24px;
-  background: rgba(10, 10, 11, 0.88); font-size: 15px; scrollbar-width: thin; scrollbar-color: #4a4540 transparent;
+  position: fixed; z-index: 2; top: 12px; right: 12px; bottom: 12px; width: 372px; display: flex; flex-direction: column; overflow: hidden;
+  padding-right: env(safe-area-inset-right); border-radius: 20px; font-size: 15px;
+  background: var(--glass), linear-gradient(rgba(74, 66, 59, 0.42), rgba(26, 23, 21, 0.58)); background-size: 128px, auto;
+  -webkit-backdrop-filter: blur(30px) saturate(1.5) brightness(0.8); backdrop-filter: blur(30px) saturate(1.5) brightness(0.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 16px 60px rgba(0, 0, 0, 0.45);
+  transform: translateY(calc(100% + 24px)); transition: transform 0.32s cubic-bezier(0.3, 0, 0.8, 0.4);
 }
-#options .top { display: flex; justify-content: space-between; align-items: baseline; }
+#options.up { transform: none; transition: transform 0.46s cubic-bezier(0.2, 0.9, 0.25, 1); }
+@media (prefers-reduced-motion: reduce) { #options, #options.up { transition: none; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { #options { background-color: rgba(10, 10, 11, 0.9); } }
+#options .scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 24px max(24px, env(safe-area-inset-bottom));
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+#options .top { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 24px 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.16); }
 #options .top button { margin: 0; }
 h2 { font: 300 28px/1.1 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02em; }
 h3, th { font: 400 15px/1.5 Inter, sans-serif; color: #a89f96; text-align: left; }
-#options section { border-top: 1px solid rgba(255, 255, 255, 0.14); padding: 12px 0 8px; }
+#options section { padding: 12px 0 8px; }
+#options section + section { border-top: 1px solid rgba(255, 255, 255, 0.16); }
 #options button, #options .row a { font-size: 15px; margin-right: 12px; padding: 10px 0; }
-#options .dim, #options .dim a { font-size: 13px; color: #a89f96; }
+#options .dim, #options .dim a { font-size: 13px; }
+#options .dim, #options .dim a, #options h3, #options th, #options td + td, #options [aria-pressed='false'] { color: #c9c0b7; }
 #options table { width: 100%; border-collapse: collapse; }
 #options td { padding: 0; }
 #options th + th, #options td + td { text-align: right; width: 58px; }
@@ -74,19 +105,32 @@ textarea {
   font: 400 12px/1.5 'IBM Plex Mono', monospace; -webkit-user-select: text; user-select: text;
 }
 @media (pointer: coarse) {
+  input[type='range'] { --knob: 30px; }
   #options td button, .checks label { min-height: 44px; }
   textarea { font-size: 16px; } /* smaller type makes iOS zoom the page on focus */
 }
+@media (max-width: 1320px) { footer small { position: static; } }
 @media (max-width: 700px) {
-  footer small { position: static; }
+  /* Everything to the full width of the phone. */
+  footer .row { row-gap: 4px; margin-top: 8px; }
+  footer .key { flex: 1 1 40%; margin: 0; }
+  .cut { flex: 1 1 100%; margin: 0; }
+  .cut input { flex: 1; min-width: 0; }
+  .pair { flex: 1 1 100%; margin-right: 0; }
+  .pair input { flex: 1; min-width: 0; }
+  #open, #reset, #full { margin-right: 16px; }
 }
 @media (max-width: 700px) and (orientation: portrait) {
-  #options { top: auto; left: 0; width: auto; height: 56vh; height: 56dvh; padding-top: 12px; background: rgba(10, 10, 11, 0.94); }
+  #options { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 56vh; height: 56dvh; border-radius: 20px 20px 0 0; }
+  #options .top { position: relative; padding-top: 20px; touch-action: none; }
+  #options .top::before { content: ''; position: absolute; top: 8px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: rgba(255, 255, 255, 0.45); }
   body.options footer, body.options .enter, body.options #noxr, body.options #session { display: none; }
 }
 
+@media (max-height: 640px) { #noxr { display: none; } }
+
 /* The tour: words beside the detector, or below it on a phone. */
-#tour { position: fixed; z-index: 1; left: max(24px, env(safe-area-inset-left)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 62px); width: min(400px, 38vw); }
+#tour { position: fixed; z-index: 1; left: max(24px, env(safe-area-inset-left)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--foot, 48px) + 10px); width: min(400px, 38vw); }
 #tour h2 { font-size: clamp(24px, 3vw, 36px); margin: 4px 0 12px; text-wrap: balance; }
 #t-facts { display: grid; grid-template-columns: max-content 1fr; column-gap: 20px; margin-top: 14px; }
 #t-facts dt { color: #a89f96; font-size: 15px; }
@@ -95,9 +139,18 @@ textarea {
 #t-line button { flex: 1 1 0; min-width: 0; min-height: 32px; margin: 0; padding: 0; }
 #t-line button::before { content: ''; display: block; height: 1px; background: rgba(255, 255, 255, 0.3); }
 #t-line i { display: block; height: 2px; margin-top: -1px; background: #f5eee6; transform: scaleX(0); transform-origin: left; }
-#tour .row button { margin-right: 16px; }
+#tour .row { margin-top: 4px; }
+#tour .key { min-width: 76px; padding: 0 12px; margin: 0; }
+#tour #t-end { margin: 0 0 0 8px; }
+@media (max-height: 640px) and (min-aspect-ratio: 1/1) { #t-text { font-size: 14px; } #tour h2 { font-size: 24px; margin: 0 0 6px; } }
 #tour button:disabled { color: #a89f96; text-decoration-color: transparent; cursor: default; }
+#tour .key:disabled { border-color: rgba(255, 255, 255, 0.14); }
 .touring .enter, .touring #noxr, .touring #session, .touring footer > p:first-child, .touring #prev, .touring #next, .touring footer label, .touring #open { display: none; }
+@media (max-width: 700px) {
+  #tour .row .key { flex: 1 1 0; min-width: 0; padding: 0 6px; margin: 0; }
+  #tour #t-end { margin: 0 0 0 8px; }
+  .touring .pair { flex: 1 1 130px; margin-right: 16px; }
+}
 @media (max-aspect-ratio: 1/1) {
   #tour { right: 24px; width: auto; }
   #t-text { font-size: 15px; }
@@ -105,7 +158,9 @@ textarea {
   #t-facts, #t-line { margin-top: 8px; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) { /* a phone on its side */
-  #tour { bottom: 48px; width: 44vw; }
+  footer small { position: absolute; }
+  #tour { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); width: 44vw; }
+  .touring footer { bottom: max(8px, env(safe-area-inset-bottom)); }
   #tour h2 { font-size: 20px; margin: 0 0 4px; }
   #t-text { font-size: 13px; }
   #t-facts { display: none; }

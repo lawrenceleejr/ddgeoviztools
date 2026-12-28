@@ -27,7 +27,7 @@ const sections = chapters.map((c) => {
          <p>Geometry: MAIA_260530, DD4hep compact → GDML → GLTF with
          <a href="https://github.com/lawrenceleejr/ddgeoviztools">ddgeoviztools</a>.<br/>
          Rendered live in WebGL from 90 meshopt-compressed parts (4.7 MB). Materials follow the Blender pipeline palette.<br/>
-         <a href="vr/">Walk through it in VR</a>, in the browser of a Meta Quest.</p>
+         <a href="vr/">Walk through it in VR</a>, in the browser of a VR headset.</p>
        </div>`
     : `<div class="copy">
          ${c.eyebrow ? `<p class="eyebrow">${c.eyebrow}</p>` : ''}

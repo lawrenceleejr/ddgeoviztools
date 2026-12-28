@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadDetector, Detector } from './detector.js';
 import { EventView, parseEvent } from './event.js';
 import { Labels } from './labels.js';
+import { slider, fill } from './slider.js';
 import { Panel } from './panel.js';
 import { Input } from './input.js';
 import { FrameStats } from './stats.js';
@@ -25,6 +26,9 @@ const VOID = new Color('#0a0a0b');
 const OVERLAY = 3; // layer of the labels, which the lens must not blur
 const coarse = matchMedia('(pointer: coarse)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const PULL = 1.3; // s, a focus pull after a tap
+const TIP = 7; // px, how far a fingertip reaches
+const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
 const RISE = 1.5;
 const FLAT_FLOOR = -5.98; // the page shows the whole detector; in VR the floor is where you stand
@@ -32,6 +36,7 @@ const query = new URLSearchParams(location.search);
 const embedded = query.has('embed'); // a small view inside someone else's page
 const $ = (id) => document.getElementById(id);
 const _v = new Vector3();
+const _w = new Vector3();
 const _s = new Spherical();
 const _m = new Matrix4();
 
@@ -129,6 +134,7 @@ class App {
     this.orbit.autoRotate = !calm.matches;
     this.orbit.autoRotateSpeed = 0.25;
     this.orbit.addEventListener('start', () => { this.hold(); });
+    this.tapping(canvas);
     this.options = new Options(this);
     this.setCut(90);
     this.setWorld('life');
@@ -148,6 +154,7 @@ class App {
     for (const h of this.input.hands) h.ray.visible = true;
     this.draw(false);
     this.draw(this.lensOn);
+    if (this.lensOn) await this.lens.distance(this.renderer, 0.5, 0.5, 0.01);
     for (const h of this.input.hands) h.ray.visible = false;
     this.panel.visible = false;
     this.showCurrent();
@@ -168,6 +175,8 @@ class App {
     $('cut').oninput = (e) => this.setCut(Number(e.target.value));
     $('music').onclick = () => this.music.toggle();
     $('volume').oninput = (e) => this.music.set({ volume: Number(e.target.value) / 100 });
+    slider($('cut'));
+    slider($('volume'));
     $('file').onchange = (e) => this.openFiles([...e.target.files]).finally(() => { e.target.value = ''; });
     $('explore').onclick = () => this.tour.start();
     $('t-back').onclick = () => this.tour.go(this.tour.i - 1);
@@ -206,6 +215,7 @@ class App {
     const root = document.documentElement;
     const can = document.fullscreenEnabled;
     $('full').hidden = !can;
+    $('reset').onclick = () => this.resetCamera();
     $('full').onclick = $('bigger').onclick = () => this.fullScreen();
     if (!can) $('bigger').textContent = 'Open';
     document.addEventListener('fullscreenchange', () => {
@@ -241,6 +251,7 @@ class App {
     if (!this.music) return;
     $('music').setAttribute('aria-pressed', this.music.playing);
     $('volume').value = Math.round(this.music.volume * 100);
+    fill($('volume'));
   }
 
   // ── tour ─────────────────────────────────────────────────────────────────
@@ -283,7 +294,7 @@ class App {
       this.studio.setPit(true);
       this.tourScene(1, 0, true);
       if (xr) this.place(this.scaleName);
-      else { this.orbit.minDistance = 0.3; this.view([13.6, 7.2, 10.2]); this.orbit.autoRotate = this.tour.saved.spin && !calm.matches; this.held = false; }
+      else { this.orbit.minDistance = 0.3; this.view(HOME); this.orbit.autoRotate = this.tour.saved.spin && !calm.matches; this.held = false; }
     }
     this.resize();
     this.changed();
@@ -320,6 +331,42 @@ class App {
 
   // ── camera ───────────────────────────────────────────────────────────────
 
+  subject = null; // the point tapped, in metres, or null for the middle of the view
+  pull = 1; // how far a focus pull has come, 0..1
+  pullFrom = 0;
+
+  /** A tap that is not a drag or a pinch chooses what is sharp. */
+  tapping(canvas) {
+    const down = new Map();
+    let from = null;
+    canvas.addEventListener('pointerdown', (e) => {
+      down.set(e.pointerId, true);
+      from = down.size === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      down.delete(e.pointerId);
+      if (from && e.timeStamp - from.t < 400 && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 10 && this.lensOn) this.tap = { x: e.clientX, y: e.clientY };
+      from = null;
+    });
+    canvas.addEventListener('pointercancel', (e) => { down.delete(e.pointerId); from = null; });
+  }
+
+  /** Pull the focus to what is under the tap; past everything, back to the middle. */
+  async focusOn({ x, y }) {
+    this.tap = null;
+    const { camera } = this;
+    const [u, v] = [x / innerWidth, 1 - y / innerHeight];
+    const eye = camera.position.clone();
+    const ray = new Vector3(2 * u - 1, 2 * v - 1, 0.5).unproject(camera).sub(eye).normalize();
+    const along = ray.dot(camera.getWorldDirection(_w));
+    const glide = this.glide;
+    const z = await this.lens.distance(this.renderer, u, v, TIP / innerHeight).catch(() => NaN);
+    if (Number.isNaN(z) || this.glide !== glide) return; // the camera was sent elsewhere meanwhile
+    this.subject = Number.isFinite(z) ? eye.addScaledVector(ray, z / along) : null;
+    this.pullFrom = this.focus;
+    this.pull = 0;
+  }
+
   /** Someone has taken the camera. */
   hold() { this.tour?.play(false); this.orbit.autoRotate = false; this.held = true; this.glide = null; this.options.sync(); }
 
@@ -331,7 +378,21 @@ class App {
     this.glideTo(to, _v.set(0, 0, 0), 0.9);
   }
 
+  /** Back to where the camera began, or to the view of this stop of the tour. */
+  resetCamera() {
+    if (this.tour.on) { this.tour.look(); return; }
+    this.view(HOME);
+    this.held = false;
+    this.orbit.autoRotate = !calm.matches;
+    this.options.sync();
+  }
+
   glideTo(at, target, time) {
+    this.subject = null;
+    // Spin left over from a swipe would carry the camera past where it is sent.
+    this.orbit.enableDamping = false;
+    this.orbit.update(0);
+    this.orbit.enableDamping = true;
     const to = at.clone();
     const end = target.clone();
     const from = new Spherical().setFromVector3(_v.copy(this.camera.position).sub(this.orbit.target));
@@ -394,6 +455,7 @@ class App {
 
   resize() {
     if (this.renderer.xr.isPresenting) return;
+    document.body.style.setProperty('--foot', `${document.querySelector('footer').offsetHeight}px`); // the tour's words stand on it
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.sizeLens();
@@ -529,11 +591,22 @@ class App {
     this.shadow.update(renderer);
     labels.uniforms.uFlat.value = renderer.xr.isPresenting ? 0 : 1;
     if (!lens) { renderer.render(scene, camera); return; }
-    const want = camera.position.distanceTo(this.orbit.target);
-    this.focus = this.focus && !calm.matches ? this.focus + (want - this.focus) * Math.min(1, dt * 1.6) : want;
+    let want = camera.position.distanceTo(this.orbit.target);
+    if (this.subject) {
+      const z = _v.copy(this.subject).sub(camera.position).dot(camera.getWorldDirection(_w));
+      if (z > 0.1) want = z; else this.subject = null; // the camera has passed it
+    }
+    if (this.pull < 1) {
+      // Even steps on a lens's focus ring are even steps in 1 / distance.
+      this.pull = Math.min(1, this.pull + dt / PULL);
+      const k = this.pull ** 2 * (3 - 2 * this.pull);
+      this.focus = 1 / ((1 - k) / this.pullFrom + k / want);
+    } else if (this.subject) this.focus = want;
+    else this.focus = this.focus && !calm.matches ? this.focus + (want - this.focus) * Math.min(1, dt * 1.6) : want;
     camera.layers.set(0);
-    this.aperture += ((this.tour.on ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
+    this.aperture += ((this.tour.on && !this.subject ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
     this.lens.render(renderer, scene, camera, this.focus, this.aperture);
+    if (this.tap) this.focusOn(this.tap);
     // Labels stay sharp: they are type, not scenery.
     camera.layers.set(OVERLAY);
     scene.background = null;
@@ -679,6 +752,7 @@ class App {
     this.labels.setCut(deg);
     this.labels.visible = this.showLabels && deg > 0 && !this.tour?.on;
     $('cut').value = deg;
+    fill($('cut'));
     $('cutval').textContent = `${deg}°`;
     this.changed();
   }

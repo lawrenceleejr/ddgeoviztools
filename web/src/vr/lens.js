@@ -95,6 +95,23 @@ void main() {
   gl_FragColor = vec4(tone(c), 1.0);
   gl_FragColor.rgb += grain();
 }`);
+    // How far away the nearest thing under a fingertip is, as a colour.
+    this.spot = new WebGLRenderTarget(1, 1, { depthBuffer: false });
+    this.probe = pass({ ...this.cam, uAt: { value: new Vector2() }, uTip: { value: new Vector2() } }, `
+uniform vec2 uAt, uTip; ${COC}
+void main() {
+  float z = uRange.y;
+  for (int x = -4; x <= 4; x++) for (int y = -4; y <= 4; y++) {
+    vec2 d = vec2(x, y) / 4.0;
+    if (dot(d, d) <= 1.0) z = min(z, dist(uAt + d * uTip));
+  }
+  // On one slanted surface the middle counts; only something in front of it, like
+  // a track, is taken from the side.
+  float m = dist(uAt);
+  if (m - z < 0.05 * m) z = m;
+  vec3 v = fract(min(z / uRange.y, 0.999999) * vec3(1.0, 255.0, 65025.0));
+  gl_FragColor = vec4(v - v.yzz * vec3(1.0 / 255.0, 1.0 / 255.0, 0.0), 1.0);
+}`);
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.quad = new Mesh(g, this.down);
@@ -119,6 +136,22 @@ void main() {
     this.blurY.uniforms.uPx.value.set(1 / gw, 1 / gh);
     this.print.uniforms.uAspect.value = w / h;
     this.height = h;
+  }
+
+  /** Distance along the view (m) to what the last picture shows at (x, y), given
+   *  in 0..1 from the bottom left, or Infinity. `tip`: radius of the finger, in heights. */
+  async distance(renderer, x, y, tip) {
+    const { uAt, uTip } = this.probe.uniforms;
+    uAt.value.set(x, y);
+    uTip.value.set(tip / this.print.uniforms.uAspect.value, tip);
+    this.quad.material = this.probe;
+    renderer.setRenderTarget(this.spot);
+    renderer.render(this.scene, this.camera);
+    renderer.setRenderTarget(null);
+    const far = this.cam.uRange.value.y;
+    const c = await renderer.readRenderTargetPixelsAsync(this.spot, 0, 0, 1, 1, new Uint8Array(4));
+    const z = (c[0] / 255 + c[1] / 65025 + c[2] / 16581375) * far;
+    return z > far * 0.99 ? Infinity : z;
   }
 
   /** `open`: how wide the aperture is, 1 for the full effect. */

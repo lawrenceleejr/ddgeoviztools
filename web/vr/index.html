@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0a0a0b" />
     <title>MAIA Detector Concept</title>
-    <meta name="description" content="The MAIA muon collider detector in 3D, with example collisions. It runs in the browser on a laptop, a phone or a Meta Quest headset." />
+    <meta name="description" content="The MAIA muon collider detector in 3D, with example collisions. It runs in the browser on a laptop, a phone or a VR headset." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="MAIA" />
@@ -19,7 +19,7 @@
     <script>if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');</script>
   </head>
   <body>
-    <canvas id="gl" aria-label="The MAIA detector with a collision event; drag to orbit"></canvas>
+    <canvas id="gl" aria-label="The MAIA detector with a collision event; drag to orbit, tap to focus"></canvas>
     <header>
       <div class="title">
         <a href="https://www.muoncollider.us/" target="_blank" rel="noopener"><img src="/vr/usmcc.png" width="52" height="64" alt="US Muon Collider Collaboration" /></a>
@@ -32,7 +32,7 @@
         <button id="vr" hidden>Enter VR</button>
         <button id="ar" hidden>View in your room</button>
       </p>
-      <p id="noxr" hidden>For VR, open this page in the browser on a Meta Quest.</p>
+      <p id="noxr" hidden>For VR, open this page in a VR headset.</p>
       <p id="session"></p>
     </header>
     <section id="tour" aria-label="Tour" hidden>
@@ -42,22 +42,24 @@
         <dl id="t-facts"></dl>
       </div>
       <div id="t-line"></div>
-      <p class="row"><button id="t-back">‹ Back</button><button id="t-play">Pause</button><button id="t-next">Next ›</button><button id="t-end">End tour</button></p>
+      <p class="row"><button id="t-back" class="key">‹ Back</button><button id="t-play" class="key">Pause</button><button id="t-next" class="key">Next ›</button><button id="t-end">End tour</button></p>
     </section>
     <footer>
       <p><span id="event"></span> <span id="source" class="dim"></span></p>
       <p class="row">
-        <button id="prev">‹ Previous</button>
-        <button id="next">Next ›</button>
-        <label>Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
+        <button id="prev" class="key">‹ Previous</button>
+        <button id="next" class="key">Next ›</button>
+        <label class="cut">Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
         <span class="pair"><button id="music" aria-label="Music" aria-pressed="false" title="Music (M)"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /><path class="off" d="M16 9.5l5 5M21 9.5l-5 5" /></svg></button><input id="volume" type="range" min="0" max="100" value="60" aria-label="Music volume" /></span>
         <button id="open" aria-expanded="false" aria-controls="options">Options</button>
+        <button id="reset">Reset camera</button>
         <button id="full">Full screen</button>
       </p>
       <p><small><a href="https://arxiv.org/abs/2502.00181" target="_blank" rel="noopener" title="The paper on the MAIA detector concept">arXiv:2502.00181</a> · Lawrence Lee (UTK)</small></p>
     </footer>
     <aside id="options" aria-label="Options" hidden>
       <div class="top"><h2>Options</h2><button id="close">Close</button></div>
+      <div class="scroll">
       <section>
         <table>
           <thead><tr><th scope="col">Event</th><th scope="col">tracks</th><th scope="col">GeV</th></tr></thead>
@@ -93,6 +95,7 @@
         <p class="row"><a href="https://arxiv.org/abs/2502.00181" target="_blank" rel="noopener">The MAIA paper</a></p>
         <p class="dim">Magnets: 10 TeV interaction region v09, from <a href="https://github.com/jchoi55/MINT" target="_blank" rel="noopener">MINT</a>.</p>
       </section>
+      </div>
     </aside>
     <p id="credit">
       <a href="https://maiavr.muoncollider.us/" target="_blank" rel="noopener">maiavr.muoncollider.us</a>

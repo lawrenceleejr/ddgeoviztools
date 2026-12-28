@@ -18,7 +18,7 @@ const WHERE = {
   solenoid: { at: [1.68, -1.8], row: 2.52 },
   outer: { at: [1.24, -1.5], row: 1.96 },
   inner: { at: [0.45, -1.2], row: 1.4 },
-  nozzle: { at: [0.36, -3.7], row: 0.84 },
+  nozzle: { at: [0.38, -3.7], row: 0.84 },
   vertex: { at: [0.085, -0.2], row: 0.3, near: true },
   beampipe: { at: [0.024, -0.36], row: 0.2, near: true },
 };

@@ -1,7 +1,7 @@
 {
- "version": "ab71d80cf4f5",
- "vertices": 153240,
- "indices": 263844,
+ "version": "92462a9c0d05",
+ "vertices": 151800,
+ "indices": 260964,
  "stride": 24,
  "extent": 6.2,
  "uMax": 128,
@@ -20,9 +20,9 @@
    "id": "nozzle",
    "label": "Nozzles",
    "rgb": [
-    128,
-    126,
-    124
+    156,
+    160,
+    166
    ]
   },
   {

@@ -46,7 +46,7 @@ const TAU = Math.PI * 2;
 // Hue follows the Blender palette, held back so the event carries the colour.
 const GROUPS = [
   { id: 'beampipe', label: 'Beam pipe', rgb: [196, 198, 202] },
-  { id: 'nozzle', label: 'Nozzles', rgb: [128, 126, 124] },
+  { id: 'nozzle', label: 'Nozzles', rgb: [156, 160, 166] },
   { id: 'vertex', label: 'Vertex', rgb: [128, 152, 190] },
   { id: 'inner', label: 'Inner tracker', rgb: [116, 140, 172] },
   { id: 'outer', label: 'Outer tracker', rgb: [104, 126, 156] },
@@ -57,8 +57,8 @@ const GROUPS = [
 ];
 const G = Object.fromEntries(GROUPS.map((g, i) => [g.id, i]));
 const COPPER = [178, 126, 96];
-const BCH = [186, 184, 180];
-const CLADDING = [150, 148, 146];
+const BCH = [212, 204, 184];
+const CLADDING = [156, 160, 166]; // tungsten too
 
 // ── reading ────────────────────────────────────────────────────────────────
 
@@ -197,11 +197,11 @@ function profileOf(tris) {
 
 // ── writing ────────────────────────────────────────────────────────────────
 
-const verts = []; // [x,y,z, nx,ny,nz, r,g,b,line, group,sector,neighbour, u]
+const verts = []; // [x,y,z, nx,ny,nz, r,g,b,line, group,sector,neighbour, u, layer]
 const index = [];
 
 function vertex(p, n, style, sector, neighbour, u, line) {
-  return verts.push([...p, ...n, ...style.rgb, line, style.group, sector, neighbour, u]) - 1;
+  return verts.push([...p, ...n, ...style.rgb, line, style.group, sector, neighbour, u, style.layer ?? 0]) - 1;
 }
 
 /**
@@ -209,7 +209,7 @@ function vertex(p, n, style, sector, neighbour, u, line) {
  * outline point; `line` is the fraction of a layer drawn as a dark line.
  * `polygon` builds a flat-sided barrel (r is then the apothem).
  */
-function revolve(outline, style, { segments = 72, u = () => 0, line = 0, polygon = 0 } = {}) {
+function revolve(outline, style, { segments = 72, u = () => 0, line = 0, polygon = 0, whole = false } = {}) {
   const N = polygon ? polygon * 2 : segments;
   if (N % SECTORS) throw new Error('segments must be a multiple of the sector count');
   let area = 0;
@@ -245,6 +245,8 @@ function revolve(outline, style, { segments = 72, u = () => 0, line = 0, polygon
       }
     }
   }
+
+  if (whole) return; // never cut open
 
   // Section faces: one per side of every sector boundary.
   const shape = loop.map(([r, z]) => new Vector2(r, z));
@@ -460,7 +462,20 @@ function build(name, prims) {
     for (const p of prims) rings(p, style('beampipe'));
   } else if (/^Nozzle/.test(name)) {
     const rgb = name.includes('BCH') ? BCH : name.includes('Cludding') ? CLADDING : undefined;
-    for (const p of prims) rings(p, style('nozzle', rgb));
+    // The first metre of the tungsten is wider than what follows, so the sleeves
+    // cannot pass it: it goes with the outer layer, whose cone it continues.
+    // Layers from the outside in: 0 cladding and tip, 1 polyethylene, 2 core.
+    const layer = rgb === CLADDING ? 0 : rgb === BCH ? 1 : 2;
+    for (const c of prims.flatMap(components)) {
+      const p = profileOf(c);
+      const put = (q, l) => revolve(q, { ...style('nozzle', rgb), layer: l }, { segments: 48, whole: true });
+      if (layer < 2) { put(p, layer); continue; }
+      const step = p.filter((q) => Math.abs(Math.abs(q[1]) - 1000) < 0.01).map((q) => q[0]).sort((a, b) => a - b);
+      if (step.length !== 3) throw new Error(`expected a step in the tungsten at 1 m, got radii ${step}`);
+      const on = (q) => Math.abs(Math.abs(q[1]) - 1000) < 0.01;
+      put(p.filter((q) => (on(q) ? q[0] !== step[1] : Math.abs(q[1]) < 1000)), 0);
+      put(p.filter((q) => (on(q) ? q[0] !== step[2] : Math.abs(q[1]) > 1000)), 2);
+    }
   } else {
     throw new Error(`${name}: unknown sub-detector — add it to build-vr-model.mjs`);
   }
@@ -481,7 +496,8 @@ for (const name of names) {
 // ── pieces ─────────────────────────────────────────────────────────────────
 // So that the tour can take the detector apart, each vertex says which piece
 // it moves with: 0 the barrel, 1 the −z end, 2 the +z end, 3… the barrel
-// layers of a tracker, inside out. It shares a byte with the sector.
+// layers of a tracker, inside out. A nozzle has 1 and 2 for its outer layer,
+// 3 and 4 for the next, 5 and 6 for its core. It shares a byte with the sector.
 const LAYERS = { vertex: [40, 62, 88], inner: [240, 450], outer: [1000, 1320] }; // radii between them, mm
 {
   const parent = verts.map((_, i) => i);
@@ -501,7 +517,7 @@ const LAYERS = { vertex: [40, 62, 88], inner: [240, 450], outer: [1000, 1320] };
   verts.forEach((v, i) => {
     const { z0, z1, r0 } = solids.get(find(i));
     const cuts = LAYERS[GROUPS[v[10]].id];
-    const piece = z1 <= 0 ? 1 : z0 >= 0 ? 2 : cuts ? 3 + cuts.filter((c) => r0 > c).length : 0;
+    const piece = v[10] === G.nozzle ? (v[2] < 0 ? 1 : 2) + 2 * v[14] : z1 <= 0 ? 1 : z0 >= 0 ? 2 : cuts ? 3 + cuts.filter((c) => r0 > c).length : 0;
     v[11] += 32 * piece;
   });
 }
