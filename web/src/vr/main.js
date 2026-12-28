@@ -607,7 +607,22 @@ class App {
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     if (!calm.matches) light.uTime.value += dt;
     this.events[this.eventIndex]?.view.update(dt);
+    this.ring = 0;
     this.draw(!session && this.lensOn, dt);
+    if (dt) this.sounds(dt, !!session);
+  }
+
+  /** Let the camera be heard: the ring for focus and zoom, the servo for a move of its own. */
+  sounds(dt, away) {
+    const now = [Math.log(this.orbit.getDistance()), this.orbit.getAzimuthalAngle(), this.orbit.getPolarAngle()];
+    const [zoom, turn, tilt] = now.map((v, i) => Math.abs(v - (this.stood?.[i] ?? v)));
+    this.stood = now;
+    const { foley } = this.music;
+    if (!foley) return;
+    const own = !!this.glide || this.gliding; // its last step counts
+    this.gliding = !!this.glide;
+    const servo = own && !calm.matches ? (zoom + Math.min(turn, 2 * Math.PI - turn) + tilt) / dt : 0;
+    if (away) foley.move(0, 0, dt); else foley.move(this.ring + (own ? 0 : (0.8 * zoom) / dt), servo, dt);
   }
 
   draw(lens, dt = 0) {
@@ -625,6 +640,8 @@ class App {
       // Even steps on a lens's focus ring are even steps in 1 / distance.
       this.pull = Math.min(1, this.pull + dt / PULL);
       const k = this.pull ** 2 * (3 - 2 * this.pull);
+      // The ring turns with the pull, further for a longer one.
+      this.ring = ((6 * this.pull * (1 - this.pull)) / PULL) * (0.45 + 0.55 * Math.min(1, Math.abs(Math.log(want / this.pullFrom)) * 4));
       this.focus = 1 / ((1 - k) / this.pullFrom + k / want);
     } else if (this.subject) this.focus = want;
     else this.focus = this.focus && !calm.matches ? this.focus + (want - this.focus) * Math.min(1, dt * 1.6) : want;

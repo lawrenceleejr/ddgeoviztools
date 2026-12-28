@@ -754,6 +754,48 @@ const tests = {
     clean(page);
   },
 
+  async 'the camera is heard when it moves by itself, focuses or zooms, and is quiet otherwise'() {
+    const page = await open({ query: '?lens' });
+    await page.evaluate(() => { app.hold(); });
+    await page.mouse.click(320, 200);
+    await page.waitForFunction(() => app.music.foley);
+    const heard = async (act) => {
+      await page.waitForFunction(() => app.pull === 1 && !app.glide && !app.tap);
+      await page.evaluate(() => { app.heard = []; const f = app.music.foley; f.move = function (r, s, ...a) { app.heard.push([r, s]); return Object.getPrototypeOf(f).move.call(this, r, s, ...a); }; });
+      await act();
+      await page.waitForTimeout(600);
+      await page.waitForFunction(() => app.pull === 1 && !app.glide && !app.tap);
+      return page.evaluate(() => [0, 1].map((k) => Math.max(0, ...app.heard.map((h) => h[k]))));
+    };
+    await page.waitForTimeout(400);
+    const still = await heard(() => {});
+    check(still[0] < 0.01 && still[1] < 0.01, `heard at rest: ${still}`);
+    const pull = await heard(() => page.evaluate(() => { app.pullFrom = app.focus * 2; app.pull = 0; }));
+    check(pull[0] > 0.4 && pull[1] === 0, `focus: ${pull}`);
+    const zoom = await heard(async () => { await page.mouse.move(320, 200); for (let k = 0; k < 3; k++) { await page.mouse.wheel(0, -200); await page.waitForTimeout(60); } });
+    check(zoom[0] > 0.1 && zoom[1] === 0, `zoom: ${zoom}`);
+    // The emulated visitor asks for less movement, so say what a glide would do.
+    const wave = await page.evaluate(async () => {
+      const rate = 24000;
+      const ctx = new OfflineAudioContext(1, rate * 6, rate);
+      const f = new (Object.getPrototypeOf(app.music.foley).constructor)(ctx);
+      f.out.gain.value = 1;
+      for (let t = 0; t < 6; t += 1 / 60) {
+        const bump = (a, b) => (t > a && t < b ? Math.sin((Math.PI * (t - a)) / (b - a)) : 0);
+        f.move(bump(1, 2.3), bump(3.2, 5), 1 / 60, t);
+      }
+      const d = (await ctx.startRendering()).getChannelData(0);
+      const level = (a, b) => { let s = 0; for (let i = a * rate | 0; i < b * rate; i++) s += d[i] * d[i]; return 10 * Math.log10(s / ((b - a) * rate) + 1e-12); };
+      return { rest: level(0, 0.9), ring: level(1.2, 2.1), between: level(2.8, 3.1), servo: level(3.7, 4.5), after: level(5.5, 6), peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
+    });
+    check(wave.rest < -80 && wave.between < -65 && wave.after < -65, `not quiet at rest: ${JSON.stringify(wave)}`);
+    check(wave.ring > -50 && wave.servo > -50 && wave.ring < -28 && wave.servo < -28 && wave.peak < 0.15, `level: ${JSON.stringify(wave)}`);
+    await page.click('#music');
+    await page.waitForFunction(() => app.music.quick.state === 'suspended');
+    clean(page);
+    return `ring ${wave.ring.toFixed(0)} dB, servo ${wave.servo.toFixed(0)} dB`;
+  },
+
   async 'the options change the picture, on a laptop and on a phone'() {
     for (const phone of [false, true]) {
       const page = await open({ phone });

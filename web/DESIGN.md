@@ -203,6 +203,9 @@ the palette and typefaces and nothing else: the exploded view's materials and
   picture behind it blurred by the browser, and a tile of fine grain for a matte surface.
 - **A tap pulls the focus** to what is under the finger, read from the depth of the
   last picture, in 1.3 s of even steps in 1 / distance. It then stays on that spot.
+- **The camera is heard, barely** (`src/vr/foley.js`): the rub and clicks of a lens
+  ring for focus and zoom, a small servo when the page moves the camera. Both are
+  synthesised, and follow the speed of the movement frame by frame.
 - **Depth of field is for the page only** (`src/vr/lens.js`), with bloom and a
   vignette. In a headset the eye does the focusing, and a blur it did not ask
   for is uncomfortable. The page drops the lens by itself if frames take longer

@@ -1,3 +1,5 @@
+import { Foley } from './foley.js';
+
 // Ambient music, synthesised as it plays: nothing to download and it never
 // repeats exactly. Every chord is a major ninth. The roots alternate a step of
 // a major third, which shares few notes and sounds uncanny, with a fall of a
@@ -215,6 +217,7 @@ export class Music {
     this.changed = changed;
     this.on = true; // wanted; a browser allows sound only after a first touch
     this.volume = 0.6;
+    this.camera = true; // the sounds of the camera, too
     this.hushed = false; // a view inside another page keeps quiet
     try { Object.assign(this, JSON.parse(localStorage.getItem(KEY))); } catch { /* private window */ }
     const first = (e) => {
@@ -229,7 +232,7 @@ export class Music {
 
   set(state) {
     Object.assign(this, state);
-    try { localStorage.setItem(KEY, JSON.stringify({ on: this.on, volume: this.volume })); } catch { /* private window */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ on: this.on, volume: this.volume, camera: this.camera })); } catch { /* private window */ }
     this.sound();
     this.changed();
   }
@@ -246,6 +249,9 @@ export class Music {
       if (!want || !navigator.userActivation?.isActive && navigator.userActivation) return;
       this.ctx = new AudioContext({ latencyHint: 'playback' });
       this.band = new Band(this.ctx);
+      // The music may come a little late, and is steadier for it. The camera may not.
+      this.quick = new AudioContext({ latencyHint: 'interactive' });
+      this.foley = new Foley(this.quick);
       this.next = this.ctx.currentTime + 0.1;
       this.changed();
     }
@@ -254,12 +260,14 @@ export class Music {
     // Slider steps should sound even, so loudness follows the square.
     band.out.gain.cancelScheduledValues(ctx.currentTime);
     band.out.gain.setTargetAtTime(want ? this.volume ** 2 * FULL : 0, ctx.currentTime, want ? 0.5 : 0.25);
+    this.foley.out.gain.setTargetAtTime(want && this.camera ? this.volume ** 2 * FULL : 0, this.quick.currentTime, 0.1);
     if (want) {
       ctx.resume().catch(() => {});
+      this.quick.resume().catch(() => {});
       this.timer ??= setInterval(() => this.compose(), 500);
       this.compose();
     } else {
-      this.rest = setTimeout(() => { clearInterval(this.timer); this.timer = null; ctx.suspend().catch(() => {}); }, 1200);
+      this.rest = setTimeout(() => { clearInterval(this.timer); this.timer = null; ctx.suspend().catch(() => {}); this.quick.suspend().catch(() => {}); }, 1200);
     }
   }
 
