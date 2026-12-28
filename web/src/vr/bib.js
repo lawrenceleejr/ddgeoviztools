@@ -69,8 +69,11 @@ export class Bib extends Group {
     const g = new InstancedBufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array([-1.7321, -1, 0, 1.7321, -1, 0, 0, 2, 0]), 3)); // around a disc
     g.setIndex([0, 1, 2]);
-    g.setAttribute('aHit', new InstancedBufferAttribute(new Float32Array(hits.flatMap((h) => h.slice(0, 4))), 4));
-    g.setAttribute('aWhen', new InstancedBufferAttribute(new Float32Array(hits.flatMap((h) => [h[4], h[5], Math.random()])), 3));
+    const where = new Float32Array(hits.length * 4);
+    const when = new Float32Array(hits.length * 3);
+    hits.forEach(([x, y, z, size, at, inside], i) => { where.set([x, y, z, size], i * 4); when.set([at, inside, Math.random()], i * 3); });
+    g.setAttribute('aHit', new InstancedBufferAttribute(where, 4));
+    g.setAttribute('aWhen', new InstancedBufferAttribute(when, 3));
     g.instanceCount = hits.length;
     this.uniforms = { ...light, uAge: { value: 0 }, uTurn: { value: 0 }, uFlip: { value: 1 }, uSeed: { value: 0 } };
     const material = (depthFunc, shares) => new ShaderMaterial({

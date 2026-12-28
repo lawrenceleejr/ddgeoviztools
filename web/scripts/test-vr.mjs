@@ -94,6 +94,7 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
     app.detector.visible = full;
     app.studio.visible = full;
     app.lattice.visible = full;
+    for (const m of app.bib.children) m.visible = full; // thousands of specks, for seconds
     if (!full) app.shadow.update = () => {};
     const resize = app.resize.bind(app);
     app.resize = () => { resize(); if (full || app.renderer.xr.isPresenting) return; app.renderer.setPixelRatio(1); app.renderer.setSize(160, 100, false); };
@@ -116,7 +117,7 @@ const tests = {
     const page = await open({ full: true });
     // For the seconds that the background shows there is a little more to draw.
     const busy = await page.evaluate(() => { app.renderer.setAnimationLoop(null); app.showCurrent(); for (let k = 1; k < 9; k++) app.frame(app.last + 50); return { ...app.renderer.info.render, bib: app.bib.visible }; });
-    check(busy.bib && busy.calls <= 11 && busy.triangles < 220000, `with background: ${JSON.stringify(busy)}`);
+    check(busy.bib && busy.calls >= 10 && busy.calls <= 11 && busy.triangles < 220000, `with background: ${JSON.stringify(busy)}`);
     await page.evaluate(() => { for (let k = 0; k < 100; k++) { app.last += 50; app.event && app.events[app.eventIndex].view.update(0.05); } app.frame(app.last + 50); });
     const r = await page.evaluate(() => ({ ...app.renderer.info.render, err: document.getElementById('error').textContent }));
     check(r.calls <= 9, `${r.calls} draw calls`);
