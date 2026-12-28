@@ -30,8 +30,9 @@ export function shower(random = Math.random) {
   const fall = (length, most) => { let x; do x = -Math.log(1 - random()) * length; while (x > most); return x; };
   const side = () => (random() < 0.5 ? -1 : 1);
   const add = (x, y, z, inside = 0) => {
-    // It left one of the beams somewhere along a nozzle and flew here in a straight line.
-    const from = side() * (Math.max(1.2, Math.abs(z)) + random() * 3.5);
+    // It left the beam somewhere along the nozzle on its side and flew here in a straight
+    // line, which is a shorter way than by the collision point.
+    const from = Math.sign(z) * (Math.max(1.2, Math.abs(z)) + random() * 3.5);
     const at = inside ? -Math.abs(z) + fall(0.15, 1) : Math.hypot(x, y, z - from) - Math.abs(from) + fall(0.25, 2);
     all.push([x, y, z, 0.004 + 0.008 * random() ** 3, at, inside]);
   };
