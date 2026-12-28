@@ -46,7 +46,7 @@ const TAU = Math.PI * 2;
 // Hue follows the Blender palette, held back so the event carries the colour.
 const GROUPS = [
   { id: 'beampipe', label: 'Beam pipe', rgb: [196, 198, 202] },
-  { id: 'nozzle', label: 'Nozzles', rgb: [172, 169, 165] },
+  { id: 'nozzle', label: 'Nozzles', rgb: [156, 160, 166] },
   { id: 'vertex', label: 'Vertex', rgb: [128, 152, 190] },
   { id: 'inner', label: 'Inner tracker', rgb: [116, 140, 172] },
   { id: 'outer', label: 'Outer tracker', rgb: [104, 126, 156] },
@@ -58,7 +58,7 @@ const GROUPS = [
 const G = Object.fromEntries(GROUPS.map((g, i) => [g.id, i]));
 const COPPER = [178, 126, 96];
 const BCH = [212, 204, 184];
-const CLADDING = [170, 168, 165]; // tungsten too
+const CLADDING = [156, 160, 166]; // tungsten too
 
 // ── reading ────────────────────────────────────────────────────────────────
 

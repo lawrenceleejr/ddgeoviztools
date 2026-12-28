@@ -32,7 +32,7 @@ function matte(size = 256) {
     const v = (at(x, y) * 2 + at(x + 1, y) + at(x - 1, y) + at(x, y + 1) + at(x, y - 1)) / 3;
     const k = (y * size + x) * 4;
     img.data.fill(v > 0 ? 255 : 0, k, k + 3);
-    img.data[k + 3] = Math.abs(v) * (v > 0 ? 44 : 80);
+    img.data[k + 3] = Math.abs(v) * (v > 0 ? 15 : 26);
   }
   c.putImageData(img, 0, 0);
   return `url(${canvas.toDataURL()})`;
