@@ -81,7 +81,7 @@ output { font: 400 15px 'IBM Plex Mono', monospace; min-width: 4ch; }
 /* Options: a sheet of matte glass that comes up, beside the detector or, on a
    phone, below it. The texture is a tile made in options.js. */
 #options {
-  position: fixed; z-index: 2; top: 12px; right: 12px; bottom: 12px; width: 372px; display: flex; flex-direction: column; overflow: hidden;
+  position: fixed; z-index: 2; top: 12px; right: 12px; bottom: 12px; width: 372px; display: flex; flex-direction: column; overflow: hidden; overflow: clip;
   padding-right: env(safe-area-inset-right); border-radius: 20px; font-size: 15px;
   background: var(--glass), linear-gradient(rgba(74, 66, 59, 0.42), rgba(26, 23, 21, 0.58)); background-size: 128px, auto;
   -webkit-backdrop-filter: blur(30px) saturate(1.5) brightness(0.8); backdrop-filter: blur(30px) saturate(1.5) brightness(0.8);
@@ -92,7 +92,7 @@ output { font: 400 15px 'IBM Plex Mono', monospace; min-width: 4ch; }
 @media (prefers-reduced-motion: reduce) { #options, #options.up { transition: none; } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { #options { background-color: rgba(10, 10, 11, 0.9); } }
 #options .scroll {
-  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 24px max(24px, env(safe-area-inset-bottom));
+  position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 24px max(24px, env(safe-area-inset-bottom));
   scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
 }
 #options .top { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 24px 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.16); }

@@ -675,6 +675,7 @@ const tests = {
         await page.tap('#open');
         await page.waitForFunction(() => document.getElementById('options').getAnimations().length === 0);
         await page.evaluate(() => document.getElementById('volume').scrollIntoView({ block: 'center' }));
+        check(await page.evaluate(() => document.getElementById('options').scrollTop === 0), 'the sheet itself scrolled, and its heading with it');
       }
       const b = await at(id);
       check(b.h >= 44 && b.w >= 120, `${id} is ${b.w} × ${b.h}`);
@@ -757,7 +758,7 @@ const tests = {
   async 'the camera is heard when it moves by itself, focuses or zooms, and is quiet otherwise'() {
     const page = await open({ query: '?lens' });
     await page.evaluate(() => { app.hold(); });
-    await page.mouse.click(320, 200);
+    await page.keyboard.press('a'); // sound may start; a click would also set the focus
     await page.waitForFunction(() => app.music.foley);
     const heard = async (act) => {
       await page.waitForFunction(() => app.pull === 1 && !app.glide && !app.tap);
