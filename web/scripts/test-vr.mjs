@@ -1054,6 +1054,19 @@ const tests = {
       const between = r.steps.filter((f) => Math.abs(f - before) > 0.05 && Math.abs(f - r.focus) > 0.05);
       check(between.length >= 3, `the focus jumped: ${r.steps.map((f) => f.toFixed(1))}`);
     }
+    // A tap next to what is sharp already: a short pull, a short square, and no louder.
+    const pulls = [];
+    for (const [p, from] of [[[3, 0, -2.2], 1.5], [[3, 0, -2.2], 1.04], [[3, 0, -2.2], 1]]) {
+      const at = await spot(p);
+      await page.evaluate((k) => { app.focus *= k; app.subject = app.marking = app.marked = null; app.rings = []; const { draw } = app; app.draw = function (...a) { draw.apply(this, a); app.rings.push(app.ring); }; }, from);
+      // Without a subject the focus drifts to the middle of the view, so hold it still.
+      await page.evaluate((k) => { const { focusOn } = app; const f = app.focus; app.focusOn = function (...a) { app.focusOn = focusOn; const { lens } = app; const { distance } = lens; lens.distance = async (...b) => { const z = await distance.apply(lens, b); lens.distance = distance; app.focus = z * k; return z; }; return focusOn.apply(this, a); }; return f; }, from);
+      await tap(at);
+      await page.waitForFunction(() => app.marked && app.pull === 1);
+      pulls.push(await page.evaluate(() => ({ time: app.pullTime, square: app.marking.effect.getTiming().duration / 1000, ring: Math.max(...app.rings) })));
+    }
+    const [long, short, none] = pulls;
+    check(long.time > 1.29 && short.time < 0.6 && none.time < 0.27 && long.square > 1.8 && short.square < 1.1 && none.square < 0.8 && short.ring <= long.ring && none.ring <= short.ring + 0.05, `pulls: ${JSON.stringify(pulls)}`);
     await page.waitForFunction(() => document.getElementById('focus').hidden);
     // It stays on its subject while the camera turns; a drag chooses nothing.
     const kept = await page.evaluate(() => app.subject.toArray().join());

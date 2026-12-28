@@ -30,7 +30,10 @@ const VOID = new Color('#0a0a0b');
 const OVERLAY = 3; // layer of the labels, which the lens must not blur
 const coarse = matchMedia('(pointer: coarse)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const PULL = 1.3; // s, a focus pull after a tap
+const PULL = 1.3; // s, a long focus pull after a tap
+// To something about as far away as what is sharp already it takes much less, down
+// to a quarter of a second. From a third further or nearer it takes all its time.
+const pullTime = (from, to) => 0.25 + (PULL - 0.25) * Math.min(1, Math.abs(Math.log(to / from)) / 0.3) ** 0.7;
 const GIVE = 0.35; // how much the view turns with the hand that shows how, 1 being a real finger
 const OPEN = { wait: 0.3, time: 0.55, rest: 0.35 }; // s: closed, being cut open, and before the collision
 const TIP = 7; // px, how far a fingertip reaches
@@ -362,6 +365,7 @@ class App {
   subject = null; // the point tapped, in metres, or null for the middle of the view
   pull = 1; // how far a focus pull has come, 0..1
   pullFrom = 0;
+  pullTime = PULL;
 
   /** A tap that is not a drag or a pinch chooses what is sharp. */
   tapping(canvas) {
@@ -392,6 +396,7 @@ class App {
     if (Number.isNaN(z) || this.glide !== glide) return; // the camera was sent elsewhere meanwhile
     this.subject = Number.isFinite(z) ? eye.addScaledVector(ray, z / along) : null;
     this.pullFrom = this.focus;
+    this.pullTime = pullTime(this.focus, this.subject ? z : camera.position.distanceTo(this.orbit.target));
     this.pull = 0;
     this.square();
   }
@@ -405,7 +410,7 @@ class App {
     this.marking = $('focus').firstChild.animate([
       { transform: calm.matches ? 'scale(1)' : 'scale(1.5)', opacity: 0, easing: 'ease-out' },
       { ...small, offset: 0.14 }, { ...small, offset: 0.82 }, { ...small, opacity: 0 },
-    ], (PULL + 0.6) * 1000);
+    ], (0.45 + 1.12 * this.pullTime) * 1000);
     const mine = this.marking;
     mine.onfinish = mine.oncancel = () => { if (this.marking === mine) $('focus').hidden = true; };
     this.markAt();
@@ -850,9 +855,9 @@ class App {
     }
     if (this.pull < 1) {
       // Even steps on a lens's focus ring are even steps in 1 / distance.
-      this.pull = Math.min(1, this.pull + (dt && this.pulling) / PULL);
+      this.pull = Math.min(1, this.pull + (dt && this.pulling) / this.pullTime);
       const k = this.pull ** 2 * (3 - 2 * this.pull);
-      // The ring turns with the pull, further for a longer one.
+      // The ring turns with the pull, faster for a longer one. A short one is short, not hurried.
       this.ring = ((6 * this.pull * (1 - this.pull)) / PULL) * (0.45 + 0.55 * Math.min(1, Math.abs(Math.log(want / this.pullFrom)) * 4));
       this.focus = 1 / ((1 - k) / this.pullFrom + k / want);
     } else if (this.subject) this.focus = want;
