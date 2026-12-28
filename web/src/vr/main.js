@@ -201,8 +201,6 @@ class App {
       if (e.target.matches?.('input[type=range], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'ArrowRight') this.stepEvent(1);
       if (e.key === 'ArrowLeft') this.stepEvent(-1);
-      const button = { m: 'music', o: 'open', r: 'reset', p: 'save', f: 'full' }[e.key.toLowerCase()];
-      if (button && !e.repeat && !embedded && $(button).offsetParent) $(button).click(); // the names of the buttons say so
     });
     for (const [id, mode] of [['vr', 'immersive-vr'], ['ar', 'immersive-ar']]) {
       const ok = await navigator.xr?.isSessionSupported(mode).catch(() => false);

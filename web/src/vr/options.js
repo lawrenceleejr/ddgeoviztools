@@ -91,6 +91,7 @@ export class Options {
       if (e.key === 'f') app.fullScreen();
       if (e.key === 'm') app.music.toggle();
       if (e.key === 'r') app.resetCamera();
+      if (e.key === 'p' && !document.documentElement.classList.contains('embed')) app.savePicture();
     });
   }
 
