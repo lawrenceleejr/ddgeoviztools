@@ -83,7 +83,8 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
   if (!full) await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.25 }));
   await page.addInitScript(inPage);
   await page.goto(`${URL_}${query}`);
-  await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error);
+  // Alone a page is ready in 2 s, but beside others it compiles its shaders on a share of a core.
+  await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error, null, { timeout: 45000 });
   await page.evaluate((full) => {
     // Software rendering is far slower than 250 ms a frame at times, which the
     // app rightly does not count; count every frame here instead.
