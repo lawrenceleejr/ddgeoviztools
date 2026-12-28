@@ -59,7 +59,7 @@ export class Options {
     app.groups.forEach((g, i) => check('parts', g.label, () => app.shown[i], () => app.toggleGroup(i), `rgb(${g.rgb})`));
     check('parts', 'Accelerator', () => app.showLattice, () => app.toggleLattice(), 'rgb(116, 128, 146)');
     check('parts', 'Event', () => app.showEvent, () => app.toggleEvent(), '#edd2a4');
-    check('parts', 'Labels', () => app.showLabels, () => app.toggleLabels());
+    check('names', 'Detector labels', () => app.showLabels, () => app.toggleLabels());
     check('turning', 'Turn slowly', () => app.orbit.autoRotate, (on) => { app.orbit.autoRotate = on; });
     check('sounds', 'Sounds of the camera and collisions', () => app.music.effects, (on) => app.music.set({ effects: on }));
     if (canKnock) check('sounds', 'Vibrate at a collision', () => app.music.knocks, (on) => app.music.set({ knocks: on }));
