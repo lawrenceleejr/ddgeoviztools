@@ -914,18 +914,19 @@ const tests = {
       const rate = 16000;
       const b = await app.music.render(32, rate);
       const d = b.getChannelData(0);
-      const power = (midi, from) => { // Goertzel in quarter seconds: wide enough for detuned strings
+      const power = (midi, from) => { // Goertzel in quarter seconds: wide enough for detuned strings, too wide for the bass
+        const n = midi < 36 ? rate : rate / 4;
         const w = (2 * Math.PI * 440 * 2 ** ((midi - 69) / 12)) / rate;
         let sum = 0;
-        for (let a = from * rate; a < (from + 5) * rate; a += rate / 4) {
+        for (let a = from * rate; a < (from + 5) * rate; a += n) {
           let p = 0; let q = 0;
-          for (let i = a; i < a + rate / 4; i++) { const s = d[i] + 2 * Math.cos(w) * p - q; q = p; p = s; }
+          for (let i = a; i < a + n; i++) { const s = d[i] + 2 * Math.cos(w) * p - q; q = p; p = s; }
           sum += p * p + q * q - 2 * Math.cos(w) * p * q;
         }
-        return sum;
+        return sum / n;
       };
       const tones = [2, 10].map((root, k) => {
-        const pitch = (n) => [36, 48, 60, 72].reduce((s, o) => s + power(o + (n % 12), 10 + 16 * k), 0);
+        const pitch = (n) => [24, 36, 48, 60, 72].reduce((s, o) => s + power(o + (n % 12), 10 + 16 * k), 0);
         const inside = [0, 4, 7, 11, 14].map((n) => pitch(root + n));
         const outside = [1, 3, 5, 6, 8, 9, 10].map((n) => pitch(root + n)).sort((x, y) => x - y);
         return Math.min(...inside) / outside[3];
