@@ -1,7 +1,7 @@
 // MAIA in the headset. Everything is loaded and on the GPU before a session can
 // start, so the first frame the headset shows is already the detector.
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Group, Color, Vector2, Vector3, Euler, Quaternion,
+  WebGLRenderer, WebGLRenderTarget, Scene, PerspectiveCamera, Group, Color, Vector3, Euler, Quaternion,
   Matrix4, Spherical,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -15,7 +15,7 @@ import { Input } from './input.js';
 import { FrameStats } from './stats.js';
 import { light, Shadow } from './light.js';
 import { Studio } from './studio.js';
-import { Lens } from './lens.js';
+import { Lens, Still } from './lens.js';
 import { Lattice } from './lattice.js';
 import { Music } from './music.js';
 import { Options } from './options.js';
@@ -443,27 +443,84 @@ class App {
   setHaze(on) { this.studio.haze = on; this.studio.setRoom(true, FLAT_FLOOR); this.changed(); }
 
   /** The view as a file, with the logo and the title small in a corner. */
-  savePicture() {
-    const { renderer } = this;
-    const view = renderer.domElement;
-    // Drawn again for the file, with more pixels than most screens have.
-    const size = renderer.getSize(new Vector2());
-    const usual = renderer.getPixelRatio();
-    const [short, long] = coarse.matches ? [1200, 2200] : [1600, 2880]; // a phone has less memory
-    renderer.setPixelRatio(Math.max(usual, Math.min(short / Math.min(size.x, size.y), long / Math.max(size.x, size.y))));
-    this.sizeLens();
-    this.draw(this.lensOn); // the canvas is only readable straight after a frame
-    const picture = Object.assign(document.createElement('canvas'), { width: view.width, height: view.height });
-    const c = picture.getContext('2d');
-    c.fillStyle = '#0a0a0b';
-    c.fillRect(0, 0, view.width, view.height);
-    c.drawImage(view, 0, 0);
-    this.sign(c, view.width, view.height);
-    renderer.setPixelRatio(usual);
-    this.sizeLens();
-    this.draw(this.lensOn);
-    const name = this.showEvent ? `MAIA event ${this.eventIndex + 1}.png` : 'MAIA.png';
-    picture.toBlob((blob) => { if (blob) this.hand(new File([blob], name, { type: 'image/png' })); }, 'image/png');
+  async savePicture() {
+    if (this.saving) return;
+    this.saving = true;
+    $('save').classList.add('busy');
+    try {
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); // show it is working
+      const picture = await this.still();
+      this.sign(picture.getContext('2d'), picture.width, picture.height);
+      const name = this.showEvent ? `MAIA event ${this.eventIndex + 1}.png` : 'MAIA.png';
+      const blob = await new Promise((r) => { picture.toBlob(r, 'image/png'); });
+      if (blob) this.hand(new File([blob], name, { type: 'image/png' })); // not awaited: a share sheet can stay open
+    } finally {
+      this.saving = false;
+      $('save').classList.remove('busy');
+    }
+  }
+
+  // Up to 4K, and in under two seconds: a browser opens its share sheet only soon
+  // after a tap. A phone has less memory.
+  stills = coarse.matches ? { short: 1440, long: 2880, budget: 900 } : { short: 2160, long: 3840, budget: 1500 };
+
+  /** The view as it is now, drawn apart from the screen with more pixels and more care. */
+  async still() {
+    const { renderer, scene, camera } = this;
+    const { width: w0, height: h0 } = renderer.domElement;
+    const { short, long, budget } = this.stills;
+    const most = Math.min(renderer.capabilities.maxTextureSize, 8192) / Math.max(w0, h0);
+    const k = Math.min(most, Math.max(1, Math.min(short / Math.min(w0, h0), long / Math.max(w0, h0))));
+    const [w, h] = [Math.round(w0 * k), Math.round(h0 * k)];
+    const out = new WebGLRenderTarget(w, h, { samples: 4, depthBuffer: !this.lensOn });
+    const lens = this.lensOn && new Still(w, h, h0);
+    const pixels = new Uint8Array(w * h * 4);
+    const at = camera.position.clone();
+    const [sx, sy] = this.shift;
+    try {
+      this.shadow.update(renderer);
+      this.labels.uniforms.uFlat.value = 1;
+      if (lens) {
+        const { focus } = this;
+        const open = this.aperture * 0.8; // no zone of true sharpness here, so a smaller opening
+        const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+        const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+        const tan = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom;
+        const radius = 0.056 * open * tan * focus; // the blur that the lens on the screen has
+        const css = innerHeight / (2 * tan * focus); // pixels of the page per metre in focus
+        const px = innerHeight / h;
+        camera.layers.set(0);
+        this.exposures = lens.expose(renderer, scene, camera, focus, open, out, (x, y, dx, dy) => {
+          camera.position.copy(at).addScaledVector(right, x * radius).addScaledVector(up, y * radius);
+          camera.setViewOffset(innerWidth, innerHeight, sx - x * radius * css + dx * px, sy + y * radius * css + dy * px, innerWidth, innerHeight);
+        }, budget);
+        camera.layers.set(OVERLAY);
+        scene.background = null;
+        renderer.autoClear = false;
+        renderer.setRenderTarget(out);
+        renderer.render(scene, camera);
+      } else {
+        renderer.setRenderTarget(out);
+        renderer.render(scene, camera);
+      }
+    } finally { // the screen goes on while the pixels are fetched
+      renderer.autoClear = true;
+      renderer.setRenderTarget(null);
+      scene.background = VOID;
+      camera.position.copy(at);
+      if (sx || sy) camera.setViewOffset(innerWidth, innerHeight, sx, sy, innerWidth, innerHeight);
+      else camera.clearViewOffset();
+      camera.layers.set(0);
+      camera.layers.enable(OVERLAY);
+      if (lens) lens.dispose();
+    }
+    try { await renderer.readRenderTargetPixelsAsync(out, 0, 0, w, h, pixels); } finally { out.dispose(); }
+    const picture = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const image = new ImageData(w, h);
+    const row = w * 4;
+    for (let y = 0; y < h; y++) image.data.set(pixels.subarray((h - 1 - y) * row, (h - y) * row), y * row); // it starts at the bottom
+    picture.getContext('2d').putImageData(image, 0, 0);
+    return picture;
   }
 
   /** Give a file away: by the share sheet on a phone, which can also save it to the photos, or as a download. */

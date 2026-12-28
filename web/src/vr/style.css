@@ -57,6 +57,7 @@ footer .cut { margin: 0; }
 .volume input { flex: 0 1 200px; }
 #full { color: inherit; }
 .icon { min-width: 44px; margin: 0; padding: 0; display: inline-grid; place-items: center; }
+.icon.busy { opacity: 0.35; }
 .icon svg, .key svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 [aria-pressed='true'] .off, [aria-pressed='false'] .on { display: none; }
 small { font-size: 9px; color: #a89f96; white-space: nowrap; }

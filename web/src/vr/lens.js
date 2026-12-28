@@ -1,13 +1,25 @@
 // A camera for the flat page: depth of field with round bokeh, bloom, vignette
 // and film-like tone. Never used in a headset, where the eye does the focusing.
 import {
-  BufferAttribute, BufferGeometry, Camera, DepthTexture, HalfFloatType, Mesh, Scene, ShaderMaterial,
-  UnsignedIntType, Vector2, WebGLRenderTarget,
+  AddEquation, BufferAttribute, BufferGeometry, Camera, CustomBlending, DepthTexture, HalfFloatType, LinearFilter,
+  LinearMipmapLinearFilter, Mesh, OneFactor, Scene, ShaderMaterial, UnsignedIntType, Vector2, WebGLRenderTarget,
 } from 'three';
 import { light, LIGHT } from './light.js';
 
 const VERT = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const pass = (uniforms, fragmentShader) => new ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false });
+
+/** The sharp picture and the blurred one put together, as `c`. */
+const MIX = /* glsl */ `
+  // Fill between the disc's samples, so small bright things blur to discs
+  // and not to crumbs.
+  vec4 soft = texture2D(uSoft, vUv) * 0.2;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7854;
+    soft += texture2D(uSoft, vUv + vec2(cos(a), sin(a)) * uPx * (i % 2 == 0 ? 1.9 : 1.1)) * 0.1;
+  }
+  vec3 c = mix(texture2D(uMap, vUv).rgb, soft.rgb, smoothstep(0.15, 1.3, soft.a));
+`;
 
 export class Lens {
   constructor() {
@@ -80,15 +92,7 @@ void main() {
     this.print = pass({ ...light, uMap: tex(this.sharp.texture), uSoft: tex(this.soft.texture), uGlow: tex(this.glowB.texture), uPx: this.px, uAspect: { value: 1 } }, `
 ${LIGHT}
 uniform sampler2D uMap, uSoft, uGlow; uniform vec2 uPx; uniform float uAspect; varying vec2 vUv;
-void main() {
-  // Fill between the disc's samples, so small bright things blur to discs
-  // and not to crumbs.
-  vec4 soft = texture2D(uSoft, vUv) * 0.2;
-  for (int i = 0; i < 8; i++) {
-    float a = float(i) * 0.7854;
-    soft += texture2D(uSoft, vUv + vec2(cos(a), sin(a)) * uPx * (i % 2 == 0 ? 1.9 : 1.1)) * 0.1;
-  }
-  vec3 c = mix(texture2D(uMap, vUv).rgb, soft.rgb, smoothstep(0.15, 1.3, soft.a));
+void main() {${MIX}
   c += texture2D(uGlow, vUv).rgb * 0.35;
   vec2 q = (vUv - 0.5) * vec2(min(uAspect, 1.5), 1.0);
   c *= 1.0 - 0.55 * smoothstep(0.12, 0.95, dot(q, q));
@@ -170,5 +174,99 @@ void main() {
       renderer.setRenderTarget(to);
       renderer.render(this.scene, this.camera);
     }
+  }
+}
+
+/**
+ * The same camera with time to spare, for a picture that is kept: the average of
+ * many views from across the opening of the lens, each shifted by part of a pixel.
+ * What is out of focus blurs as in a real lens, around the edges in front of it too.
+ */
+export class Still extends Lens {
+  constructor(width, height, viewHeight) {
+    super();
+    this.sharp.samples = 0; // the average smooths the edges
+    const half = { type: HalfFloatType, depthBuffer: false };
+    this.sum = new WebGLRenderTarget(width, height, half);
+    this.wide = new WebGLRenderTarget(width >> 1, height >> 1, { ...half, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
+    this.setSize(width, height);
+    // The glow is as wide as on the screen, not as many pixels wide.
+    const gh = Math.max(1, viewHeight >> 3);
+    const gw = Math.max(1, Math.round((gh * width) / height));
+    this.glowA.setSize(gw, gh);
+    this.glowB.setSize(gw, gh);
+    this.blurX.uniforms.uPx.value.set(1 / gw, 1 / gh);
+    this.blurY.uniforms.uPx.value.set(1 / gw, 1 / gh);
+    this.blurX.uniforms.uMap.value = this.wide.texture;
+    this.add = pass({ uMap: { value: this.sharp.texture }, uSoft: { value: this.soft.texture }, uPx: this.px, uShare: { value: 1 } }, `
+uniform sampler2D uMap, uSoft; uniform vec2 uPx; uniform float uShare; varying vec2 vUv;
+void main() {${MIX}
+  gl_FragColor = vec4(min(c, 12.0) * uShare, uShare); }`);
+    Object.assign(this.add, { transparent: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor });
+  }
+
+  /** `aim(x, y, dx, dy)`: point the camera from (x, y) on the opening, of radius 1, and
+   *  move the picture by a part of a pixel. `budget`: how long it may take, in ms. */
+  expose(renderer, scene, camera, focus, open, out, aim, budget) {
+    const { cam } = this;
+    cam.uRange.value.set(camera.near, camera.far);
+    cam.uFocus.value = focus;
+    const run = (material, to) => {
+      this.quad.material = material;
+      renderer.setRenderTarget(to);
+      renderer.render(this.scene, this.camera);
+    };
+    const view = (i, n) => {
+      // Between the views is a gap, and each view's own blur is just wide enough to fill it.
+      const gap = Math.min(1, 1.5 / Math.sqrt(n));
+      const r = Math.sqrt((i + 0.5) / n) * (1 - gap / 2);
+      const a = i * 2.39996323;
+      // Multiples of √2 and √3 cover the pixel evenly, whatever the number of views.
+      aim(r * Math.cos(a), r * Math.sin(a), ((0.5 + i * Math.SQRT2) % 1) - 0.5, ((0.5 + i * Math.sqrt(3)) % 1) - 0.5);
+      cam.uAperture.value = this.height * 0.014 * open * gap;
+      cam.uMax.value = this.height * 0.010;
+      light.uPost.value = 1;
+      renderer.setRenderTarget(this.sharp);
+      renderer.render(scene, camera);
+      light.uPost.value = 0;
+      run(this.down, this.near);
+      run(this.bokeh, this.soft);
+      this.add.uniforms.uShare.value = 1 / n;
+      renderer.autoClear = false;
+      run(this.add, this.sum);
+      renderer.autoClear = true;
+    };
+    // Reading a pixel waits until the graphics card is done.
+    const pixel = new Uint8Array(4);
+    const timed = () => {
+      const from = performance.now();
+      view(0, 8);
+      run(this.probe, this.spot);
+      renderer.readRenderTargetPixels(this.spot, 0, 0, 1, 1, pixel);
+      return performance.now() - from;
+    };
+    timed(); // the first one also sets things up
+    const n = Math.max(24, Math.min(96, Math.floor(budget / timed())));
+    renderer.setRenderTarget(this.sum);
+    renderer.clear();
+    for (let i = 0; i < n; i++) view(i, n);
+    aim(0, 0, 0, 0);
+
+    this.down.uniforms.uMap.value = this.sum.texture;
+    this.print.uniforms.uMap.value = this.sum.texture;
+    run(this.down, this.wide);
+    run(this.blurX, this.glowA);
+    run(this.blurY, this.glowB);
+    renderer.setRenderTarget(this.soft); // blurred already
+    renderer.clear();
+    run(this.print, out);
+    return n;
+  }
+
+  dispose() {
+    this.sharp.depthTexture.dispose();
+    for (const t of [this.sharp, this.near, this.soft, this.glowA, this.glowB, this.spot, this.sum, this.wide]) t.dispose();
+    for (const m of [this.down, this.bokeh, this.blurX, this.blurY, this.print, this.probe, this.add]) m.dispose();
+    this.quad.geometry.dispose();
   }
 }
