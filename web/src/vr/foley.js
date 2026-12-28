@@ -72,8 +72,8 @@ export class Foley {
     this.out = new GainNode(ctx, { gain: 0 });
     this.out.connect(ctx.destination);
     // No two modes are in a simple ratio, so a tick is a knock and not a note.
-    this.lens = new Gear(this, { slow: 9, fast: 24, gain: 0.14, mesh: [[1690, 47, 0.6], [2530, 31, 0.4]], tooth: [[1830, 0.6, 620], [2970, 0.4, 900], [4710, 0.16, 1400]], rest: [[870, 0.7, 260], [1430, 0.35, 420]] });
-    this.servo = new Gear(this, { slow: 8, fast: 19, gain: 0.15, mesh: [[930, 37, 0.6], [1510, 23, 0.4]], tooth: [[760, 0.6, 420], [1310, 0.45, 520], [2390, 0.25, 800]], rest: [[410, 0.8, 170], [690, 0.4, 260]] });
+    this.lens = new Gear(this, { slow: 9, fast: 24, gain: 0.19, mesh: [[1690, 47, 0.6], [2530, 31, 0.4]], tooth: [[1830, 0.6, 620], [2970, 0.4, 900], [4710, 0.16, 1400]], rest: [[870, 0.7, 260], [1430, 0.35, 420]] });
+    this.servo = new Gear(this, { slow: 8, fast: 19, gain: 0.2, mesh: [[930, 37, 0.6], [1510, 23, 0.4]], tooth: [[760, 0.6, 420], [1310, 0.45, 520], [2390, 0.25, 800]], rest: [[410, 0.8, 170], [690, 0.4, 260]] });
     this.tap = struck(ctx, [[620, 1, 170]]);
     this.before = 0;
   }

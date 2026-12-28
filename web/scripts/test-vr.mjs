@@ -814,7 +814,7 @@ const tests = {
     });
     const heardAs = JSON.stringify(wave);
     check(wave.rest < -80 && wave.between < -65 && wave.after < -65, `not quiet at rest: ${heardAs}`);
-    check(wave.lens > -54 && wave.servo > -54 && wave.lens < -34 && wave.servo < -34 && wave.peak < 0.2, `level: ${heardAs}`);
+    check(wave.lens > -54 && wave.servo > -54 && wave.lens < -34 && wave.servo < -34 && wave.peak < 0.25, `level: ${heardAs}`);
     check(wave.fast.rate > 1.2 * wave.slow.rate && wave.fast.rate < 25 && wave.ring.rate < 30, `the ticks do not follow the movement, or run together: ${heardAs}`);
     check([wave.slow, wave.fast, wave.ring].every((w) => w.crest > 12), `a tone, not ticks: ${heardAs}`);
     check(wave.fast.pitch > 1.01 * wave.slow.pitch && wave.fast.pitch < 1.2 * wave.slow.pitch, `the pitch should give a little with the speed, and no more: ${heardAs}`);
