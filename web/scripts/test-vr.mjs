@@ -443,7 +443,10 @@ const tests = {
         if (d) app.camera.position.setLength(d);
         app.showCurrent();
         const front = app.lattice.material.uniforms.uFront;
-        while (front.value < 0) app.frame((T += 20)); // the brightest moment
+        // On to the brightest moment. Only that is drawn: all pages of a run share one
+        // process for graphics, and a long row of whole pictures would hold up the others.
+        while (front.value < 0) app.events[app.eventIndex].view.update(0.02);
+        app.frame((T += 1));
         return [false, true].map((lens) => {
           app.draw(lens);
           const px = new Uint8Array(4 * 160 * 100);
