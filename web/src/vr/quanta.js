@@ -10,18 +10,18 @@ import {
 } from 'three';
 import { light, LIGHT } from './light.js';
 
-// symbol, sign above it, bar over it, what people call it, tint
+// symbol, sign above it, bar over it, tint
 const TINT = { rose: [0.86, 0.50, 0.33], steel: [0.36, 0.50, 0.74], silver: [0.62, 0.61, 0.58], gold: [0.90, 0.62, 0.27], pearl: [0.86, 0.82, 0.74], sage: [0.45, 0.58, 0.47] };
 export const PARTICLES = {
-  'mu-': ['μ', '−', 0, 'muon', 'steel'], 'mu+': ['μ', '+', 0, 'antimuon', 'rose'],
-  nu: ['ν', '', 0, 'neutrino', 'silver'], nubar: ['ν', '', 1, 'antineutrino', 'silver'],
-  'e-': ['e', '−', 0, 'electron', 'steel'], 'e+': ['e', '+', 0, 'positron', 'rose'],
-  q: ['q', '', 0, 'quark', 'sage'], qbar: ['q', '', 1, 'antiquark', 'sage'],
-  b: ['b', '', 0, 'quark', 'sage'], bbar: ['b', '', 1, 'antiquark', 'sage'], t: ['t', '', 0, 'quark', 'sage'],
-  f: ['f', '', 0, 'particle', 'steel'], fbar: ['f', '', 1, 'antiparticle', 'rose'],
-  'pi-': ['π', '−', 0, 'pion', 'steel'], 'pi+': ['π', '+', 0, 'pion', 'rose'],
-  'W-': ['W', '−', 0, 'boson', 'pearl'], 'W+': ['W', '+', 0, 'boson', 'pearl'], W: ['W', '', 0, 'boson', 'pearl'], Z: ['Z', '', 0, 'boson', 'pearl'],
-  a: ['γ', '', 0, 'photon', 'gold'], g: ['g', '', 0, 'gluon', 'sage'], H: ['H', '', 0, 'Higgs', 'gold'],
+  'mu-': ['μ', '−', 0, 'steel'], 'mu+': ['μ', '+', 0, 'rose'],
+  nu: ['ν', '', 0, 'silver'], nubar: ['ν', '', 1, 'silver'],
+  'e-': ['e', '−', 0, 'steel'], 'e+': ['e', '+', 0, 'rose'],
+  q: ['q', '', 0, 'sage'], qbar: ['q', '', 1, 'sage'],
+  b: ['b', '', 0, 'sage'], bbar: ['b', '', 1, 'sage'], t: ['t', '', 0, 'sage'],
+  f: ['f', '', 0, 'steel'], fbar: ['f', '', 1, 'rose'],
+  'pi-': ['π', '−', 0, 'steel'], 'pi+': ['π', '+', 0, 'rose'],
+  'W-': ['W', '−', 0, 'pearl'], 'W+': ['W', '+', 0, 'pearl'], W: ['W', '', 0, 'pearl'], Z: ['Z', '', 0, 'pearl'],
+  a: ['γ', '', 0, 'gold'], g: ['g', '', 0, 'sage'], H: ['H', '', 0, 'gold'],
 };
 const KIND = { a: 1, 'W-': 1, 'W+': 1, W: 1, Z: 1, g: 2, H: 3 };
 const ANTI = new Set(['mu+', 'e+', 'nubar', 'qbar', 'bbar', 'fbar']);
@@ -355,16 +355,14 @@ function atlas() {
   g.fillStyle = '#f7f0e7';
   const at = {};
   let [x, y] = [0, 0];
-  for (const [id, [symbol, sign, bar, word]] of Object.entries(PARTICLES)) {
+  for (const [id, [symbol, sign, bar]] of Object.entries(PARTICLES)) {
     const big = `400 ${EM * 1.14}px 'STIX Two Math', serif`;
     const raised = `400 ${EM * 0.76}px 'STIX Two Math', serif`;
-    const small = `400 ${EM * 0.6}px Inter, sans-serif`;
     g.font = big;
     const w = g.measureText(slanted(symbol)).width;
     g.font = raised;
     const s = sign ? g.measureText(sign).width + 2 : 0;
-    g.font = small;
-    const width = Math.ceil(w + s + 14 + g.measureText(word).width) + 12;
+    const width = Math.ceil(w + s) + 14;
     if (x + width > c.width) { x = 0; y += ROW; }
     const [left, base] = [x + 6, y + 66];
     g.font = big;
@@ -372,10 +370,6 @@ function atlas() {
     if (bar) g.fillRect(left + w * 0.2, base - EM * (/[bdfhkl]/.test(symbol) ? 0.92 : 0.70), w * 0.8, 3.5);
     g.font = raised;
     if (sign) g.fillText(sign, left + w + 3, base - EM * 0.36);
-    g.font = small;
-    g.globalAlpha = 0.72;
-    g.fillText(word, left + w + s + 14, base);
-    g.globalAlpha = 1;
     at[id] = [x, y, width];
     x += width;
   }
@@ -416,10 +410,10 @@ void main() {
   /** `free`: left, top, right and bottom of the part of the page without words, px. */
   layout(matrix, camera, t, fade, dt, free) {
     const [w, h] = [innerWidth, innerHeight];
-    const scale = (Math.min(w, h) < 500 ? 0.30 : 0.34);
+    const scale = (Math.min(w, h) < 500 ? 0.34 : 0.38);
     const put = (p) => { _a.copy(p).applyMatrix4(matrix).project(camera); return [((_a.x + 1) / 2) * w, ((1 - _a.y) / 2) * h, _a.z < 1]; };
     const [cx, cy] = put(_b.set(0, 0.1, 0));
-    const tall = 34 * scale / 0.34;
+    const tall = 88 * scale;
     for (const l of this.list) {
       const { leg } = l;
       l.w = l.at[2] * scale;
@@ -436,8 +430,11 @@ void main() {
       let [nx, ny] = [to[1] - from[1], from[0] - to[0]];
       const len = Math.hypot(nx, ny) || 1;
       nx /= len; ny /= len;
-      const side = (spot[0] - cx) * nx + (spot[1] - cy) * ny;
-      if (side < 0 || (Math.abs(side) < 4 && nx < 0)) { nx = -nx; ny = -ny; }
+      // On the side away from what starts at the same point, or else from the middle.
+      let side = 0;
+      for (const o of leg.others) { const m = put(_b.lerpVectors(o.from, o.to, 0.6)); side -= (m[0] - from[0]) * nx + (m[1] - from[1]) * ny; }
+      if (!leg.others.length) side = (spot[0] - cx) * nx + (spot[1] - cy) * ny;
+      if (side < 0 || (!leg.others.length && side < 4 && nx < 0)) { nx = -nx; ny = -ny; }
       const off = 11 + Math.abs(nx) * l.w * 0.5 + Math.abs(ny) * l.h * 0.5 + (leg.kind ? 7 * h / 900 : 0);
       l.gx = spot[0] + nx * off;
       l.gy = spot[1] + ny * off;
@@ -503,6 +500,7 @@ export class Quanta extends Group {
     this.process = PROCESSES[process] ?? PROCESSES[''];
     this.t = 0;
     const legs = this.process.legs.map(([id, from, to, t0, t1, o = {}]) => ({ id, from: new Vector3(...from), to: new Vector3(...to), t0, t1, kind: KIND[id] ?? 0, ...o }));
+    for (const l of legs) l.others = legs.filter((o) => o !== l && o.from.equals(l.from));
     const points = new Map(); // where legs meet
     for (const l of legs) for (const [p, t, open] of [[l.from, l.t0, l.in], [l.to, l.t1, l.out || l.ball]]) {
       if (open) continue;
@@ -515,7 +513,7 @@ export class Quanta extends Group {
       const heavy = l.kind === 1 && l.id !== 'a';
       const flow = l.kind || l.ball ? 0 : ANTI.has(l.id) ? -1 : 1;
       aFrom.setXYZ(i, ...l.from); aTo.setXYZ(i, ...l.to);
-      aTint.setXYZ(i, ...TINT[PARTICLES[l.id][4]]);
+      aTint.setXYZ(i, ...TINT[PARTICLES[l.id][3]]);
       aLook.setXYZW(i, l.kind, flow, [0.0165, heavy ? 0.017 : 0.013, 0.012, 0.024][l.kind], l.ball ? -0.105 : [0.046, 0.030, 0.030, 0.062][l.kind]);
       aTime.setXYZW(i++, l.t0, l.t1, l.in ? 1 : 0, l.out ? 1 : 0);
     }

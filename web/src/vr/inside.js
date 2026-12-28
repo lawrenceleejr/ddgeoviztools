@@ -95,7 +95,7 @@ export class Inside {
     app.resize();
     // From the side one was on, but not along the beam, where it would all lie in one line.
     const at = new Spherical().setFromVector3(_v.copy(camera.position).sub(orbit.target));
-    const turn = innerWidth < innerHeight ? 0.85 : 0.5;
+    const turn = innerWidth < innerHeight ? 0.66 : 0.5;
     const side = Math.sin(at.theta) < 0 ? -1 : 1;
     at.theta = side * (Math.PI / 2 - turn * (Math.cos(at.theta) < 0 ? -1 : 1));
     at.phi = Math.PI / 2 - 0.2;

@@ -85,7 +85,6 @@ class App {
       loadDetector(BASE, (f) => { $('status').textContent = `Loading ${Math.round(f * 100)} %`; }),
       document.fonts.load('500 21px Inter'),
       document.fonts.load('400 19px "IBM Plex Mono"'),
-      document.fonts.load('400 34px Inter'),
       document.fonts.load('400 64px "STIX Two Math"', '𝜇'),
     ]);
     // The collaboration's mark, for the panel. Nothing depends on it.
