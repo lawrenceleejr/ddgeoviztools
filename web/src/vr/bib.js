@@ -87,7 +87,7 @@ export class Bib extends Group {
       vertexShader: /* glsl */ `
 attribute vec4 aHit;  // where, m; half its size
 attribute vec3 aWhen; // when it comes, 1 inside a nozzle, a random number
-uniform float uFront, uAge, uTurn, uFlip, uSeed, uKick;
+uniform float uFront, uAge, uTurn, uFlip, uSeed, uKick, uEnds;
 uniform float uShare;
 varying vec2 vQ;
 varying vec3 vC;
@@ -102,6 +102,9 @@ void main() {
   vQ = position.xy;
   float c = cos(uTurn), s = sin(uTurn);
   vec3 p = vec3(aHit.x * c - aHit.y * s, aHit.x * s + aHit.y * c, aHit.z * uFlip);
+  // What is taken out of the way of a view along the beam takes its hits along.
+  if (aWhen.y > 0.5 || abs(p.z) > 2.31) left *= 1.0 - uEnds;
+  if (left <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float size = length(modelMatrix[0].xyz);
   vec4 at = modelViewMatrix * vec4(p, 1.0);
   // Between the least that a screen can show and a speck, however close one is.
@@ -113,7 +116,8 @@ void main() {
   float hot = 1.0 + 2.5 * exp(-max(since, 0.0) * 1.6);
   float gutter = 1.0 - 0.6 * uKick * (1.0 - left) * step(0.5, fract(uAge * 7.0 + aWhen.z * 13.0));
   vec3 tint = mix(vec3(0.52, 0.76, 1.0), vec3(0.78, 0.86, 1.0), fract(aWhen.z * 7.7));
-  vC = tint * hot * left * gutter * uShare;
+  // Seen along the beam they lie one behind the other.
+  vC = tint * hot * left * gutter * uShare * (1.0 - 0.8 * uEnds);
   // Many in a small space: most are faint, a few are bright.
   if (aWhen.y > 0.5) vC *= 0.35 + 1.6 * pow(fract(aWhen.z * 53.9), 6.0);
 }`,

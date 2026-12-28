@@ -77,7 +77,7 @@ export class Labels extends Mesh {
     const g = new BufferGeometry();
     for (const [name, size] of [['aAt', 2], ['aEnd', 2], ['aCorner', 4], ['aLook', 3], ['aText', 2]]) g.setAttribute(name, new BufferAttribute(new Float32Array(data[name]), size));
     g.setIndex(index);
-    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uFlat: { value: 1 }, uEnd: { value: 1 }, uFade: { value: 1 }, uEye: { value: new Vector3(10, 5, 10) } };
+    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uFlat: { value: 1 }, uEnd: { value: 1 }, uAxis: { value: 0 }, uFade: { value: 1 }, uEye: { value: new Vector3(10, 5, 10) } };
     super(g, new ShaderMaterial({
       uniforms,
       transparent: true,
@@ -90,6 +90,7 @@ attribute vec4 aCorner; // corner, uv
 attribute vec3 aLook; // part, kind (0 text, 1 line, 2 dot), near
 uniform float uPhi, uFlat;
 uniform float uEnd, uFade; // 1 when the column is at the -z end, -1 at the other
+uniform float uAxis; // 1 in a view along the beam: a column beside the rings, inside out
 uniform vec3 uEye; // between the eyes, in the detector's coordinates, so both eyes agree
 uniform float uShow[${groups.length}];
 varying vec2 vUv, vQ;
@@ -104,17 +105,19 @@ void main() {
   // One distance for a whole column: every label in it is the same size.
   bool close = aLook.z > 0.5;
   vec2 centre = close ? vec2(0.25, ${NEAR_COLUMN.toFixed(2)}) : vec2(2.9, ${COLUMN.toFixed(1)});
-  vec3 middle = (modelMatrix * vec4(0.05, centre.x, centre.y * uEnd, 1.0)).xyz;
+  vec3 middle = (modelMatrix * (uAxis > 0.5 ? vec4(6.35, 0.0, 0.0, 1.0) : vec4(0.05, centre.x, centre.y * uEnd, 1.0))).xyz;
   vec3 to = cameraPosition - middle;
   float far = length(to) / scale;
   float whole = length(cameraPosition - modelMatrix[3].xyz) / scale;
-  vAlpha = aLook.z > 0.5 ? smoothstep(5.5, 4.0, whole) : smoothstep(4.0, 5.5, whole);
+  vAlpha = aLook.z > 0.5 ? smoothstep(5.5, 4.0, whole) * (1.0 - uAxis) : smoothstep(4.0, 5.5, whole);
   // Seen from in front of the section face, ...
-  vAlpha *= uFade * smoothstep(0.0, 0.5, dot(uEye.xy, vec2(sin(uPhi), -cos(uPhi))));
+  vAlpha *= uFade * max(uAxis, smoothstep(0.0, 0.5, dot(uEye.xy, vec2(sin(uPhi), -cos(uPhi)))));
   // ... and from below only past the rim of the lower half.
   float rise = max(aEnd.x, 0.05);
-  if (uEye.y < 0.0) vAlpha *= smoothstep(5.6, 6.2, uEye.x * rise / (rise - uEye.y));
-  if (uShow[int(aLook.x + 0.5)] < 0.5 || vAlpha <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (uEye.y < 0.0 && uAxis < 0.5) vAlpha *= smoothstep(5.6, 6.2, uEye.x * rise / (rise - uEye.y));
+  int part = int(aLook.x + 0.5);
+  if (part == ${groups.findIndex((g) => g.id === 'nozzle')}) vAlpha *= 1.0 - uAxis; // not there in that view
+  if (uShow[part] < 0.5 || vAlpha <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 right = normalize(vec3(to.z, 0.0, -to.x) + vec3(1e-5, 0.0, 0.0));
   vec3 up = normalize(cross(normalize(to), right));
   // On a screen, type runs level; in a headset it stands up and faces you.
@@ -125,7 +128,7 @@ void main() {
   float em = min(0.0135 * far, aLook.z > 0.5 ? 0.08 : 0.40);
   float hair = 0.0007 * far;
   // Which way the text runs: away from the detector, to whichever side that is.
-  vec3 along = mat3(modelMatrix) * vec3(0.0, 0.0, -uEnd);
+  vec3 along = mat3(modelMatrix) * (uAxis > 0.5 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, -uEnd));
   float side = dot(right, along) < 0.0 ? -1.0 : 1.0;
   if (uFlat > 0.5) {
     // On a narrow screen a column whose text would run off the edge moves in,
@@ -138,8 +141,10 @@ void main() {
   }
   // The rows of a column are stacked upright as you see it, so they keep their
   // distance from any side and at any cutaway.
-  #define ROW(rz) (middle + up * (rz.x - centre.x) * scale - along * (rz.y - centre.y))
-  vec3 a = aText.y > 0.5 ? (modelMatrix * vec4(face(aAt, uPhi), 1.0)).xyz : ROW(aAt);
+  #define ROW(rz) (middle + up * (uAxis > 0.5 ? 2.05 - rz.x : rz.x - centre.x) * scale - along * (rz.y - centre.y))
+  // Along the beam the points are on a ray through the quarter that is never cut away.
+  vec3 on = uAxis > 0.5 ? vec3(0.82 * aAt.x, -0.57 * aAt.x, 0.0) : face(aAt, uPhi);
+  vec3 a = aText.y > 0.5 ? (modelMatrix * vec4(on, 1.0)).xyz : ROW(aAt);
   vec3 b = ROW(aEnd);
   vec3 p = a;
   if (vKind < 0.5) {
@@ -177,13 +182,16 @@ void main() {
 
   setCut(deg) { this.uniforms.uPhi.value = (deg / 180) * Math.PI; }
 
+  axis = 0; // 1 for a view along the beam
+
   /** `eye` in the detector's coordinates. Changes ends out of sight, and not at every small move. */
   update(eye, dt) {
-    const { uEye, uEnd, uFade } = this.uniforms;
+    const { uEye, uEnd, uFade, uAxis } = this.uniforms;
     uEye.value.copy(eye);
-    const turn = eye.z * uEnd.value < -1;
+    const other = this.axis !== uAxis.value;
+    const turn = other || (!this.axis && eye.z * uEnd.value < -1);
     const out = turn || this.wait;
-    if (turn && uFade.value <= 0) uEnd.value *= -1;
+    if (turn && uFade.value <= 0) { if (other) uAxis.value = this.axis; else uEnd.value *= -1; }
     else uFade.value = Math.min(1, Math.max(0, uFade.value + (out ? -dt : dt) * 5));
   }
 }

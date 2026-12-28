@@ -1105,6 +1105,85 @@ const tests = {
     clean(page);
   },
 
+  async 'along the beam is a true x–y view, and everything comes back after it'() {
+    const page = await open({ motion: 'no-preference', full: true, query: '?lens' });
+    await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      app.setCut(90);
+      app.options.toggle(true);
+      window.go = (s) => { for (let i = 0; i < Math.round(s / 0.05); i++) { app.lens.render = i % 8 ? () => {} : window.drawn; app.frame(app.last + 50); } };
+      window.drawn = app.lens.render;
+      const V = app.camera.position.constructor;
+      window.at = (...p) => { app.camera.updateMatrixWorld(); const v = new V(...p).project(app.camera); return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight]; };
+      window.state = () => ({ flat: app.camera.flat, ends: app.detector.uniforms.uEnds.value, cut: app.cut, slider: Number(document.getElementById('cut').value), labels: app.labels.visible, axis: app.labels.uniforms.uAxis.value, middle: at(0, 0, 0) });
+      go(2);
+    });
+    const before = await page.evaluate(() => state());
+    await page.evaluate(() => [...document.querySelectorAll('#views button')].find((b) => /x–y/.test(b.textContent)).click());
+    const r = await page.evaluate(() => {
+      go(0.45);
+      const half = state();
+      go(1.6);
+      const [o, x, y] = [at(0, 0, 0), at(4, 0, 0), at(0, 4, 0)];
+      const off = [-4, -2, 2, 4].flatMap((z) => [[1.5, 0.7], [-3, 4], [0, -5]].map(([a, b]) => Math.hypot(at(a, b, z)[0] - at(a, b, 0)[0], at(a, b, z)[1] - at(a, b, 0)[1])));
+      return { half, there: state(), x: [x[0] - o[0], x[1] - o[1]], y: [y[0] - o[0], y[1] - o[1]], off: Math.max(...off) };
+    });
+    check(r.half.flat > 0.1 && r.half.flat < 0.9 && r.half.cut < 90, `on the way: ${JSON.stringify(r.half)}`);
+    const { there } = r;
+    check(there.flat === 1 && there.ends === 1 && there.cut === 0 && there.slider === 0 && there.labels && there.axis === 1, `there: ${JSON.stringify(there)}`);
+    check(r.off < 0.05 && r.x[0] > 50 && Math.abs(r.x[1]) < 0.05 && Math.abs(r.y[0]) < 0.05 && Math.abs(r.x[0] + r.y[1]) < 0.05, `not a projection on x and y: ${JSON.stringify(r)}`);
+    near(there.middle[0], before.middle[0], 1, 'the middle, across');
+    near(there.middle[1], before.middle[1], 1, 'the middle, down');
+    // The focus finds what is tapped here as well: the end of the muon detector's barrel.
+    const tapped = await page.evaluate(async () => {
+      app.lens.render = window.drawn;
+      app.frame(app.last + 50);
+      const [x, y] = at(-3.4, -3.4, 0);
+      await app.focusOn({ x, y });
+      return app.subject?.toArray();
+    });
+    check(tapped && Math.abs(tapped[0] + 3.4) < 0.05 && Math.abs(tapped[1] + 3.4) < 0.05 && tapped[2] > 2 && tapped[2] < 4.6, `tapped ${tapped}`);
+    // Turning away brings back the ends, the cutaway and perspective.
+    await page.evaluate(() => { app.options.toggle(false); app.hold(); app.camera.position.set(3, 1, 18); go(2); });
+    const after = await page.evaluate(() => state());
+    check(after.flat === 0 && after.ends === 0 && after.cut === 90 && after.axis === 0 && after.labels, `after: ${JSON.stringify(after)}`);
+    // A cutaway chosen while there is kept, and the tour begins with a whole detector.
+    const kept = await page.evaluate(() => { app.view([0, 0, 18.4]); go(1.5); app.setCut(45); go(0.2); const cut = app.cut; app.view([13, 7, 10]); go(1.5); app.view([0, 0, 18.4]); go(1.5); const out = [cut, app.cut]; app.tour.start(); out.push(app.tour.saved.cut, app.camera.flat); return out; });
+    check(kept.join() === '45,0,45,0', `cutaways: ${kept}`);
+    clean(page);
+  },
+
+  async 'with nothing sharp in view the focus goes back to the collision, and hunts a little'() {
+    const page = await open({ motion: 'no-preference', full: true, query: '?lens' });
+    const r = await page.evaluate(async () => {
+      app.renderer.setAnimationLoop(null);
+      app.setCut(90);
+      app.hold();
+      const V = app.camera.position.constructor;
+      const run = async (s, until = () => false) => {
+        const seen = [];
+        for (let i = 0; i < s * 10 && !until(); i++) { app.frame(app.last + 100); seen.push(app.focus); await new Promise((f) => { setTimeout(f, 5); }); }
+        return seen;
+      };
+      await run(1.5);
+      const [share, subject] = [app.sharp, app.subject];
+      await run(3);
+      const calm = app.subject === subject;
+      // Something in the empty space before the camera.
+      app.subject = app.camera.position.clone().multiplyScalar(0.8);
+      app.focus = 0.2 * app.camera.position.length();
+      const wait = (await run(8, () => app.pull < 1)).length / 10;
+      const to = app.camera.position.length();
+      const path = await run(4, () => app.pull === 1);
+      return { share, calm, wait, to, end: app.focus, at: app.subject?.toArray(), past: Math.max(...path) / to - 1, back: Math.min(...path.slice(path.findIndex((f) => f > to))) / to - 1 };
+    });
+    check(r.share > 0.02 && r.calm, `it refocused though something was sharp: ${JSON.stringify(r)}`);
+    check(r.wait >= 2 && r.wait < 4 && r.at?.join() === '0,0,0' && Math.abs(r.end - r.to) < 0.05, `focus: ${JSON.stringify(r)}`);
+    check(r.past > 0.05 && r.past < 0.2 && r.back < -0.01 && r.back > -0.15, `hunting: ${JSON.stringify(r)}`);
+    clean(page);
+    return `after ${r.wait.toFixed(1)} s, ${(100 * r.past).toFixed(0)} % too far and ${(-100 * r.back).toFixed(0)} % back`;
+  },
+
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
     const page = await open({ phone: true, query: '?lens' });
     const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far

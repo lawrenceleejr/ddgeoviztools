@@ -2,7 +2,7 @@
 // and film-like tone. Never used in a headset, where the eye does the focusing.
 import {
   AddEquation, BufferAttribute, BufferGeometry, Camera, CustomBlending, DepthTexture, HalfFloatType, LinearFilter,
-  LinearMipmapLinearFilter, Mesh, OneFactor, Scene, ShaderMaterial, UnsignedIntType, Vector2, WebGLRenderTarget,
+  LinearMipmapLinearFilter, Mesh, OneFactor, Scene, ShaderMaterial, UnsignedIntType, Matrix4, Vector2, Vector4, WebGLRenderTarget,
 } from 'three';
 import { light, LIGHT } from './light.js';
 
@@ -35,16 +35,16 @@ export class Lens {
     // Circle of confusion in half-resolution pixels, signed: behind focus > 0.
     const COC = /* glsl */ `
 uniform highp sampler2D uDepth;
-uniform vec2 uRange;
-uniform float uFocus, uAperture, uMax;
-float dist(vec2 uv) { float z = texture2D(uDepth, uv).x; return uRange.x * uRange.y / (uRange.y - z * (uRange.y - uRange.x)); }
+uniform vec4 uProj; // the entries of the projection that make the depth
+uniform float uFar, uFocus, uAperture, uMax;
+float dist(vec2 uv) { float z = texture2D(uDepth, uv).x * 2.0 - 1.0; return (uProj.z - z * uProj.w) / (uProj.x - z * uProj.y); }
 float coc(vec2 uv) {
   float z = dist(uv);
   float c = uAperture * (z - uFocus) / z;
   // A deep zone of true sharpness: the subject is a detector, not a portrait.
   return clamp(sign(c) * max(abs(c) - 0.9, 0.0), -uMax, uMax);
 }`;
-    this.cam = { uDepth: tex(this.sharp.depthTexture), uRange: { value: new Vector2() }, uFocus: { value: 15 }, uAperture: { value: 0 }, uMax: { value: 14 } };
+    this.cam = { uDepth: tex(this.sharp.depthTexture), uProj: { value: new Vector4() }, uFar: { value: 120 }, uFocus: { value: 15 }, uAperture: { value: 0 }, uMax: { value: 14 } };
     this.px = { value: new Vector2() };
     this.down = pass({ ...this.cam, uPx: this.px, uMap: tex(this.sharp.texture) }, `
 uniform sampler2D uMap; uniform vec2 uPx; varying vec2 vUv; ${COC}
@@ -110,7 +110,7 @@ void main() {${MIX}
     this.probe = pass({ ...this.cam, uAt: { value: new Vector2() }, uTip: { value: new Vector2() } }, `
 uniform vec2 uAt, uTip; ${COC}
 void main() {
-  float z = uRange.y;
+  float z = uFar;
   for (int x = -4; x <= 4; x++) for (int y = -4; y <= 4; y++) {
     vec2 d = vec2(x, y) / 4.0;
     if (dot(d, d) <= 1.0) z = min(z, dist(uAt + d * uTip));
@@ -119,8 +119,24 @@ void main() {
   // a track, is taken from the side.
   float m = dist(uAt);
   if (m - z < 0.05 * m) z = m;
-  vec3 v = fract(min(z / uRange.y, 0.999999) * vec3(1.0, 255.0, 65025.0));
+  vec3 v = fract(clamp(z / uFar, 0.0, 0.999999) * vec3(1.0, 255.0, 65025.0));
   gl_FragColor = vec4(v - v.yzz * vec3(1.0 / 255.0, 1.0 / 255.0, 0.0), 1.0);
+}`);
+    // How much of the detector and the machine is sharp: the floor and the room do not count.
+    this.seen = new WebGLRenderTarget(1, 1, { depthBuffer: false });
+    this.survey = pass({ ...this.cam, uWorld: { value: new Matrix4() }, uSpan: { value: new Vector4() }, uPlace: { value: new Vector2() } }, `
+uniform mat4 uWorld; uniform vec4 uSpan; uniform vec2 uPlace; ${COC}
+void main() {
+  float n = 0.0;
+  for (int x = 0; x < 32; x++) for (int y = 0; y < 32; y++) {
+    vec2 uv = (vec2(x, y) + 0.5) / 32.0;
+    float d = dist(uv);
+    vec2 at = ((uv * 2.0 - 1.0) * (uProj.y * -d + uProj.w) + uSpan.zw * d - uPlace) / uSpan.xy;
+    vec3 p = (uWorld * vec4(at, -d, 1.0)).xyz;
+    if (length(p.xy) < 5.95 && abs(p.z) < 40.0 && coc(uv) == 0.0) n += 1.0;
+  }
+  n /= 1024.0;
+  gl_FragColor = vec4(floor(n * 255.0) / 255.0, fract(n * 255.0), 0.0, 1.0);
 }`);
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -133,8 +149,7 @@ void main() {
 
   /** Compile what the screen itself does not use. */
   prepare(renderer) {
-    this.quad.material = this.add;
-    renderer.compile(this.scene, this.camera);
+    for (const m of [this.add, this.survey]) { this.quad.material = m; renderer.compile(this.scene, this.camera); }
   }
 
   setSize(w, h) {
@@ -164,16 +179,38 @@ void main() {
     renderer.setRenderTarget(this.spot);
     renderer.render(this.scene, this.camera);
     renderer.setRenderTarget(null);
-    const far = this.cam.uRange.value.y;
+    const far = this.cam.uFar.value;
     const c = await renderer.readRenderTargetPixelsAsync(this.spot, 0, 0, 1, 1, new Uint8Array(4));
     const z = (c[0] / 255 + c[1] / 65025 + c[2] / 16581375) * far;
     return z > far * 0.99 ? Infinity : z;
   }
 
+  /** The share of the view, 0..1, in which the detector is sharp. */
+  async sharpness(renderer, camera) {
+    const { uWorld, uSpan } = this.survey.uniforms;
+    uWorld.value.copy(camera.matrixWorld);
+    const m = camera.projectionMatrix.elements;
+    uSpan.value.set(m[0], m[5], m[8], m[9]);
+    this.survey.uniforms.uPlace.value.set(m[12], m[13]);
+    this.quad.material = this.survey;
+    renderer.setRenderTarget(this.seen);
+    renderer.render(this.scene, this.camera);
+    renderer.setRenderTarget(null);
+    const c = await renderer.readRenderTargetPixelsAsync(this.seen, 0, 0, 1, 1, new Uint8Array(4));
+    return (c[0] + c[1] / 255) / 255;
+  }
+
+  /** From the camera to the depth of each pixel. */
+  aim(camera) {
+    const m = camera.projectionMatrix.elements;
+    this.cam.uProj.value.set(m[10], m[11], m[14], m[15]);
+    this.cam.uFar.value = camera.far;
+  }
+
   /** `open`: how wide the aperture is, 1 for the full effect. */
   render(renderer, scene, camera, focus, open = 1) {
     const { cam } = this;
-    cam.uRange.value.set(camera.near, camera.far);
+    this.aim(camera);
     cam.uFocus.value = focus;
     cam.uAperture.value = this.height * 0.014 * open;
     cam.uMax.value = this.height * 0.010;
@@ -244,7 +281,7 @@ export class Still extends Lens {
 
   /** Where the camera stands and what is in focus. */
   frame({ camera, focus }) {
-    this.cam.uRange.value.set(camera.near, camera.far);
+    this.aim(camera);
     this.cam.uFocus.value = focus;
   }
 
@@ -282,8 +319,8 @@ export class Still extends Lens {
 
   dispose() {
     this.sharp.depthTexture.dispose();
-    for (const t of [this.sharp, this.near, this.soft, this.glowA, this.glowB, this.spot, this.sum, this.wide]) t.dispose();
-    for (const m of [this.down, this.bokeh, this.blurX, this.blurY, this.print, this.probe, this.add]) m.dispose();
+    for (const t of [this.sharp, this.near, this.soft, this.glowA, this.glowB, this.spot, this.seen, this.sum, this.wide]) t.dispose();
+    for (const m of [this.down, this.bokeh, this.blurX, this.blurY, this.print, this.probe, this.survey, this.add]) m.dispose();
     this.quad.geometry.dispose();
   }
 }

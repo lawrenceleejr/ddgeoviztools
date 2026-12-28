@@ -1,7 +1,7 @@
 // MAIA in the headset. Everything is loaded and on the GPU before a session can
 // start, so the first frame the headset shows is already the detector.
 import {
-  WebGLRenderer, WebGLRenderTarget, Scene, PerspectiveCamera, Group, Color, Vector3, Euler, Quaternion,
+  WebGLRenderer, WebGLRenderTarget, Scene, Group, Color, Vector3, Euler, Quaternion,
   Matrix4, Spherical,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -21,6 +21,7 @@ import { Lens, Still } from './lens.js';
 import { Lattice } from './lattice.js';
 import { Beams } from './beams.js';
 import { Bib } from './bib.js';
+import { Eye } from './eye.js';
 import { Music } from './music.js';
 import { Options } from './options.js';
 import { Tour, STOPS } from './tour.js';
@@ -35,6 +36,8 @@ const PULL = 1.3; // s, a long focus pull after a tap
 // To something about as far away as what is sharp already it takes much less, down
 // to a quarter of a second. From a third further or nearer it takes all its time.
 const pullTime = (from, to) => 0.25 + (PULL - 0.25) * Math.min(1, Math.abs(Math.log(to / from)) / 0.3) ** 0.7;
+const HUNT = 0.5; // s more for a long pull, in which it makes sure of the focus
+const BLIND = 2; // s with nothing sharp in view, before the focus goes back to the collision
 const GIVE = 0.35; // how much the view turns with the hand that shows how, 1 being a real finger
 const OPEN = { wait: 0.3, time: 0.55, rest: 0.35 }; // s: closed, being cut open, and before the collision
 const TIP = 7; // px, how far a fingertip reaches
@@ -77,7 +80,7 @@ class App {
 
     this.scene = new Scene();
     this.scene.background = VOID;
-    this.camera = new PerspectiveCamera(40, 1, 0.05, 120);
+    this.camera = new Eye(40, 1, 0.05, 120);
     this.camera.position.set(13.6, 7.2, 10.2);
     this.camera.layers.enable(OVERLAY);
     this.rig = new Group();
@@ -391,17 +394,53 @@ class App {
     this.tap = null;
     const { camera } = this;
     const [u, v] = [x / innerWidth, 1 - y / innerHeight];
-    const eye = camera.position.clone();
-    const ray = new Vector3(2 * u - 1, 2 * v - 1, 0.5).unproject(camera).sub(eye).normalize();
-    const along = ray.dot(camera.getWorldDirection(_w));
+    const [m, place] = [camera.projectionMatrix.elements.slice(), camera.matrixWorld.clone()];
     const glide = this.glide;
     const z = await this.lens.distance(this.renderer, u, v, TIP / innerHeight).catch(() => NaN);
     if (Number.isNaN(z) || this.glide !== glide) return; // the camera was sent elsewhere meanwhile
-    this.subject = Number.isFinite(z) ? eye.addScaledVector(ray, z / along) : null;
+    const w = m[15] - z * m[11];
+    this.pullTo(Number.isFinite(z) ? new Vector3(((2 * u - 1) * w + m[8] * z - m[12]) / m[0], ((2 * v - 1) * w + m[9] * z - m[13]) / m[5], -z).applyMatrix4(place) : null);
+  }
+
+  /** Move the focus to a point, or to the middle of the view. */
+  pullTo(subject) {
+    const { camera } = this;
+    this.subject = subject;
+    const to = subject ? _v.copy(subject).sub(camera.position).dot(camera.getWorldDirection(_w)) : camera.position.distanceTo(this.orbit.target);
+    const far = Math.min(1, Math.abs(Math.log(to / this.focus)) / 0.3);
+    const main = pullTime(this.focus, to);
+    this.hunt = calm.matches ? 0 : far;
     this.pullFrom = this.focus;
-    this.pullTime = pullTime(this.focus, this.subject ? z : camera.position.distanceTo(this.orbit.target));
+    this.pullTime = main + HUNT * this.hunt;
+    this.arrive = main / this.pullTime; // the share of the time until it is there, before it makes sure
     this.pull = 0;
     this.square();
+  }
+
+  blind = 0; // s for which nothing in view has been sharp
+  sharp = 1; // the share of the view that is, when last measured
+
+  /** Like the autofocus of a camera: with nothing sharp for two seconds, back to the collision. */
+  async autofocus(dt) {
+    const busy = this.pull < 1 || this.glide || this.tour.on || this.inside.on || this.opening;
+    this.blind = !busy && this.sharp < 0.003 ? this.blind + dt : 0;
+    if (busy) { this.sharp = 1; return; }
+    if (this.blind > BLIND) {
+      const { camera } = this;
+      const to = -camera.position.dot(camera.getWorldDirection(_w));
+      this.blind = 0;
+      this.sharp = 1;
+      if (to > 0.1 && Math.abs(Math.log(to / this.focus)) > 0.03) this.pullTo(new Vector3());
+      return;
+    }
+    this.surveyed = (this.surveyed ?? 0) + dt;
+    if (this.surveyed < 0.4 || this.surveying) return;
+    this.surveyed = 0;
+    this.surveying = true;
+    const { pullFrom } = this;
+    const share = await this.lens.sharpness(this.renderer, this.camera).catch(() => 1);
+    this.surveying = false;
+    if (this.pull === 1 && pullFrom === this.pullFrom) this.sharp = share;
   }
 
   /** Mark what the focus is moving to, until it is there. */
@@ -433,10 +472,13 @@ class App {
   /** Move the camera to look at the collision from `at`, without a cut. */
   view(at) {
     this.inside.leave(true);
+    if (this.opening) this.setCut(90);
     this.hold();
     const to = new Spherical().setFromVector3(_v.fromArray(at));
     to.radius = Math.max(to.radius, to.radius > 10 ? this.fitting() : 0);
     this.glideTo(to, _v.set(0, 0, 0), 0.9);
+    this.xy = !at[0] && !at[1];
+    if (this.xy && !this.apart) this.wedge = this.cut; // it closes for the whole section, and opens again after
   }
 
   /** Back to where the camera began, or to the view of this stop of the tour. */
@@ -450,6 +492,7 @@ class App {
 
   glideTo(at, target, time) {
     this.subject = null;
+    this.xy = false;
     // Spin left over from a swipe would carry the camera past where it is sent.
     this.orbit.enableDamping = false;
     this.orbit.update(0);
@@ -471,6 +514,47 @@ class App {
     this.camera.position.setFromSpherical(_s).add(this.orbit.target);
     if (g.t === 1) this.glide = null;
   }
+
+  xy = false; // the view along the beam: parallel, with nothing in front of the barrel
+  apart = 0; // how far it has come, 0..1
+  wedge = 0; // the cutaway to go back to; 0 once someone has chosen another
+
+  stepAxis(dt) {
+    const { orbit } = this;
+    if (this.xy && !this.glide && Math.hypot(orbit.getAzimuthalAngle(), orbit.getPolarAngle() - Math.PI / 2) > 0.02) this.xy = false; // turned away
+    if (this.inside.on || this.tour.on) this.xy = false;
+    const to = this.xy ? 1 : 0;
+    if (!to && !this.apart) return;
+    const step = calm.matches || this.inside.on || !dt ? 1 : dt / 0.9;
+    this.apart += Math.min(step, Math.max(-step, to - this.apart));
+    this.flatten(this.apart * this.apart * (3 - 2 * this.apart), orbit.getDistance());
+    if (!this.apart) this.wedge = 0;
+  }
+
+  /** Back to the solid detector at once. */
+  leaveAxis() {
+    this.xy = false;
+    this.apart = 0;
+    this.flatten(0);
+    this.wedge = 0;
+  }
+
+  flatten(k, reach = 18) {
+    const { camera, detector, labels } = this;
+    const { uEnds } = light;
+    const open = (x) => Math.ceil(x * detector.info.sectors);
+    if (open(k) !== open(uEnds.value)) this.shadow.stale = true;
+    uEnds.value = k;
+    const cut = this.wedge && Math.round((this.wedge * (1 - k)) / 15) * 15;
+    if (this.wedge && cut !== this.cut) this.cutTo(cut);
+    if (labels.axis !== Math.round(k)) { labels.axis = Math.round(k); this.nameParts(); }
+    if (camera.flat === k && camera.reach === reach) return;
+    camera.flat = k;
+    camera.reach = reach;
+    camera.updateProjectionMatrix();
+  }
+
+  nameParts() { this.labels.visible = this.showLabels && (this.cut > 0 || this.labels.axis > 0) && !this.tour?.on; }
 
   setLens(on) { this.lensOn = this.keepLens = on; this.slow = 0; this.changed(); }
   setFine(on) { this.fine = on; light.uFine.value = on ? 1 : 0; this.changed(); }
@@ -716,6 +800,7 @@ class App {
     this.tour.end();
     if (this.opening) this.setCut(90);
     this.inside.leave(true);
+    this.leaveAxis();
     this.guide.visible = false;
     this.guide.wait = 0;
     let session;
@@ -804,6 +889,7 @@ class App {
       this.inside.step(dt);
       this.orbit.update(dt);
       this.inside.give(dt);
+      this.stepAxis(dt);
       this.reach();
       this.watch(time);
     }
@@ -860,16 +946,20 @@ class App {
     if (this.pull < 1) {
       // Even steps on a lens's focus ring are even steps in 1 / distance.
       this.pull = Math.min(1, this.pull + (dt && this.pulling) / this.pullTime);
-      const k = this.pull ** 2 * (3 - 2 * this.pull);
+      const x = Math.min(1, this.pull / this.arrive);
+      const k = x * x * (3 - 2 * x);
+      // Then it hunts: a little too far, a little back, and still.
+      const q = Math.max(0, (this.pull - this.arrive) / (1 - this.arrive || 1));
+      const past = 0.2 * this.hunt * Math.sin(3 * Math.PI * q) * (1 - q) ** 1.5 * Math.sign(want - this.pullFrom);
       // The ring turns with the pull, faster for a longer one. A short one is short, not hurried.
-      this.ring = ((6 * this.pull * (1 - this.pull)) / PULL) * (0.45 + 0.55 * Math.min(1, Math.abs(Math.log(want / this.pullFrom)) * 4));
-      this.focus = 1 / ((1 - k) / this.pullFrom + k / want);
+      this.ring = x === 1 ? 0.35 * this.hunt * Math.abs(Math.cos(3 * Math.PI * q)) * (1 - q) : ((6 * x * (1 - x)) / PULL) * (0.45 + 0.55 * Math.min(1, Math.abs(Math.log(want / this.pullFrom)) * 4));
+      this.focus = (1 + past) / ((1 - k) / this.pullFrom + k / want);
     } else if (this.subject) this.focus = want;
     else this.focus = this.focus && !calm.matches ? this.focus + (want - this.focus) * Math.min(1, dt * 1.6) : want;
     camera.layers.set(0);
     this.aperture += ((this.tour.on && !this.subject ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
-    this.lens.render(renderer, scene, camera, this.focus, this.aperture);
-    if (this.tap) this.focusOn(this.tap);
+    this.lens.render(renderer, scene, camera, this.focus, this.aperture * (1 - this.apart)); // a drawing is sharp all over
+    if (this.tap) this.focusOn(this.tap); else this.autofocus(dt);
     this.markAt();
     // Labels stay sharp: they are type, not scenery.
     camera.layers.set(OVERLAY);
@@ -1050,6 +1140,7 @@ class App {
 
   /** Ends the opening too, if it is still going, and has the collision happen. */
   setCut(deg) {
+    this.wedge = 0;
     const { opening } = this;
     if (opening) {
       this.opening = null;
@@ -1089,7 +1180,7 @@ class App {
     this.detector.setCut(deg);
     this.shadow.stale = true;
     this.labels.setCut(deg);
-    this.labels.visible = this.showLabels && deg > 0 && !this.tour?.on;
+    this.nameParts();
     $('cut').value = deg;
     fill($('cut'));
     $('cutval').textContent = `${Math.round(deg)}°`;

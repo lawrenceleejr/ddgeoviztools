@@ -134,6 +134,7 @@ attribute vec3 aColor;
 attribute vec3 aArc; // path length from the collision, radius, which edge
 uniform mat4 uToLight;
 uniform highp sampler2DShadow uShadow;
+uniform highp float uEnds;
 varying vec3 vP, vEye, vSide, vAxis, vGlint, vColor;
 varying float vArc, vAcross, vSh, vThin;
 ${CAMERA_LOCAL}
@@ -154,6 +155,7 @@ void main() {
   vAxis = aAxis;
   vP = position + vSide * aArc.z * max(aArc.y, far * 0.0012) * taper;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
+  gl_Position.z -= uEnds * 0.1 * gl_Position.w; // over a section, as on a drawing
   // A wire two pixels wide has no room for a highlight: it would break into
   // beads. Shade it as a whole, with the normal that carries the highlight.
   vThin = smoothstep(3.0, 1.4, aArc.y / (far * 0.0012));
@@ -216,6 +218,7 @@ attribute vec4 aHit; // centre, edge
 uniform mat4 uToLight;
 uniform highp sampler2DShadow uShadow;
 uniform float uFront;
+uniform highp float uEnds;
 varying vec3 vP, vEye, vN, vQ;
 varying float vSh, vHot;
 ${CAMERA_LOCAL}
@@ -224,11 +227,13 @@ void main() {
   // Each hit settles in with a slight overshoot as the wave passes.
   float t = clamp((uFront - d) * 1.6, 0.0, 1.0);
   float grow = t * (1.0 + 0.9 * (1.0 - t) * t);
+  if (abs(aHit.z) > 2.31 && length(aHit.xy) < 4.1) grow *= 1.0 - uEnds; // goes with the end that it is in
   vQ = position * 2.0;
   vN = normal;
   float far = -(modelViewMatrix * vec4(aHit.xyz, 1.0)).z / length(modelMatrix[0].xyz);
   vP = aHit.xyz + position * max(aHit.w, far * 0.003) * grow;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
+  gl_Position.z -= uEnds * 0.1 * gl_Position.w;
   vEye = cameraLocal();
   // Hits lie inside solid layers; take the light at the face of the section.
   vSh = max(0.35, texture(uShadow, (uToLight * vec4(aHit.xyz + vec3(0.56, 0.66, 0.5) * aHit.w, 1.0)).xyz));

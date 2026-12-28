@@ -128,7 +128,7 @@ const MIDDLE = { vertex: 1.5, inner: 1, outer: 1 }; // the layer that stays
 const COMMON = ({ sectors, groups }) => /* glsl */ `
 attribute vec4 aPlace; // position as a fraction of uExtent, layer coordinate
 attribute vec3 aPart;  // part, sector + 32 × piece, neighbour sector of a section face (or 255)
-uniform float uExtent;
+uniform float uExtent, uEnds;
 uniform vec2 uCut;
 uniform float uShow[${groups.length}], uApart[${groups.length}], uLit[${groups.length}];
 const vec4 SPREAD[${groups.length}] = vec4[](${groups.map((g) => `vec4(${SPREAD[g.id].map((x) => x.toFixed(2)).join(', ')})`).join(', ')});
@@ -137,11 +137,13 @@ const int NOZZLE = ${groups.findIndex((g) => g.id === 'nozzle')};
 int part() { return int(aPart.x + 0.5); }
 float piece() { return floor(aPart.y / 32.0); }
 float sector() { return aPart.y - 32.0 * piece(); }
-bool kept(float s) { return mod(s - uCut.x + ${sectors}.0, ${sectors}.0) >= uCut.y; }
+// The ends of the detector open like a fan, for the view along the beam.
+bool away(float s) { return piece() > 0.5 && piece() < 2.5 && s < uEnds * ${sectors}.0; }
+bool kept(float s) { return !away(s) && mod(s - uCut.x + ${sectors}.0, ${sectors}.0) >= uCut.y; }
 bool visible() {
   // A section face shows only where its own side is kept and the other is cut.
   if (uShow[part()] < 0.5) return false;
-  if (part() == NOZZLE) return true; // solid cones, never cut open
+  if (part() == NOZZLE) return uEnds < 1.0; // solid cones, never cut open
   if (!kept(sector())) return false;
   // ... or, once the staves have parted, between one stave and the next.
   return aPart.z > 254.0 || !kept(aPart.z)
@@ -151,6 +153,7 @@ bool visible() {
 vec3 placed() {
   vec3 p = aPlace.xyz * uExtent;
   float a = uApart[part()];
+  if (part() == NOZZLE) p.xy *= 1.0 - uEnds;
   if (a <= 0.0) return p;
   vec4 by = SPREAD[part()];
   float dark = max(0.0, 1.0 - uLit[part()]);
@@ -245,7 +248,7 @@ void main() {
     float path = 1.15 * sqrt(1.0 - 0.45 * (1.0 - pow(abs(dot(n, v)), 2.0)));
     albedo *= 1.0 + vec3(0.22, 0.14, 0.26) * cos(6.2832 * (path * vec3(1.0, 1.18, 1.42) + vec3(0.30, 0.05, -0.30)));
   }
-  vec3 c = shade(vP, n, v, albedo, vFinish.x, vFinish.y, sh, occ) * (1.0 - 0.72 * line) * vLit;
+  vec3 c = shade(vP, n, v, albedo, vFinish.x, vFinish.y, sh, occ) * (1.0 - 0.72 * line) * vLit * (1.0 + 0.9 * uEnds);
   gl_FragColor = vec4(expose(c + haze(vEye, vP)), 1.0);
   gl_FragColor.rgb += grain();
 }`;
