@@ -888,18 +888,18 @@ const tests = {
       // The logo and the title are in its corner, and small.
       const file = `data:image/png;base64,${readFileSync(await download.path()).toString('base64')}`;
       const signed = await page.evaluate(async (src) => {
-        const pixels = (image) => { const c = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d'); c.drawImage(image, 0, 0); return c.getImageData(0, 0, image.width, image.height); };
+        const pixels = (image, { width, height }) => { const c = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d'); c.drawImage(image, 0, 0, width, height); return c.getImageData(0, 0, width, height); };
         const saved = Object.assign(new Image(), { src }); await saved.decode();
         app.draw(app.lensOn);
-        const [a, b] = [pixels(saved), pixels(app.renderer.domElement)];
+        const [a, b] = [pixels(saved, saved), pixels(app.renderer.domElement, saved)];
         let [n, left, right, top] = [0, a.width, 0, a.height];
         for (let i = 0; i < a.data.length; i += 4) {
           const [x, y] = [(i / 4) % a.width, Math.floor(i / 4 / a.width)];
           if (y > a.height * 0.85 && a.data[i] > b.data[i] + 40) { n++; left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); }
         }
-        return { n, same: a.width === b.width && a.height === b.height, left: left / a.width, right: right / a.width, top: top / a.height };
+        return { n, short: Math.min(a.width, a.height), view: app.renderer.domElement.width, same: Math.abs(a.width / a.height - app.renderer.domElement.width / app.renderer.domElement.height) < 0.01, left: left / a.width, right: right / a.width, top: top / a.height };
       }, file);
-      check(signed.same && signed.n > 30 && signed.left < 0.1 && signed.right < 0.6 && signed.top > 0.85, `logo and title: ${JSON.stringify(signed)}`);
+      check(signed.same && signed.short >= 1000 && signed.view === 160 && signed.n > 1000 && signed.left < 0.1 && signed.right < 0.6 && signed.top > 0.85, `logo and title: ${JSON.stringify(signed)}`);
       if (!phone) { // the keys that the buttons name
         await page.keyboard.press('o');
         check(await get(() => app.options.isOpen), 'O opens the options');

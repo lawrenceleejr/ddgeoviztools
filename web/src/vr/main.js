@@ -1,7 +1,7 @@
 // MAIA in the headset. Everything is loaded and on the GPU before a session can
 // start, so the first frame the headset shows is already the detector.
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Group, Color, Vector3, Euler, Quaternion,
+  WebGLRenderer, Scene, PerspectiveCamera, Group, Color, Vector2, Vector3, Euler, Quaternion,
   Matrix4, Spherical,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -444,14 +444,24 @@ class App {
 
   /** The view as a file, with the logo and the title small in a corner. */
   savePicture() {
+    const { renderer } = this;
+    const view = renderer.domElement;
+    // Drawn again for the file, with more pixels than most screens have.
+    const size = renderer.getSize(new Vector2());
+    const usual = renderer.getPixelRatio();
+    const [short, long] = coarse.matches ? [1200, 2200] : [1600, 2880]; // a phone has less memory
+    renderer.setPixelRatio(Math.max(usual, Math.min(short / Math.min(size.x, size.y), long / Math.max(size.x, size.y))));
+    this.sizeLens();
     this.draw(this.lensOn); // the canvas is only readable straight after a frame
-    const view = this.renderer.domElement;
     const picture = Object.assign(document.createElement('canvas'), { width: view.width, height: view.height });
     const c = picture.getContext('2d');
     c.fillStyle = '#0a0a0b';
     c.fillRect(0, 0, view.width, view.height);
     c.drawImage(view, 0, 0);
     this.sign(c, view.width, view.height);
+    renderer.setPixelRatio(usual);
+    this.sizeLens();
+    this.draw(this.lensOn);
     picture.toBlob((blob) => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -468,7 +478,16 @@ class App {
     const [tall, x] = [5.6 * unit, 3.2 * unit];
     const wide = (tall * logo.naturalWidth) / logo.naturalHeight;
     const y = h - x - tall;
-    c.drawImage(logo, x, y, wide, tall);
+    // Halved until it is nearly small enough: shrunk in one step, its thin rings break up.
+    let mark = logo;
+    let [mw, mh] = [logo.naturalWidth, logo.naturalHeight];
+    while (mh > 2 * tall) {
+      const half = Object.assign(document.createElement('canvas'), { width: Math.ceil(mw / 2), height: Math.ceil(mh / 2) });
+      half.getContext('2d').drawImage(mark, 0, 0, mw, mh, 0, 0, half.width, half.height);
+      [mark, mw, mh] = [half, half.width, half.height];
+    }
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(mark, x, y, wide, tall);
     c.fillStyle = '#f5eee6';
     c.textBaseline = 'middle';
     let at = x + wide + 1.6 * unit;
