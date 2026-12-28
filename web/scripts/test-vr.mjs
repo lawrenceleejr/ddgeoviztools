@@ -330,6 +330,22 @@ const tests = {
     clean(page);
   },
 
+  async 'the options end with the credits'() {
+    for (const phone of [false, true]) {
+      const page = await open({ phone });
+      const r = await page.evaluate(() => {
+        app.options.toggle(true);
+        const box = document.querySelector('#options .scroll');
+        box.scrollTop = box.scrollHeight;
+        const p = box.querySelector('section:last-child p:last-child');
+        const [a, b] = [p.getBoundingClientRect(), box.getBoundingClientRect()];
+        return { text: p.textContent, links: [...p.querySelectorAll('a')].map((l) => l.href), seen: a.top >= b.top && a.bottom <= b.bottom + 1 && a.right <= innerWidth };
+      });
+      check(/Lawrence Lee/.test(r.text) && /Built with Claude/.test(r.text) && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
+      clean(page);
+    }
+  },
+
   async 'charge is conserved wherever particles meet'() {
     const page = await open({ phone: true });
     const bad = await page.evaluate(() => {
