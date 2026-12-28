@@ -513,6 +513,8 @@ class App {
     const bad = [];
     for (const f of files) {
       try {
+        const kind = /\.root$/i.test(f.name) ? 'ROOT' : /\.s?lcio$/i.test(f.name) ? 'LCIO' : '';
+        if (kind) throw new Error(`${kind} files have to be converted to JSON first. The options explain how.`);
         added.push({ name: f.name, view: new EventView(parseEvent(JSON.parse(await f.text()))) });
       } catch (e) {
         bad.push(`${f.name}: ${e instanceof SyntaxError ? 'not valid JSON' : e.message}`);

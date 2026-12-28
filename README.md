@@ -560,9 +560,39 @@ button (or P) saves the view as a picture, with the logo and title in a corner;
 a phone opens its share sheet.
 
 The ten events are illustrations from a small generator (`npm run vr:events`),
-not simulation. To see your own, convert them with
-`ColliderVis/Tools/edm4hep_to_json.py` and choose **Options → Open event files**
-before entering VR. The files stay in the browser.
+not simulation. To see your own, choose **Options → Open event files** before
+entering VR. The files stay in the browser.
+
+#### Event files
+
+The page opens JSON files with one event each. Lengths are in mm, energies in GeV,
+and the origin is the interaction point, with z along the beam.
+
+```json
+{
+  "event_number": 1, "run_number": 1, "description": "Two jets",
+  "tracks": [{ "points": [[0, 0, 0], [8.9, 44.1, 17.3], [17.1, 88.4, 34.6]], "charge": -1 }],
+  "calo_hits": [{ "position": [310.2, 1890.5, 640.1], "energy_gev": 0.42 }],
+  "mc_particles": [{ "vertex": [0, 0, 0], "end_vertex": [900, 1500, 300], "charge": 0 }]
+}
+```
+
+One of the three lists is enough. Of `mc_particles` only neutral ones are drawn,
+as straight lines, because charged ones are expected among the tracks.
+
+An [EDM4hep](https://edm4hep.web.cern.ch/) ROOT file, simulated or reconstructed,
+has to be converted first:
+
+```bash
+pip install uproot awkward numpy
+python ColliderVis/Tools/edm4hep_to_json.py events.root out/   # out/event_0000.json, ...
+```
+
+It finds the collections by their type and prints which ones it used. `--event 3`
+converts one event, `--tracks NAME` chooses a track collection, and `--field 5` sets
+the solenoid field in tesla. A file without reconstructed tracks gets them from its
+charged particles. LCIO files (`.slcio`) go through Key4hep's `lcio2edm4hep` first,
+and files written as an RNTuple cannot be read.
 
 To put MAIA on another page, copy the snippet under **Options → Put MAIA on your
 own page**, or paste this:

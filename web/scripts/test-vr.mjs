@@ -515,9 +515,11 @@ const tests = {
     const page = await open({ route: (p) => p.route('**/event_0001.json', (r) => r.abort()) });
     check(await page.evaluate(() => app.events.length === 9 && document.body.dataset.ready === 'true'), 'one missing sample stopped the page');
     const file = (name, text) => ({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
-    await page.setInputFiles('#file', [file('broken.json', '{'), file('other.json', '{"a":1}')]);
-    await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event/.test(document.getElementById('error').textContent));
+    await page.setInputFiles('#file', [file('broken.json', '{'), file('other.json', '{"a":1}'), file('run.root', 'root')]);
+    await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event.*run.root: ROOT files have to be converted/.test(document.getElementById('error').textContent));
     check(await page.evaluate(() => app.events.length === 9), 'bad files replaced the events');
+    const example = await page.evaluate(async () => (await fetch(document.querySelector('.about a[download]').href)).json());
+    check(example.tracks.length && example.calo_hits.length, 'no example event');
     const messy = { event_number: 7, tracks: [{ points: [[0, 0, 0]] }, null, { points: [[0, 0, 0], [0, 'x', 0], [0, 900, 0]], charge: 1 }, { points: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }], calo_hits: [{ position: [0, 2000, 0], energy_gev: 1 }, { position: null }, { position: [1, 2, 3], energy_gev: -1 }] };
     await page.setInputFiles('#file', [file('messy.json', JSON.stringify(messy)), file('empty.json', '{"tracks":[]}')]);
     await page.waitForFunction(() => app.eventName === 'messy.json');
