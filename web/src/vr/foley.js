@@ -1,9 +1,11 @@
 // The sounds of a camera, very quiet and driven by what the camera does: a small
 // gear in the lens for the focus and the zoom, and a larger one when the page
-// moves the camera. A gear is heard as its teeth, one tick after another, and the
-// ticks come faster as the movement does. Their pitch is that of the metal and
-// never changes: a tone that slides up and down sounds like an animal. And one
-// deep thud for a collision, so low that it takes headphones to hear it well.
+// moves the camera. As in a real servo there are ticks, which come faster as the
+// movement does, over a faint whirr of gears that is up to speed at once, holds,
+// and stops. The pitch gives only a little with the speed: a tone that slides far
+// up and down sounds like an animal. And one deep thud for a collision, so low
+// that it takes headphones to hear it well.
+const GIVE = 0.12; // how much higher the pitch is at full speed
 
 /** A struck part: `modes` are [frequency, loudness, how fast it dies away]. */
 function struck(ctx, modes) {
@@ -23,15 +25,32 @@ const TEETH = [1, 0.62, 0.8, 0.55, 0.9, 0.6, 0.72, 0.5];
 
 class Gear {
   /** `slow` to `fast`: ticks a second, few enough to stay apart. */
-  constructor(foley, { slow, fast, gain, tooth, rest }) {
+  constructor(foley, { slow, fast, gain, tooth, rest, mesh }) {
     Object.assign(this, { foley, slow, fast, gain, tooth: struck(foley.ctx, tooth), rest: struck(foley.ctx, rest) });
     this.speed = 0;
     this.turned = 0; // teeth
+    // Two pairs of wheels, not in tune with each other. Wheels that are not quite
+    // round make each one waver many times a second, which is the roughness.
+    const { ctx } = foley;
+    this.whirr = new GainNode(ctx, { gain: 0 });
+    this.whirr.connect(foley.out);
+    this.wheels = mesh.flatMap(([f, shaft, loud]) => {
+      const teeth = new OscillatorNode(ctx, { type: 'sine', frequency: f });
+      const round = new OscillatorNode(ctx, { type: 'triangle', frequency: shaft });
+      const waver = new GainNode(ctx, { gain: loud / 2 });
+      round.connect(new GainNode(ctx, { gain: loud / 2 })).connect(waver.gain);
+      teeth.connect(waver).connect(this.whirr);
+      teeth.start(); round.start();
+      return [[teeth.frequency, f], [round.frequency, shaft]];
+    });
   }
 
   /** Turn at `speed`, 0..1, from `t` for the `dt` seconds until the next frame. */
   run(speed, t, dt) {
     const { foley, gain } = this;
+    const pitch = 1 + GIVE * (speed - 0.5);
+    if (speed) for (const [f, at] of this.wheels) f.setTargetAtTime(at * pitch, t, 0.03);
+    if (speed || this.speed) this.whirr.gain.setTargetAtTime(speed && gain * 0.075 * (0.5 + 0.5 * speed), t, 0.018);
     if (speed) {
       if (!this.speed) this.turned = Math.ceil(this.turned) - 0.02; // the first tooth bites at once
       const rate = this.slow + (this.fast - this.slow) * speed;
@@ -40,7 +59,7 @@ class Gear {
       for (let n = Math.floor(from) + 1; n <= this.turned; n++) {
         const k = n % TEETH.length;
         const at = t + (n - from) / rate + 0.004 * TEETH[(k + 3) % TEETH.length];
-        foley.hit(this.tooth, at, gain * TEETH[k] * (0.45 + 0.55 * speed), 1);
+        foley.hit(this.tooth, at, gain * TEETH[k] * (0.45 + 0.55 * speed), pitch);
       }
     } else if (this.speed) foley.hit(this.rest, t + 0.03, gain * 0.9, 1);
     this.speed = speed;
@@ -53,8 +72,8 @@ export class Foley {
     this.out = new GainNode(ctx, { gain: 0 });
     this.out.connect(ctx.destination);
     // No two modes are in a simple ratio, so a tick is a knock and not a note.
-    this.lens = new Gear(this, { slow: 9, fast: 24, gain: 0.1, tooth: [[1830, 0.6, 620], [2970, 0.4, 900], [4710, 0.16, 1400]], rest: [[870, 0.7, 260], [1430, 0.35, 420]] });
-    this.servo = new Gear(this, { slow: 8, fast: 19, gain: 0.105, tooth: [[760, 0.6, 420], [1310, 0.45, 520], [2390, 0.25, 800]], rest: [[410, 0.8, 170], [690, 0.4, 260]] });
+    this.lens = new Gear(this, { slow: 9, fast: 24, gain: 0.14, mesh: [[1690, 47, 0.6], [2530, 31, 0.4]], tooth: [[1830, 0.6, 620], [2970, 0.4, 900], [4710, 0.16, 1400]], rest: [[870, 0.7, 260], [1430, 0.35, 420]] });
+    this.servo = new Gear(this, { slow: 8, fast: 19, gain: 0.15, mesh: [[930, 37, 0.6], [1510, 23, 0.4]], tooth: [[760, 0.6, 420], [1310, 0.45, 520], [2390, 0.25, 800]], rest: [[410, 0.8, 170], [690, 0.4, 260]] });
     this.tap = struck(ctx, [[620, 1, 170]]);
     this.before = 0;
   }
