@@ -263,6 +263,16 @@ const tests = {
     check(hard.on && !hard.going && hard.shown && hard.veil === 0 && hard.d > 3 && hard.head === 'Two Higgs bosons' && !hard.ring, `through: ${JSON.stringify(hard)}`);
     // The buttons go through the events, and it is drawn.
     const next = await page.evaluate(() => { app.stepEvent(2); const r = run(4); r.names = app.inside.quanta.names.list.filter((l) => l.show > 0.9).length; return r; });
+    // The sentences come when asked for, and the diagram makes room.
+    const words = await page.evaluate(() => {
+      const [p, b, box] = ['i-text', 'i-more', 'inside'].map((id) => document.getElementById(id));
+      const at = () => [p.offsetHeight, b.textContent, box.getBoundingClientRect().top];
+      const out = [at()];
+      b.click(); run(1); out.push(at());
+      b.click(); run(1); out.push(at());
+      return out;
+    });
+    check(words[0][0] === 0 && words[1][0] > 40 && words[1][1] === 'Less' && words[1][2] < words[0][2] - 40 && words[2].join() === words[0].join() && words[0][1] === 'More info', `words: ${JSON.stringify(words)}`);
     check(next.head === 'A Higgs boson to two photons' && next.names >= 9, `next: ${JSON.stringify(next)}`);
     const seen = await page.evaluate(() => {
       const read = () => { app.draw(false); const c = document.createElement('canvas'); c.width = innerWidth; c.height = innerHeight; const g = c.getContext('2d'); g.drawImage(app.renderer.domElement, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };

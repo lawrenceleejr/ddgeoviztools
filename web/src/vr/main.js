@@ -202,6 +202,7 @@ class App {
     $('file').onchange = (e) => this.openFiles([...e.target.files]).finally(() => { e.target.value = ''; });
     $('explore').onclick = () => this.tour.start();
     $('i-end').onclick = () => this.inside.leave();
+    $('i-more').onclick = () => this.inside.more();
     $('t-back').onclick = () => this.tour.go(this.tour.i - 1);
     $('t-play').onclick = () => this.tour.play();
     $('t-next').onclick = () => this.tour.go(this.tour.i + 1);

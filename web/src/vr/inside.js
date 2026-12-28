@@ -1,7 +1,7 @@
 // Zoomed in as far as it goes, one can push on. The view gives a little and springs
 // back; pushed hard enough it breaks through, to the collision itself (quanta.js).
 import { Scene, Spherical, Vector3 } from 'three';
-import { Quanta, formula, size } from './quanta.js';
+import { Quanta, formula } from './quanta.js';
 
 const $ = (id) => document.getElementById(id);
 export const NEAREST = 0.06; // m from the collision, before pushing
@@ -133,20 +133,34 @@ export class Inside {
     const { app } = this;
     const [right, below, above] = app.options.covered;
     const tan = Math.tan((app.camera.fov * Math.PI) / 360);
-    const fit = Math.max((1.75 * innerHeight) / (innerWidth - Math.abs(right)), ((innerWidth < innerHeight ? 1.65 : 2.1) * innerHeight) / (innerHeight - below - above)) / tan;
+    const fit = Math.max((1.75 * innerHeight) / (innerWidth - Math.abs(right)), ((innerWidth < innerHeight ? 1.8 : 2.1) * innerHeight) / (innerHeight - below - above)) / tan;
     Object.assign(app.orbit, { minDistance: 1.1, maxDistance: fit * 1.25, maxPolarAngle: 2.7 });
+    this.fit = fit;
     return fit;
+  }
+
+  /** The sentences about the process, for whoever wants them. */
+  more(on = $('i-text').hidden) {
+    $('i-text').hidden = !on;
+    $('i-more').textContent = on ? 'Less' : 'More info';
+    $('i-more').setAttribute('aria-expanded', on);
+    if (!this.on) return;
+    const { app } = this;
+    const { fit } = this;
+    app.resize(); // the words take room, so the diagram makes some
+    const at = new Spherical().setFromVector3(_v.copy(app.camera.position).sub(app.orbit.target));
+    at.radius *= this.fit / fit;
+    app.glideTo(at, app.orbit.target, 0.5);
   }
 
   /** The process of the event that is chosen. */
   show() {
     const { quanta, app } = this;
     quanta.set(app.event?.process);
-    const { name, text, formula: f, scale: [power, like] = [-18, 'a thousandth of a proton'] } = quanta.process;
+    const { name, text, formula: f } = quanta.process;
     $('i-head').textContent = name;
     $('i-formula').innerHTML = formula(f);
     $('i-text').textContent = text;
-    $('i-scale').innerHTML = `<dt>Size</dt><dd>${size(power)}, ${like}</dd>`;
     this.first = true;
   }
 

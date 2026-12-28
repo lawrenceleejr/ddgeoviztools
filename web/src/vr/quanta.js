@@ -17,11 +17,11 @@ export const PARTICLES = {
   nu: ['ν', '', 0, 'neutrino', 'silver'], nubar: ['ν', '', 1, 'antineutrino', 'silver'],
   'e-': ['e', '−', 0, 'electron', 'steel'], 'e+': ['e', '+', 0, 'positron', 'rose'],
   q: ['q', '', 0, 'quark', 'sage'], qbar: ['q', '', 1, 'antiquark', 'sage'],
-  b: ['b', '', 0, 'b quark', 'sage'], bbar: ['b', '', 1, 'b antiquark', 'sage'], t: ['t', '', 0, 'top quark', 'sage'],
+  b: ['b', '', 0, 'quark', 'sage'], bbar: ['b', '', 1, 'antiquark', 'sage'], t: ['t', '', 0, 'quark', 'sage'],
   f: ['f', '', 0, 'particle', 'steel'], fbar: ['f', '', 1, 'antiparticle', 'rose'],
   'pi-': ['π', '−', 0, 'pion', 'steel'], 'pi+': ['π', '+', 0, 'pion', 'rose'],
-  'W-': ['W', '−', 0, 'W boson', 'pearl'], 'W+': ['W', '+', 0, 'W boson', 'pearl'], W: ['W', '', 0, 'W boson', 'pearl'], Z: ['Z', '', 0, 'Z boson', 'pearl'],
-  a: ['γ', '', 0, 'photon', 'gold'], g: ['g', '', 0, 'gluon', 'sage'], H: ['H', '', 0, 'Higgs boson', 'gold'],
+  'W-': ['W', '−', 0, 'boson', 'pearl'], 'W+': ['W', '+', 0, 'boson', 'pearl'], W: ['W', '', 0, 'boson', 'pearl'], Z: ['Z', '', 0, 'boson', 'pearl'],
+  a: ['γ', '', 0, 'photon', 'gold'], g: ['g', '', 0, 'gluon', 'sage'], H: ['H', '', 0, 'Higgs', 'gold'],
 };
 const KIND = { a: 1, 'W-': 1, 'W+': 1, W: 1, Z: 1, g: 2, H: 3 };
 const ANTI = new Set(['mu+', 'e+', 'nubar', 'qbar', 'bbar', 'fbar']);
@@ -107,7 +107,7 @@ export const PROCESSES = {
     legs: [...beams('W', [F1, F2]), ...swap('t', 'b', 'bbar')],
   },
   'aa>pipi': {
-    name: 'A soft collision', formula: 'a a > pi+ pi-', scale: [-15, 'about a proton'],
+    name: 'A soft collision', formula: 'a a > pi+ pi-',
     text: 'Two photons of low energy make a few pions. This happens far more often than anything else here. Pions are not fundamental: each is a quark and an antiquark.',
     legs: [...beams('a'), ['pi+', HUB, [0.35, 1.35, -0.95], FUSED, 3.5, { ball: 1 }], ['pi-', HUB, [-0.35, 1.35, 0.95], FUSED, 3.5, { ball: 1 }]],
   },
@@ -135,7 +135,6 @@ export function formula(text) {
     return sign ? `<msup>${letter}<mrow>${s === 'W' ? '<mspace width="0.12em"></mspace>' : ''}<mo>${sign}</mo></mrow></msup>` : letter;
   }).join(''));
 }
-export const size = (power) => math(`<msup><mn>10</mn><mrow><mo>−</mo><mn>${-power}</mn></mrow></msup><mspace width="0.2em"></mspace><mi mathvariant="normal">m</mi>`);
 const math = (inner) => `<math display="inline">${inner}</math>`;
 
 /** The slanted letters of mathematics, which have places of their own in the font. */
