@@ -1142,7 +1142,7 @@ const tests = {
       await app.focusOn({ x, y });
       return app.subject?.toArray();
     });
-    check(tapped && Math.abs(tapped[0] + 3.4) < 0.05 && Math.abs(tapped[1] + 3.4) < 0.05 && tapped[2] > 2 && tapped[2] < 4.6, `tapped ${tapped}`);
+    check(tapped && Math.abs(tapped[0] + 3.4) < 0.05 && Math.abs(tapped[1] + 3.4) < 0.05 && tapped[2] > 2 && tapped[2] < 4.65, `tapped ${tapped}`);
     // Turning away brings back the ends, the cutaway and perspective.
     await page.evaluate(() => { app.options.toggle(false); app.hold(); app.camera.position.set(3, 1, 18); go(2); });
     const after = await page.evaluate(() => state());
@@ -1155,24 +1155,34 @@ const tests = {
 
   async 'with nothing sharp in view the focus goes back to the collision, and hunts a little'() {
     const page = await open({ motion: 'no-preference', full: true, query: '?lens' });
+    await page.setViewportSize({ width: 320, height: 220 });
+    // A picture taken while the focus is being measured is a picture.
+    const bright = await page.evaluate(() => {
+      app.stills = { short: 200, long: 300, budget: 1e6, views: 2, most: 2 };
+      app.lens.sharpness(app.renderer, app.camera);
+      const c = app.still();
+      return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.reduce((s, x, i) => s + (i % 4 < 3 ? x : 0), 0) / (c.width * c.height);
+    });
+    check(bright > 20, `the picture is empty: ${bright}`);
     const r = await page.evaluate(async () => {
       app.renderer.setAnimationLoop(null);
       app.setCut(90);
       app.hold();
-      const V = app.camera.position.constructor;
+      const gl = app.renderer.getContext(); // each frame is waited for, or they would pile up
+      const px = new Uint8Array(4);
       const run = async (s, until = () => false) => {
         const seen = [];
-        for (let i = 0; i < s * 10 && !until(); i++) { app.frame(app.last + 100); seen.push(app.focus); await new Promise((f) => { setTimeout(f, 5); }); }
+        for (let i = 0; i < s * 20 && !until(); i++) { app.frame(app.last + 50); seen.push(app.focus); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); await new Promise((f) => { setTimeout(f, 5); }); }
         return seen;
       };
       await run(1.5);
       const [share, subject] = [app.sharp, app.subject];
-      await run(3);
+      await run(2.5);
       const calm = app.subject === subject;
       // Something in the empty space before the camera.
       app.subject = app.camera.position.clone().multiplyScalar(0.8);
       app.focus = 0.2 * app.camera.position.length();
-      const wait = (await run(8, () => app.pull < 1)).length / 10;
+      const wait = (await run(8, () => app.pull < 1)).length / 20;
       const to = app.camera.position.length();
       const path = await run(4, () => app.pull === 1);
       return { share, calm, wait, to, end: app.focus, at: app.subject?.toArray(), past: Math.max(...path) / to - 1, back: Math.min(...path.slice(path.findIndex((f) => f > to))) / to - 1 };

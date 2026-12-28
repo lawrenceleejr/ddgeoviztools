@@ -597,7 +597,7 @@ class App {
     const most = Math.min(renderer.capabilities.maxTextureSize, 8192) / Math.max(w0, h0);
     let k = Math.min(most, Math.max(1, Math.min(short / Math.min(w0, h0), long / Math.max(w0, h0))));
     if (this.lensOn && this.affordable) k = Math.min(k, Math.max(1, Math.sqrt(this.affordable / (w0 * h0))));
-    let w, h, lens, out;
+    let w, h, lens, out, under;
     const size = () => { w = Math.round(w0 * k); h = Math.round(h0 * k); };
     size();
     const at = camera.position.clone();
@@ -640,21 +640,23 @@ class App {
           lens.frame(shot);
         }
         this.exposures = Math.round(Math.min(cap, Math.max(Math.min(8, views), (left() - file()) / ms - 3)));
-        out = new WebGLRenderTarget(w, h, { samples: 4, depthBuffer: false });
-        lens.expose(shot, this.exposures, out);
+        under = new WebGLRenderTarget(w, h, { depthBuffer: false });
+        lens.expose(shot, this.exposures, under);
         camera.position.copy(at);
         this.rig.updateMatrixWorld();
         this.unshift();
         camera.layers.set(OVERLAY);
-        scene.background = null;
-        renderer.autoClear = false;
-      } else out = new WebGLRenderTarget(w, h, { samples: 4 });
+        // The labels go over it in one go: in a headset's browser three.js throws away
+        // what is in a target with smoothed edges after each time it is drawn to.
+        scene.background = under.texture;
+      }
+      out = new WebGLRenderTarget(w, h, { samples: 4 });
       renderer.setRenderTarget(out);
       renderer.render(scene, camera);
     } finally {
-      renderer.autoClear = true;
       renderer.setRenderTarget(null);
       scene.background = VOID;
+      under?.dispose();
       camera.position.copy(at);
       this.unshift();
       camera.layers.set(0);

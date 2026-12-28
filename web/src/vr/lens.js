@@ -180,9 +180,18 @@ void main() {
     renderer.render(this.scene, this.camera);
     renderer.setRenderTarget(null);
     const far = this.cam.uFar.value;
-    const c = await renderer.readRenderTargetPixelsAsync(this.spot, 0, 0, 1, 1, new Uint8Array(4));
+    const c = await this.read(renderer, this.spot);
     const z = (c[0] / 255 + c[1] / 65025 + c[2] / 16581375) * far;
     return z > far * 0.99 ? Infinity : z;
+  }
+
+  /** One pixel, without waiting for the graphics card. */
+  read(renderer, target) {
+    const gl = renderer.getContext();
+    const pixel = renderer.readRenderTargetPixelsAsync(target, 0, 0, 1, 1, new Uint8Array(4));
+    // three.js leaves its buffer bound meanwhile, and no other pixels could be read, as for a picture.
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    return pixel;
   }
 
   /** The share of the view, 0..1, in which the detector is sharp. */
@@ -196,7 +205,7 @@ void main() {
     renderer.setRenderTarget(this.seen);
     renderer.render(this.scene, this.camera);
     renderer.setRenderTarget(null);
-    const c = await renderer.readRenderTargetPixelsAsync(this.seen, 0, 0, 1, 1, new Uint8Array(4));
+    const c = await this.read(renderer, this.seen);
     return (c[0] + c[1] / 255) / 255;
   }
 
