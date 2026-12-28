@@ -223,3 +223,4 @@ math .under { padding-top: 0.07em; } /* room below the bar */
 #credit a, #credit button { pointer-events: auto; font-size: 13px; color: inherit; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 4px; }
 #credit button { margin: 0 0 0 auto; padding: 10px 0; white-space: nowrap; }
 @media (max-width: 420px) { .embed #credit { gap: 8px; } #credit a, #credit button { font-size: 11px; } #credit a + a { display: none; } }
+#options p.dim + p.dim { margin-top: 10px; }
