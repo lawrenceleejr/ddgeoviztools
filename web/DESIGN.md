@@ -185,8 +185,8 @@ the palette and typefaces and nothing else: the exploded view's materials and
   rose gold for positive, platinum for negative, silver for neutral, champagne
   for hits (volume ∝ energy). A hidden stretch of track is drawn faint, because
   a gap would read as a break. Labels are one size of type in one column, with a
-  hairline to each part; vertex and beam pipe appear only up close. The panel is text, with
-  no boxes.
+  hairline to each part; vertex and beam pipe appear only up close. The panel is text;
+  only the buttons pressed repeatedly (previous, next, pause) have an outline.
 - **The USMCC mark** (`public/vr/usmcc.png`) is the collaboration's own white
   logo from muoncollider.us/resources, with its empty margin trimmed. It is on the
   page, the panel and the app icon.

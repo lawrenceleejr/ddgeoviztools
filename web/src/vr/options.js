@@ -1,5 +1,5 @@
 // The page's own options, for a laptop or a phone: everything the in-headset
-// panel does, plus what only a flat screen needs. Text and hairlines, no boxes.
+// panel does, plus what only a flat screen needs. Text and hairlines.
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);

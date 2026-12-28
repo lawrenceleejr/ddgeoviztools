@@ -70,10 +70,17 @@ export class Panel extends Group {
       c.fillText(s, x, y);
       return c.measureText(s).width;
     };
-    const button = (id, s, x, y, run, { on = true, w = 0 } = {}) => {
+    const button = (id, s, x, y, run, { on = true, w = 0, box = false } = {}) => {
       const tw = text(s, x, y, { color: on ? INK : DIM, size: 21, weight: 500 });
       const width = w || tw;
       this.targets.push({ id, x: x - 10, y: y - 32, w: width + 20, h: 46, run, line: [x, y + 8, tw] });
+      if (box) {
+        c.strokeStyle = on ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.16)';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.roundRect(x - 9.5, y - 30.5, width + 19, 45, 8);
+        c.stroke();
+      }
     };
     const rule = (y) => { c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(L, y, W - 2 * L, 1); };
 
@@ -95,8 +102,8 @@ export class Panel extends Group {
       for (const [s, color] of [['positive', COLORS.positive], ['negative', COLORS.negative], ['neutral', COLORS.neutral]]) {
         x += text(s, x, 114, { size: 16, color }) + 16;
       }
-      button('prev', '‹ Previous', L, 158, () => app.stepEvent(-1), { w: 130 });
-      button('next', 'Next ›', L + 176, 158, () => app.stepEvent(1), { w: 110 });
+      button('prev', '‹ Previous', L, 158, () => app.stepEvent(-1), { box: true });
+      button('next', 'Next ›', L + 146, 158, () => app.stepEvent(1), { box: true });
       button('tour', 'Explore MAIA', L + 330, 158, () => app.tour.start());
     } else {
       text('No event loaded', L, 52, { size: 28, weight: 500, color: DIM });
@@ -189,9 +196,9 @@ export class Panel extends Group {
       y += 32;
     }
     rule(H - 100);
-    button('back', '‹ Back', L, H - 50, () => tour.go(i - 1), { on: i > 0 });
-    button('play', tour.playing ? 'Pause' : 'Play', L + 110, H - 50, () => tour.play(), { w: 60 });
-    button('on', i === TOTAL - 1 ? 'Finish' : 'Next ›', L + 206, H - 50, () => tour.go(i + 1), { w: 64 });
+    button('back', '‹ Back', L, H - 50, () => tour.go(i - 1), { on: i > 0, box: true });
+    button('play', tour.playing ? 'Pause' : 'Play', L + 110, H - 50, () => tour.play(), { w: 60, box: true });
+    button('on', i === TOTAL - 1 ? 'Finish' : 'Next ›', L + 206, H - 50, () => tour.go(i + 1), { w: 64, box: true });
     button('end', 'End tour', L + 306, H - 50, () => tour.end());
     text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
     this.finish();

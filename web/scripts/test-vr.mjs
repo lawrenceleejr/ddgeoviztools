@@ -661,6 +661,40 @@ const tests = {
     clean(page);
   },
 
+  async 'a thumb works the sliders and buttons on a phone'() {
+    const page = await open({ phone: true });
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
+    const at = (id) => page.evaluate((i) => { const e = document.getElementById(i); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, knob: b.left + 15 + ((e.value - e.min) / (e.max - e.min)) * (b.width - 30), value: Number(e.value) }; }, id);
+    const got = { cut: () => page.evaluate(() => app.cut), volume: () => page.evaluate(() => Math.round(app.music.volume * 100)) };
+    for (const id of ['cut', 'volume']) {
+      const b = await at(id);
+      check(b.h >= 44 && b.w >= 150, `${id} is ${b.w} × ${b.h}`);
+      // Beside the knob and near the edge of the control: nothing jumps, then it follows.
+      await touch('touchStart', [b.knob + 20, b.y + 4]);
+      check((await at(id)).value === b.value, `${id} jumped when touched`);
+      for (const f of [0.3, 0.6, 1]) await touch('touchMove', [b.knob + 20 - f * (b.knob - b.x - 15), b.y - 30]);
+      await touch('touchEnd');
+      check((await at(id)).value === 0 && await got[id]() === 0, `${id} did not follow the thumb`);
+      // Far from the knob: it comes to the finger.
+      await touch('touchStart', [b.x + b.w - 8, b.y + b.h - 4]);
+      await touch('touchEnd');
+      const max = id === 'cut' ? 180 : 100;
+      check((await at(id)).value === max && await got[id]() === max, `${id} did not come to the finger`);
+      await touch('touchMove', [b.x + 20, b.y + 10]).catch(() => {});
+      check((await at(id)).value === max, `${id} moved after it was let go`);
+    }
+    const sizes = (ids) => page.evaluate((list) => list.map((i) => { const b = document.getElementById(i).getBoundingClientRect(); return [i, b.width, b.height, b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight]; }), ids);
+    for (const [i, w, h, inside] of await sizes(['prev', 'next'])) check(w > 120 && h >= 44 && inside, `${i} is ${w} × ${h}`);
+    await page.tap('#next');
+    check(await page.evaluate(() => app.eventIndex === 1), 'next event');
+    await page.tap('#explore');
+    for (const [i, w, h, inside] of await sizes(['t-back', 't-play', 't-next', 't-end'])) check(w > 55 && h >= 44 && inside, `${i} is ${w} × ${h}`);
+    await page.tap('#t-next');
+    check(await page.evaluate(() => app.tour.i === 1), 'next stop');
+    clean(page);
+  },
+
   async 'the options change the picture, on a laptop and on a phone'() {
     for (const phone of [false, true]) {
       const page = await open({ phone });

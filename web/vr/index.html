@@ -42,14 +42,14 @@
         <dl id="t-facts"></dl>
       </div>
       <div id="t-line"></div>
-      <p class="row"><button id="t-back">‹ Back</button><button id="t-play">Pause</button><button id="t-next">Next ›</button><button id="t-end">End tour</button></p>
+      <p class="row"><button id="t-back" class="key">‹ Back</button><button id="t-play" class="key">Pause</button><button id="t-next" class="key">Next ›</button><button id="t-end">End tour</button></p>
     </section>
     <footer>
       <p><span id="event"></span> <span id="source" class="dim"></span></p>
       <p class="row">
-        <button id="prev">‹ Previous</button>
-        <button id="next">Next ›</button>
-        <label>Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
+        <button id="prev" class="key">‹ Previous</button>
+        <button id="next" class="key">Next ›</button>
+        <label class="cut">Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
         <span class="pair"><button id="music" aria-label="Music" aria-pressed="false" title="Music (M)"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /><path class="off" d="M16 9.5l5 5M21 9.5l-5 5" /></svg></button><input id="volume" type="range" min="0" max="100" value="60" aria-label="Music volume" /></span>
         <button id="open" aria-expanded="false" aria-controls="options">Options</button>
         <button id="full">Full screen</button>

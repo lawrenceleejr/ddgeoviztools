@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadDetector, Detector } from './detector.js';
 import { EventView, parseEvent } from './event.js';
 import { Labels } from './labels.js';
+import { slider, fill } from './slider.js';
 import { Panel } from './panel.js';
 import { Input } from './input.js';
 import { FrameStats } from './stats.js';
@@ -168,6 +169,8 @@ class App {
     $('cut').oninput = (e) => this.setCut(Number(e.target.value));
     $('music').onclick = () => this.music.toggle();
     $('volume').oninput = (e) => this.music.set({ volume: Number(e.target.value) / 100 });
+    slider($('cut'));
+    slider($('volume'));
     $('file').onchange = (e) => this.openFiles([...e.target.files]).finally(() => { e.target.value = ''; });
     $('explore').onclick = () => this.tour.start();
     $('t-back').onclick = () => this.tour.go(this.tour.i - 1);
@@ -241,6 +244,7 @@ class App {
     if (!this.music) return;
     $('music').setAttribute('aria-pressed', this.music.playing);
     $('volume').value = Math.round(this.music.volume * 100);
+    fill($('volume'));
   }
 
   // ── tour ─────────────────────────────────────────────────────────────────
@@ -679,6 +683,7 @@ class App {
     this.labels.setCut(deg);
     this.labels.visible = this.showLabels && deg > 0 && !this.tour?.on;
     $('cut').value = deg;
+    fill($('cut'));
     $('cutval').textContent = `${deg}°`;
     this.changed();
   }
