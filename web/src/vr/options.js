@@ -99,6 +99,7 @@ export class Options {
   }
 
   isOpen = false;
+  held = false; // a finger is moving the sheet
 
   /** On a phone the sheet can be pulled down by its top. */
   dragging(top) {
@@ -116,6 +117,7 @@ export class Options {
     });
     top.addEventListener('pointermove', (e) => {
       if (from === null) return;
+      this.held = true;
       if (e.timeStamp > t) speed += ((e.clientY - y) / (e.timeStamp - t) - speed) * 0.6;
       [y, t] = [e.clientY, e.timeStamp];
       this.root.style.transform = `translateY(${by(e)}px)`;
@@ -124,42 +126,47 @@ export class Options {
       if (from === null) return;
       // Far enough, or a flick.
       const far = e.type === 'pointerup' && (by(e) > 70 ? speed > -0.4 : by(e) > 8 && speed > 0.5);
+      const left = this.root.offsetHeight - by(e);
       from = null;
+      this.held = false;
+      this.root.offsetHeight; // it goes on from where the finger left it
       this.root.style.transition = this.root.style.transform = '';
-      if (far) this.toggle(false);
+      // A flick carries on at the speed of the finger: the curve sets out at 2.25 times its average.
+      if (far) this.toggle(false, Math.min(MOVE, Math.max(0.16, (2.25 * left) / Math.max(speed, 0.01) / 1000)));
     };
     top.addEventListener('pointerup', drop);
     top.addEventListener('pointercancel', drop);
   }
 
-  toggle(on = !this.isOpen) {
+  toggle(on = !this.isOpen, time = MOVE) {
     if (on === this.isOpen || (on && this.app.tour.on)) return;
     this.isOpen = on;
     clearTimeout(this.leaving);
     this.root.inert = !on;
     const fresh = on && this.root.hidden;
     if (on) this.root.hidden = false;
-    else this.leaving = setTimeout(() => { this.root.hidden = true; }, calm.matches ? 0 : MOVE * 1000 + 40);
+    else this.leaving = setTimeout(() => { this.root.hidden = true; }, calm.matches ? 0 : time * 1000 + 40);
     // It is drawn once below the edge, which takes a moment, and then has only to move.
-    if (fresh && !calm.matches) requestAnimationFrame(() => requestAnimationFrame(() => this.move())); else this.move();
+    if (fresh && !calm.matches) requestAnimationFrame(() => requestAnimationFrame(() => this.move(time))); else this.move(time);
     $('open').setAttribute('aria-expanded', on);
     $('copied').textContent = '';
     (on ? $('close') : $('open')).focus({ preventScroll: true, focusVisible: false });
   }
 
   /** The sheet, the row at the bottom and the detector go together. */
-  move() {
+  move(time) {
+    this.root.style.setProperty('--move', `${time}s ${CURVE}`);
     const row = [...document.querySelector('footer').children];
     const from = row.map((e) => e.getBoundingClientRect());
     this.root.classList.toggle('up', this.isOpen);
     document.body.classList.toggle('options', this.isOpen);
-    this.app.makeRoom();
+    this.app.makeRoom(time);
     if (calm.matches) return;
     for (const a of this.gliding) a.cancel();
     this.gliding = row.flatMap((e, i) => {
       const to = e.getBoundingClientRect();
       const [x, y] = [from[i].left - to.left, from[i].top - to.top];
-      return x || y ? [e.animate({ transform: [`translate(${x}px, ${y}px)`, 'none'] }, { duration: MOVE * 1000, easing: CURVE })] : [];
+      return x || y ? [e.animate({ transform: [`translate(${x}px, ${y}px)`, 'none'] }, { duration: time * 1000, easing: CURVE })] : [];
     });
   }
 

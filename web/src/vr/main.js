@@ -783,14 +783,14 @@ class App {
   }
 
   /** Keep the detector in the middle of what the words leave free. */
-  makeRoom() {
+  makeRoom(time = MOVE) {
     const [right, below, above] = this.options.covered;
     const room = [right / 2, (below - above) / 2];
     if (this.inside.on) this.inside.limits();
     if (room.join() === this.room.join()) return;
     this.room = room;
-    this.moved = [...this.shift, 0];
-    if (calm.matches) this.stepRoom(MOVE);
+    this.moved = [...this.shift, 0, time];
+    if (calm.matches) this.stepRoom(time);
   }
 
   /** Move over with the sheet, at its pace. */
@@ -798,7 +798,7 @@ class App {
     const { shift, room, moved } = this;
     if (shift[0] === room[0] && shift[1] === room[1]) return;
     moved[2] += dt;
-    const k = ease(moved[2] / MOVE);
+    const k = ease(moved[2] / moved[3]);
     for (const c of [0, 1]) shift[c] = k === 1 ? room[c] : moved[c] + (room[c] - moved[c]) * k;
     if (shift[0] || shift[1]) this.camera.setViewOffset(innerWidth, innerHeight, ...shift, innerWidth, innerHeight);
     else this.camera.clearViewOffset();
@@ -874,6 +874,8 @@ class App {
 
   frame(time, frame) {
     if (!frame && !this.onScreen) return; // scrolled out of the page around it
+    // The sheet stays under the finger only if it need not wait for a drawing.
+    if (!frame && this.options.held) { this.seen = null; return; }
     // After a pause (headset off, system menu) carry on without a jump.
     const passed = Math.max(0, (time - this.last) / 1000);
     const dt = Math.min(0.05, passed);

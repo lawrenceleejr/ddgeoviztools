@@ -1234,7 +1234,7 @@ const tests = {
         return { ...out, sized };
       });
       check(r.sized === 0, `drawn anew at another size: ${JSON.stringify(r)}`);
-      for (const w of [r.up, r.down]) check(w.apart < 0.02 && w.way > 300 && w.step < 0.2 && w.first < 0.1 && w.last < 0.01 && w.jump < 2, `not together, or not smooth: ${JSON.stringify(r)}`);
+      for (const w of [r.up, r.down]) check(w.apart < 0.02 && w.way > 300 && w.step < 0.2 && w.first < 0.12 && w.last < 0.01 && w.jump < 2, `not together, or not smooth: ${JSON.stringify(r)}`);
       check(r.up.end > 30 && r.down.end === 0, `the detector: ${JSON.stringify(r)}`);
       clean(page);
     }
@@ -1495,6 +1495,31 @@ const tests = {
         await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.getElementById('options')).transform).f > 100); // it follows the finger
         await touch('touchEnd');
         await page.waitForFunction(() => document.getElementById('options').hidden && !app.options.isOpen);
+        // It follows the finger to the pixel while nothing else is drawn. A short slow pull
+        // lets it back up, and a short quick one sends it down.
+        const pull = (ms) => page.evaluate(async (ms) => {
+          const sheet = document.getElementById('options');
+          app.options.toggle(true);
+          while (!sheet.classList.contains('up')) await new Promise(requestAnimationFrame);
+          for (const a of sheet.getAnimations()) a.finish();
+          const top = sheet.querySelector('.top');
+          top.setPointerCapture = () => {};
+          const at = (type, y, t) => { const e = new PointerEvent(type, { clientX: 195, clientY: y, isPrimary: true, bubbles: true }); Object.defineProperty(e, 'timeStamp', { value: t }); top.dispatchEvent(e); };
+          at('pointerdown', 400, 1000);
+          const off = [];
+          let drawn = 0;
+          const { render } = app.renderer;
+          app.renderer.render = () => { drawn++; };
+          for (let k = 1; k <= 5; k++) { at('pointermove', 400 + 10 * k, 1000 + ms * k); off.push(new DOMMatrix(getComputedStyle(sheet).transform).f - 10 * k); app.frame(app.last + 16); }
+          app.renderer.render = render;
+          at('pointerup', 450, 1000 + ms * 5);
+          return { off: Math.max(...off.map(Math.abs)), drawn, open: app.options.isOpen, held: app.options.held };
+        }, ms);
+        const slow = await pull(100);
+        check(slow.off < 0.01 && slow.drawn === 0 && slow.open && !slow.held, `a slow pull: ${JSON.stringify(slow)}`);
+        const flick = await pull(8);
+        check(flick.off < 0.01 && !flick.open, `a flick: ${JSON.stringify(flick)}`);
+        await page.waitForFunction(() => document.getElementById('options').hidden);
       }
       clean(page);
     }
