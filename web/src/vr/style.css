@@ -10,7 +10,7 @@ header { top: max(24px, env(safe-area-inset-top)); }
 footer { bottom: max(20px, env(safe-area-inset-bottom)); }
 header > *, footer > * { max-width: 60ch; }
 header button, footer button, footer label { pointer-events: auto; }
-body.options footer { right: 384px; }
+body.options footer { right: 408px; }
 h1 b { font-weight: 700; }
 h1 { font: 300 clamp(26px, 6.4vw, 41px)/1.05 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02em; }
 .title { display: flex; align-items: center; gap: 18px; }
@@ -62,19 +62,32 @@ output { font: 400 15px 'IBM Plex Mono', monospace; min-width: 4ch; }
 .file { cursor: pointer; font-weight: 500; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 6px; }
 .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 
-/* Options: a column beside the detector, or a sheet below it on a phone. */
+/* Options: a sheet of cast glass that comes up, beside the detector or, on a
+   phone, below it. The texture is a tile made in options.js. */
 #options {
-  position: fixed; z-index: 2; top: 0; right: 0; bottom: 0; width: 360px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
-  padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) 24px;
-  background: rgba(10, 10, 11, 0.88); font-size: 15px; scrollbar-width: thin; scrollbar-color: #4a4540 transparent;
+  position: fixed; z-index: 2; top: 12px; right: 12px; bottom: 12px; width: 372px; display: flex; flex-direction: column; overflow: hidden;
+  padding-right: env(safe-area-inset-right); border-radius: 20px; font-size: 15px;
+  background: var(--glass), linear-gradient(rgba(74, 66, 59, 0.42), rgba(26, 23, 21, 0.58)); background-size: 192px, auto;
+  -webkit-backdrop-filter: blur(30px) saturate(1.5) brightness(0.8); backdrop-filter: blur(30px) saturate(1.5) brightness(0.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 16px 60px rgba(0, 0, 0, 0.45);
+  transform: translateY(calc(100% + 24px)); transition: transform 0.32s cubic-bezier(0.3, 0, 0.8, 0.4);
 }
-#options .top { display: flex; justify-content: space-between; align-items: baseline; }
+#options.up { transform: none; transition: transform 0.46s cubic-bezier(0.2, 0.9, 0.25, 1); }
+@media (prefers-reduced-motion: reduce) { #options, #options.up { transition: none; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { #options { background-color: rgba(10, 10, 11, 0.9); } }
+#options .scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 24px max(24px, env(safe-area-inset-bottom));
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+#options .top { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 24px 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.16); }
 #options .top button { margin: 0; }
 h2 { font: 300 28px/1.1 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02em; }
 h3, th { font: 400 15px/1.5 Inter, sans-serif; color: #a89f96; text-align: left; }
-#options section { border-top: 1px solid rgba(255, 255, 255, 0.14); padding: 12px 0 8px; }
+#options section { padding: 12px 0 8px; }
+#options section + section { border-top: 1px solid rgba(255, 255, 255, 0.16); }
 #options button, #options .row a { font-size: 15px; margin-right: 12px; padding: 10px 0; }
-#options .dim, #options .dim a { font-size: 13px; color: #a89f96; }
+#options .dim, #options .dim a { font-size: 13px; }
+#options .dim, #options .dim a, #options h3, #options th, #options td + td, #options [aria-pressed='false'] { color: #c9c0b7; }
 #options table { width: 100%; border-collapse: collapse; }
 #options td { padding: 0; }
 #options th + th, #options td + td { text-align: right; width: 58px; }
@@ -96,21 +109,25 @@ textarea {
   #options td button, .checks label { min-height: 44px; }
   textarea { font-size: 16px; } /* smaller type makes iOS zoom the page on focus */
 }
+@media (max-width: 1320px) { footer small { position: static; } }
 @media (max-width: 700px) {
-  footer small { position: static; }
   /* Everything to the full width of the phone. */
-  footer .row { row-gap: 4px; }
+  footer .row { row-gap: 4px; margin-top: 8px; }
   footer .key { flex: 1 1 40%; margin: 0; }
   .cut { flex: 1 1 100%; margin: 0; }
   .cut input { flex: 1; min-width: 0; }
-  .pair { flex: 1 1 200px; margin-right: 16px; }
+  .pair { flex: 1 1 100%; margin-right: 0; }
   .pair input { flex: 1; min-width: 0; }
   #open, #reset, #full { margin-right: 16px; }
 }
 @media (max-width: 700px) and (orientation: portrait) {
-  #options { top: auto; left: 0; width: auto; height: 56vh; height: 56dvh; padding-top: 12px; background: rgba(10, 10, 11, 0.94); }
+  #options { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 56vh; height: 56dvh; border-radius: 20px 20px 0 0; }
+  #options .top { position: relative; padding-top: 20px; touch-action: none; }
+  #options .top::before { content: ''; position: absolute; top: 8px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: rgba(255, 255, 255, 0.45); }
   body.options footer, body.options .enter, body.options #noxr, body.options #session { display: none; }
 }
+
+@media (max-height: 640px) { #noxr { display: none; } }
 
 /* The tour: words beside the detector, or below it on a phone. */
 #tour { position: fixed; z-index: 1; left: max(24px, env(safe-area-inset-left)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--foot, 48px) + 10px); width: min(400px, 38vw); }
@@ -123,13 +140,14 @@ textarea {
 #t-line button::before { content: ''; display: block; height: 1px; background: rgba(255, 255, 255, 0.3); }
 #t-line i { display: block; height: 2px; margin-top: -1px; background: #f5eee6; transform: scaleX(0); transform-origin: left; }
 #tour .row { margin-top: 4px; }
+@media (max-width: 900px) { #tour .key { min-width: 76px; padding: 0 12px; } }
 #tour button:disabled { color: #a89f96; text-decoration-color: transparent; cursor: default; }
 #tour .key:disabled { border-color: rgba(255, 255, 255, 0.14); }
 .touring .enter, .touring #noxr, .touring #session, .touring footer > p:first-child, .touring #prev, .touring #next, .touring footer label, .touring #open { display: none; }
 @media (max-width: 700px) {
   #tour .row .key { flex: 1 1 0; min-width: 0; padding: 0 6px; margin: 0; }
   #tour #t-end { margin: 0 0 0 8px; }
-  .touring .pair { flex-basis: 130px; }
+  .touring .pair { flex: 1 1 130px; margin-right: 16px; }
 }
 @media (max-aspect-ratio: 1/1) {
   #tour { right: 24px; width: auto; }

@@ -199,6 +199,10 @@ the palette and typefaces and nothing else: the exploded view's materials and
 - **Event metal mirrors its surroundings.** Each reflection either leaves
   through the opening and finds the lights, or meets the blue of the trackers
   and the copper of the coil.
+- **The page's options are a sheet of glass** that rises over the detector: the
+  picture behind it blurred by the browser, and a small lit tile of bumps for texture.
+- **A tap pulls the focus** to what is under the finger, read from the depth of the
+  last picture, in 1.3 s of even steps in 1 / distance. It then stays on that spot.
 - **Depth of field is for the page only** (`src/vr/lens.js`), with bloom and a
   vignette. In a headset the eye does the focusing, and a blur it did not ask
   for is uncomfortable. The page drops the lens by itself if frames take longer

@@ -17,10 +17,39 @@ const VIEWS = {
   'The tunnel': [7.5, 3.4, 27],
 };
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** The surface of cast glass: a small tile of soft bumps, lit from above, as
+ *  white and black of low opacity. Its edges meet, so it repeats unseen. */
+function glass(size = 192) {
+  let h = Float32Array.from({ length: size * size }, Math.random);
+  const at = (a, x, y) => a[((y + size) % size) * size + ((x + size) % size)];
+  for (let pass = 0; pass < 6; pass++) {
+    const n = new Float32Array(h.length);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) n[y * size + x] += at(h, x + i, y + j) / 9;
+    }
+    h = n;
+  }
+  const canvas = el('canvas', { width: size, height: size });
+  const c = canvas.getContext('2d');
+  const img = c.createImageData(size, size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const slope = (at(h, x, y + 1) - at(h, x, y - 1) + 0.5 * (at(h, x + 1, y) - at(h, x - 1, y))) * 9;
+    const k = (y * size + x) * 4;
+    img.data.fill(slope > 0 ? 255 : 0, k, k + 3);
+    img.data[k + 3] = Math.min(1, Math.abs(slope)) * (slope > 0 ? 34 : 60);
+  }
+  c.putImageData(img, 0, 0);
+  return `url(${canvas.toDataURL()})`;
+}
+
 export class Options {
   constructor(app) {
     this.app = app;
     this.root = $('options');
+    this.root.style.setProperty('--glass', glass());
+    this.dragging(this.root.querySelector('.top'));
 
     $('cuts').append(...[0, 45, 90, 135, 180].map((d) => el('button', { textContent: `${d}°`, value: d, onclick: () => app.setCut(d) })));
 
@@ -68,11 +97,40 @@ export class Options {
     });
   }
 
-  get isOpen() { return !this.root.hidden; }
+  isOpen = false;
+
+  /** On a phone the sheet can be pulled down by its top. */
+  dragging(top) {
+    let from = null;
+    const by = (e) => Math.max(0, e.clientY - from);
+    top.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button') || !e.isPrimary || this.root.offsetWidth < innerWidth) return;
+      from = e.clientY;
+      top.setPointerCapture(e.pointerId);
+      this.root.style.transition = 'none';
+    });
+    top.addEventListener('pointermove', (e) => { if (from !== null) this.root.style.transform = `translateY(${by(e)}px)`; });
+    const drop = (e) => {
+      if (from === null) return;
+      const far = e.type === 'pointerup' && by(e) > 70;
+      from = null;
+      this.root.style.transition = this.root.style.transform = '';
+      if (far) this.toggle(false);
+    };
+    top.addEventListener('pointerup', drop);
+    top.addEventListener('pointercancel', drop);
+  }
 
   toggle(on = !this.isOpen) {
     if (on === this.isOpen || (on && this.app.tour.on)) return;
-    this.root.hidden = !on;
+    this.isOpen = on;
+    clearTimeout(this.leaving);
+    this.root.inert = !on;
+    if (on) {
+      this.root.hidden = false;
+      this.root.offsetHeight; // laid out below the edge first, so that it has somewhere to rise from
+    } else this.leaving = setTimeout(() => { this.root.hidden = true; }, calm.matches ? 0 : 340);
+    this.root.classList.toggle('up', on);
     document.body.classList.toggle('options', on);
     $('open').setAttribute('aria-expanded', on);
     $('copied').textContent = '';
@@ -88,8 +146,8 @@ export class Options {
       return innerWidth > innerHeight ? [-box.right, 0, 0] : [0, innerHeight - box.top, document.querySelector('.title').getBoundingClientRect().bottom];
     }
     if (!this.isOpen) return [0, 0, 0];
-    const { width, height } = this.root.getBoundingClientRect();
-    return width < innerWidth - 1 ? [width, 0, 0] : [0, height, 0];
+    const { offsetWidth: width, offsetHeight: height } = this.root; // where it will stand, not where it is on its way
+    return width < innerWidth - 1 ? [width + 12, 0, 0] : [0, height, 0];
   }
 
   sync() {

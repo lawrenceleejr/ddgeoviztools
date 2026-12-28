@@ -753,6 +753,7 @@ const tests = {
       await press('#full');
       await page.waitForFunction(() => !document.fullscreenElement);
       await press('#open');
+      await page.waitForFunction(() => { const e = document.getElementById('options'); return e.getAnimations().length === 0 && e.classList.contains('up'); });
       const seen = await page.evaluate(() => { const b = document.getElementById('options').getBoundingClientRect(); return { b: [b.left, b.top, b.right, b.bottom], w: innerWidth, h: innerHeight, off: app.camera.view?.enabled, focus: document.activeElement.id }; });
       check(seen.b[0] >= 0 && seen.b[1] >= 0 && seen.b[2] <= seen.w + 0.5 && seen.b[3] <= seen.h + 0.5, `options off the screen: ${JSON.stringify(seen)}`);
       check(seen.off && seen.focus === 'close', 'the detector did not make room, or focus was left behind');
@@ -777,7 +778,20 @@ const tests = {
       check(/^MAIA event 3\.png$/.test(download.suggestedFilename()), 'saved picture');
       check(await get(() => { const t = document.getElementById('snippet').value; return t.includes(`src="${location.origin}`) && t.includes('?embed"'); }), 'snippet address');
       await press('#close');
-      check(await get(() => document.getElementById('options').hidden && !app.camera.view?.enabled), 'close');
+      await page.waitForFunction(() => document.getElementById('options').hidden);
+      check(await get(() => !app.options.isOpen && !app.camera.view?.enabled), 'close');
+      if (phone) { // pulled down by its top
+        await press('#open');
+        await page.waitForFunction(() => document.getElementById('options').getBoundingClientRect().bottom <= innerHeight + 0.5);
+        const cdp = await page.context().newCDPSession(page);
+        const y = await get(() => document.querySelector('#options .top').getBoundingClientRect().top + 12);
+        const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((v) => ({ x: 195, y: v, id: 0 })) });
+        await touch('touchStart', y);
+        for (const d of [30, 70, 120]) await touch('touchMove', y + d);
+        check(await get(() => new DOMMatrix(getComputedStyle(document.getElementById('options')).transform).f > 100), 'the sheet does not follow the finger');
+        await touch('touchEnd');
+        await page.waitForFunction(() => document.getElementById('options').hidden && !app.options.isOpen);
+      }
       clean(page);
     }
   },
