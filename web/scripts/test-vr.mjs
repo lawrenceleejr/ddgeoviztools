@@ -886,13 +886,13 @@ const tests = {
       await page.waitForFunction(() => document.getElementById('options').hidden);
       check(await get(() => !app.options.isOpen && !app.camera.view?.enabled), 'close');
       // Large and careful by default; smaller here, as there is no graphics card.
-      check(await get(() => app.stills.short >= 1440 && app.stills.long >= 2880 && app.stills.views === 24), 'size of a saved picture');
-      await get(() => { app.stills = { short: 1000, long: 2200, budget: 1, limit: 1e6, views: 3 }; window.stood = app.camera.position.toArray().join(); });
+      check(await get(() => app.stills.short >= 1440 && app.stills.long >= 2880 && app.stills.views === 24 && app.stills.budget < 1000), 'size of a saved picture');
+      await get(() => { app.stills = { short: 1000, long: 2200, budget: 1e6, views: 3, most: 3 }; window.stood = app.camera.position.toArray().join(); });
       const [download] = await Promise.all([page.waitForEvent('download'), press('#save')]);
       check(await get(() => (!app.lensOn || app.exposures === 3) && !app.camera.view?.enabled && app.scene.background && app.camera.position.toArray().join() === window.stood), 'the view after a picture');
-      check(/^MAIA event 3\.png$/.test(download.suggestedFilename()), 'saved picture');
+      check(/^MAIA event 3\.jpg$/.test(download.suggestedFilename()), 'saved picture');
       // The logo and the title are in its corner, and small.
-      const file = `data:image/png;base64,${readFileSync(await download.path()).toString('base64')}`;
+      const file = `data:image/jpeg;base64,${readFileSync(await download.path()).toString('base64')}`;
       const signed = await page.evaluate(async (src) => {
         const pixels = (image, { width, height }) => { const c = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d'); c.drawImage(image, 0, 0, width, height); return c.getImageData(0, 0, width, height); };
         const saved = Object.assign(new Image(), { src }); await saved.decode();
@@ -907,7 +907,7 @@ const tests = {
       }, file);
       check(signed.same && signed.short >= 1000 && signed.view === 160 && signed.n > 1000 && signed.left < 0.1 && signed.right < 0.6 && signed.top > 0.85, `logo and title: ${JSON.stringify(signed)}`);
       // With a share sheet, a phone uses it, and downloads only if it fails; a laptop always downloads.
-      await get(() => { Object.assign(app.stills, { short: 500, long: 500, limit: 4000 }); });
+      await get(() => { Object.assign(app.stills, { short: 500, long: 500 }); });
       const saves = [];
       page.on('download', (d) => saves.push(d.suggestedFilename()));
       await page.evaluate(() => {
@@ -924,7 +924,7 @@ const tests = {
         if (sheets) await page.waitForFunction((n) => shared.length === n && !app.saving, sheets);
         if (files) for (let k = 0; k < 50 && saves.length < files; k++) await page.waitForTimeout(100); else await page.waitForTimeout(300);
         const sent = await page.evaluate(() => shared);
-        check(sent.length === sheets && saves.length === files && sent.every((s) => s.join() === 'MAIA event 3.png,image/png,true,0'), `share sheet${refuse && `, ${refuse}`}: ${JSON.stringify([sent, saves])}`);
+        check(sent.length === sheets && saves.length === files && sent.every((s) => s.join() === 'MAIA event 3.jpg,image/jpeg,true,0'), `share sheet${refuse && `, ${refuse}`}: ${JSON.stringify([sent, saves])}`);
       }
       if (!phone) { // the keys that the buttons name
         await page.keyboard.press('o');
