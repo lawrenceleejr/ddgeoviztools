@@ -184,15 +184,6 @@ textarea {
   #t-facts { display: none; }
 }
 
-/* Shows on a phone that the detector can be turned. The fingertip is at the middle. */
-#finger { position: fixed; left: 50%; top: 52%; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity 0.35s; }
-#finger.on { opacity: 1; }
-#finger svg { position: absolute; fill: none; stroke: #f5eee6; stroke-linecap: round; stroke-linejoin: round; }
-#finger .way { left: -100px; top: -12px; stroke-width: 1.5; opacity: 0.5; }
-#finger .hand { left: -31.5px; top: -13.8px; stroke-width: 1; overflow: visible; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5)); }
-#finger .hand path { fill: rgba(28, 25, 23, 0.82); }
-#finger .hand circle { fill: rgba(245, 238, 230, 0.22); stroke: none; }
-
 /* A small view inside another page. */
 #credit { display: none; }
 .embed, .embed body { overscroll-behavior: auto; touch-action: pan-y; }

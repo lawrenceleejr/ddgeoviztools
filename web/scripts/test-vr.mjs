@@ -170,7 +170,7 @@ const tests = {
     const start = async () => { const page = await open({ motion: 'no-preference' }); await page.evaluate(() => { app.renderer.setAnimationLoop(null); app.opening ??= null; if (!app.opening) app.open(); app.opening.t = 0; app.cutTo(0); window.go = (s) => { for (let k = 0; k < s * 100; k++) { if (app.opening) app.stepOpening(0.01); app.labels.update(app.camera.position, 0.01); } }; }); return page; };
     let page = await start();
     const seen = [await page.evaluate(look)];
-    for (const s of [0.6, 1.0, 0.6, 1.2, 0.5]) { await page.evaluate((x) => go(x), s); seen.push(await page.evaluate(look)); }
+    for (const s of [0.3, 0.5, 0.3, 0.7, 0.3]) { await page.evaluate((x) => go(x), s); seen.push(await page.evaluate(look)); }
     const [shut, , early, late, open_, last] = seen;
     check(shut.on && shut.cut === 0 && !shut.event && shut.labels === 0, `closed: ${JSON.stringify(shut)}`);
     check(early.cut > 5 && late.cut > early.cut + 10 && open_.cut === 90 && open_.on && !open_.event, `cut open: ${JSON.stringify(seen.map((s) => s.cut))}`);
@@ -181,40 +181,55 @@ const tests = {
     clean(page);
     // Whoever takes the slider has it; whoever starts the tour gets the tour.
     page = await start();
-    await page.evaluate(() => { go(2); document.getElementById('cut').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
+    await page.evaluate(() => { go(1); document.getElementById('cut').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
     const taken = await page.evaluate(look);
     check(!taken.on && taken.event && taken.cut > 0 && taken.cut < 90 && taken.cut % 15 === 0 && taken.slider === taken.cut, `taken: ${JSON.stringify(taken)}`);
     page = await start();
-    const tour = await page.evaluate(() => { go(1.5); app.tour.start(); return [app.tour.on, app.cut, app.opening, app.tour.saved.cut].join(); });
+    const tour = await page.evaluate(() => { go(0.8); app.tour.start(); return [app.tour.on, app.cut, app.opening, app.tour.saved.cut].join(); });
     check(tour === 'true,90,,90', `tour: ${tour}`);
     clean(page);
   },
 
-  async 'on a phone a finger shows how to turn the view, until someone does'() {
+  async 'on a phone a hand shows how to turn the view, until someone does'() {
     const begin = async (o) => {
       const page = await open({ phone: true, motion: 'no-preference', ...o });
       await page.evaluate(() => {
         app.renderer.setAnimationLoop(null);
         app.orbit.autoRotate = false;
         app.setCut(90);
+        app.guide.visible = false;
         app.teach();
-        window.go = (s) => { for (let k = 0; k < s * 50 && app.lesson; k++) app.stepLesson(0.02); };
-        window.look = () => { const f = document.getElementById('finger'); const m = f.lastElementChild.style.transform.match(/-?[\d.]+/); return { on: f.classList.contains('on'), x: m ? Number(m[0]) : 0, turn: app.orbit.target.clone().sub(app.camera.position).negate(), az: Math.atan2(app.camera.position.x, app.camera.position.z), h: innerHeight }; };
+        window.go = (s) => { for (let k = 0; k < s * 50 - 0.01; k++) app.stepGuide(0.02); };
+        window.look = () => { const u = app.guide.material.uniforms; return { on: app.guide.visible, show: u.uShow.value, x: app.guide.x, lift: u.uLift.value, span: u.uSpan.value, az: Math.atan2(app.camera.position.x - app.orbit.target.x, app.camera.position.z - app.orbit.target.z), h: innerHeight }; };
       });
       return page;
     };
     let page = await begin();
-    const r = await page.evaluate(() => { const out = [look()]; for (const s of [1.9, 0.9, 1.1, 5]) { go(s); out.push(look()); } return out; });
-    const [before, shown, right, left, after] = r;
-    check(!before.on && shown.on && right.on && left.on && !after.on, `shown: ${r.map((s) => s.on)}`);
-    check(right.x > 20 && left.x < -20, `finger at ${r.map((s) => s.x)}`);
-    for (const s of [right, left]) check(Math.abs(s.az - before.az + (s.x * 2 * Math.PI) / s.h) < 0.002, `the view does not follow the finger: ${JSON.stringify(r)}`);
+    const r = await page.evaluate(() => { const out = [look()]; go(app.guide.wait + 0.02); for (const s of [0.3, 1.4, 0.9, 3]) { go(s); out.push(look()); } return out; });
+    const [before, coming, right, left, after] = r;
+    check(!before.on && coming.on && coming.lift > 0.9 && coming.x === 0 && right.show === 1 && left.show === 1 && !after.on, `shown: ${JSON.stringify(r)}`);
+    check(right.lift === 0 && right.span > 0.3 && right.x > 20 && left.x < -20, `on the arc: ${JSON.stringify(r)}`);
+    for (const s of [right, left]) { const turn = ((before.az - s.az) * Math.sign(s.x) * 180) / Math.PI; check(turn > 2 && turn < 8, `the view turns ${turn.toFixed(1)}° with the finger`); }
     check(Math.abs(after.az - before.az) < 1e-6, 'the view is not back');
-    check(await page.evaluate(() => getComputedStyle(document.getElementById('finger')).pointerEvents) === 'none', 'the finger is in the way');
+    // It is drawn, near the middle and clear of the controls.
+    const drawn = await page.evaluate(() => {
+      const read = () => { app.draw(false); const c = document.createElement('canvas'); c.width = innerWidth; c.height = innerHeight; const g = c.getContext('2d'); g.drawImage(app.renderer.domElement, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height).data; };
+      const top = document.querySelector('footer').getBoundingClientRect().top;
+      const a = read();
+      app.guide.start(top, true);
+      go(1);
+      const b = read();
+      const box = [1e9, 1e9, 0, 0];
+      let n = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 40) { const x = (i / 4) % innerWidth, y = Math.floor(i / 4 / innerWidth); n++; box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
+      return { n, box, top, w: innerWidth };
+    });
+    check(drawn.n > 1500 && drawn.box[0] > 20 && drawn.box[2] < drawn.w - 20 && drawn.box[3] < drawn.top, `drawn: ${JSON.stringify(drawn)}`);
+    clean(page);
     page = await begin();
-    check(await page.evaluate(() => { go(3); const on = look().on; app.hold(); app.stepLesson?.call(app, 0.02); app.teach(); return on && !look().on && !app.lesson; }), 'it stays after a touch');
+    check(await page.evaluate(() => { go(app.guide.wait + 1.5); const on = app.guide.visible; app.hold(); go(0.5); app.teach(); go(3); return on && !app.guide.visible; }), 'it stays after a touch');
     page = await open({ motion: 'no-preference' });
-    check(await page.evaluate(() => { app.setCut(90); app.teach(); return !app.lesson; }), 'a finger on a laptop');
+    check(await page.evaluate(() => { app.setCut(90); app.teach(); return !(app.guide.wait > 0); }), 'a hand on a laptop');
   },
 
   async 'buttons step events, cut and hide the panel'() {

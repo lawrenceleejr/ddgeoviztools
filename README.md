@@ -549,7 +549,7 @@ one visit it also opens without a network.
 | Panel on, off | Y | tap a pinch to bring it back |
 
 The page opens on a closed detector, cuts it open and then shows a collision. On
-a touch screen a finger then shows that the view can be turned. Where the device asks
+a touch screen a hand then shows that the view can be turned. Where the device asks
 for less motion, the detector is open from the start and nothing moves by itself.
 
 **Explore MAIA** starts a tour of about two minutes: the detector comes apart and is
