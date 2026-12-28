@@ -46,11 +46,11 @@ draw twice, 90 times a second.
   picture behind it blurred by the browser, and a tile of fine grain for a matte surface.
 - **A tap pulls the focus** to what is under the finger, read from the depth of the
   last picture, in 1.3 s of even steps in 1 / distance. It then stays on that spot.
-- **The camera is heard, barely** (`src/vr/foley.js`): a small motor in the lens for
-  focus and zoom, a larger servo when the page moves the camera. Both are
-  synthesised from sines, without noise, and their pitch and loudness follow the
-  speed of the movement frame by frame. A collision is a deep thud and, on an
-  Android phone or a controller, a knock (`haptics.js`).
+- **The camera is heard, barely** (`src/vr/foley.js`): the ticking of a small gear in
+  the lens for focus and zoom, and of a larger one when the page moves the camera.
+  The ticks come faster as the movement does, over a faint, rough whirr; the pitch
+  gives by 12 %. More sounds like an animal. A collision is a deep thud and, on an Android phone or a controller, a knock
+  (`haptics.js`).
 - **Depth of field is for the page only** (`src/vr/lens.js`), with bloom and a
   vignette. In a headset the eye does the focusing, and a blur it did not ask
   for is uncomfortable. The page drops the lens by itself if frames take longer

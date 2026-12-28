@@ -1,39 +1,68 @@
 // The sounds of a camera, very quiet and driven by what the camera does: a small
-// motor in the lens for the focus and the zoom, and a larger servo when the page
-// moves the camera. There is no noise in them, only turning parts, and every part
-// turns in proportion to the speed on screen: the pitch climbs as the movement
-// gathers and falls as it settles. The lens also ticks as its ring passes each mark.
-// All of it lies above most of the music, where small speakers can play it. And one deep thud for a collision, so low that
-// it takes headphones to hear it well.
+// gear in the lens for the focus and the zoom, and a larger one when the page
+// moves the camera. As in a real servo there are ticks, which come faster as the
+// movement does, over a faint whirr of gears that is up to speed at once, holds,
+// and stops. The pitch gives only a little with the speed: a tone that slides far
+// up and down sounds like an animal. And one deep thud for a collision, so low
+// that it takes headphones to hear it well.
+const GIVE = 0.12; // how much higher the pitch is at full speed
 
-// The parts of a motor: turns for each turn of its shaft, and loudness.
-const PARTS = [[1, 0.8], [2, 0.6], [3.01, 0.5], [5.02, 0.2]];
-const MARK = 0.085; // how far the ring turns from one tick to the next
-const LAG = 0.022; // seconds; enough to smooth the steps between frames
+/** A struck part: `modes` are [frequency, loudness, how fast it dies away]. */
+function struck(ctx, modes) {
+  const rate = ctx.sampleRate;
+  const b = new AudioBuffer({ length: Math.round(0.05 * rate), sampleRate: rate });
+  const d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) {
+    const t = i / rate;
+    for (const [f, loud, fade] of modes) d[i] += loud * Math.sin(2 * Math.PI * f * t) * Math.exp(-fade * t);
+    d[i] *= Math.min(1, i / (0.0003 * rate));
+  }
+  return b;
+}
 
-class Motor {
-  constructor(ctx, out, { slow, fast, gain }) {
-    Object.assign(this, { slow, fast, gain });
-    this.level = new GainNode(ctx, { gain: 0 });
-    this.housing = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 400, Q: 0.4 });
-    // The teeth of its gear make the tone flutter, faster as it turns faster.
-    this.teeth = new GainNode(ctx, { gain: 0.72 });
-    this.teeth.connect(this.housing).connect(this.level).connect(out);
-    const turn = (ratio, to, amount) => {
-      const o = new OscillatorNode(ctx, { type: 'sine', frequency: slow * ratio });
-      o.connect(new GainNode(ctx, { gain: amount })).connect(to);
-      o.start();
-      return [o.frequency, ratio];
-    };
-    this.parts = PARTS.map(([ratio, amount]) => turn(ratio, this.teeth, amount));
-    this.parts.push(turn(1 / 7, this.teeth.gain, 0.28));
+/** Wheels are never quite round: some teeth land harder, and a little early or late. */
+const TEETH = [1, 0.62, 0.8, 0.55, 0.9, 0.6, 0.72, 0.5];
+
+class Gear {
+  /** `slow` to `fast`: ticks a second, few enough to stay apart. */
+  constructor(foley, { slow, fast, gain, tooth, rest, mesh }) {
+    Object.assign(this, { foley, slow, fast, gain, tooth: struck(foley.ctx, tooth), rest: struck(foley.ctx, rest) });
+    this.speed = 0;
+    this.turned = 0; // teeth
+    // Two pairs of wheels, not in tune with each other. Wheels that are not quite
+    // round make each one waver many times a second, which is the roughness.
+    const { ctx } = foley;
+    this.whirr = new GainNode(ctx, { gain: 0 });
+    this.whirr.connect(foley.out);
+    this.wheels = mesh.flatMap(([f, shaft, loud]) => {
+      const teeth = new OscillatorNode(ctx, { type: 'sine', frequency: f });
+      const round = new OscillatorNode(ctx, { type: 'triangle', frequency: shaft });
+      const waver = new GainNode(ctx, { gain: loud / 2 });
+      round.connect(new GainNode(ctx, { gain: loud / 2 })).connect(waver.gain);
+      teeth.connect(waver).connect(this.whirr);
+      teeth.start(); round.start();
+      return [[teeth.frequency, f], [round.frequency, shaft]];
+    });
   }
 
-  run(speed, t) {
-    const pitch = this.slow + (this.fast - this.slow) * speed;
-    for (const [f, ratio] of this.parts) f.setTargetAtTime(pitch * ratio, t, LAG);
-    this.housing.frequency.setTargetAtTime(pitch * 4, t, LAG);
-    this.level.gain.setTargetAtTime(this.gain * speed ** 0.6, t, LAG);
+  /** Turn at `speed`, 0..1, from `t` for the `dt` seconds until the next frame. */
+  run(speed, t, dt) {
+    const { foley, gain } = this;
+    const pitch = 1 + GIVE * (speed - 0.5);
+    if (speed) for (const [f, at] of this.wheels) f.setTargetAtTime(at * pitch, t, 0.03);
+    if (speed || this.speed) this.whirr.gain.setTargetAtTime(speed && gain * 0.075 * (0.5 + 0.5 * speed), t, 0.018);
+    if (speed) {
+      if (!this.speed) this.turned = Math.ceil(this.turned) - 0.02; // the first tooth bites at once
+      const rate = this.slow + (this.fast - this.slow) * speed;
+      const from = this.turned;
+      this.turned += rate * dt;
+      for (let n = Math.floor(from) + 1; n <= this.turned; n++) {
+        const k = n % TEETH.length;
+        const at = t + (n - from) / rate + 0.004 * TEETH[(k + 3) % TEETH.length];
+        foley.hit(this.tooth, at, gain * TEETH[k] * (0.45 + 0.55 * speed), pitch);
+      }
+    } else if (this.speed) foley.hit(this.rest, t + 0.03, gain * 0.9, 1);
+    this.speed = speed;
   }
 }
 
@@ -42,19 +71,10 @@ export class Foley {
     this.ctx = ctx;
     this.out = new GainNode(ctx, { gain: 0 });
     this.out.connect(ctx.destination);
-    this.lens = new Motor(ctx, this.out, { slow: 300, fast: 860, gain: 0.075 });
-    this.servo = new Motor(ctx, this.out, { slow: 210, fast: 620, gain: 0.075 });
-    // A part coming to rest against its stop: a dull tap.
-    const rate = ctx.sampleRate;
-    this.tap = new AudioBuffer({ length: Math.round(0.05 * rate), sampleRate: rate });
-    const d = this.tap.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.sin((i / rate) * 2 * Math.PI * 620) * Math.exp((-i / rate) * 170);
-    // One mark passing: a tick, pitched and very short.
-    this.tick = new AudioBuffer({ length: Math.round(0.02 * rate), sampleRate: rate });
-    const k = this.tick.getChannelData(0);
-    for (let i = 0; i < k.length; i++) k[i] = (0.7 * Math.sin((i / rate) * 2 * Math.PI * 1750) + 0.3 * Math.sin((i / rate) * 2 * Math.PI * 2900)) * Math.exp((-i / rate) * 420);
-    this.moving = [0, 0];
-    this.turned = 0;
+    // No two modes are in a simple ratio, so a tick is a knock and not a note.
+    this.lens = new Gear(this, { slow: 9, fast: 24, gain: 0.19, mesh: [[1690, 47, 0.6], [2530, 31, 0.4]], tooth: [[1830, 0.6, 620], [2970, 0.4, 900], [4710, 0.16, 1400]], rest: [[870, 0.7, 260], [1430, 0.35, 420]] });
+    this.servo = new Gear(this, { slow: 8, fast: 19, gain: 0.2, mesh: [[930, 37, 0.6], [1510, 23, 0.4]], tooth: [[760, 0.6, 420], [1310, 0.45, 520], [2390, 0.25, 800]], rest: [[410, 0.8, 170], [690, 0.4, 260]] });
+    this.tap = struck(ctx, [[620, 1, 170]]);
     this.before = 0;
   }
 
@@ -85,16 +105,11 @@ export class Foley {
 
   /** How fast the lens and the camera move now, 1 being brisk; call once a frame. */
   move(lens, camera, t = this.ctx.currentTime) {
-    // Fast movements level off gently, so that the fastest still rise and fall.
-    const now = [lens, camera].map((v) => (v > 0.01 ? 1 - Math.exp(-1.2 * v) : 0));
-    [this.lens, this.servo].forEach((motor, i) => {
-      const was = this.moving[i];
-      if (now[i] || was) motor.run(now[i], t);
-      if (was && !now[i]) this.hit(this.tap, t + 0.02, 0.16, 1 - 0.3 * i);
-    });
-    this.turned += now[0] * Math.min(0.1, Math.max(0, t - this.before));
+    const dt = Math.min(0.1, Math.max(0, t - this.before));
     this.before = t;
-    if (this.turned > MARK) { this.turned %= MARK; this.hit(this.tick, t, 0.2, 0.96 + 0.08 * Math.random()); }
-    this.moving = now;
+    // Fast movements level off gently, so that the fastest still rise and fall.
+    const [l, c] = [lens, camera].map((v) => (v > 0.01 ? 1 - Math.exp(-1.2 * v) : 0));
+    this.lens.run(l, t, dt);
+    this.servo.run(c, t, dt);
   }
 }

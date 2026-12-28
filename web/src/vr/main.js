@@ -217,6 +217,7 @@ class App {
     const can = document.fullscreenEnabled;
     $('full').hidden = !can;
     $('reset').onclick = () => this.resetCamera();
+    $('save').onclick = () => this.savePicture();
     $('full').onclick = $('bigger').onclick = () => this.fullScreen();
     if (!can) $('bigger').textContent = 'Open';
     document.addEventListener('fullscreenchange', () => {
@@ -441,15 +442,41 @@ class App {
   setFine(on) { this.fine = on; light.uFine.value = on ? 1 : 0; this.changed(); }
   setHaze(on) { this.studio.haze = on; this.studio.setRoom(true, FLAT_FLOOR); this.changed(); }
 
+  /** The view as a file, with the logo and the title small in a corner. */
   savePicture() {
     this.draw(this.lensOn); // the canvas is only readable straight after a frame
-    this.renderer.domElement.toBlob((blob) => {
+    const view = this.renderer.domElement;
+    const picture = Object.assign(document.createElement('canvas'), { width: view.width, height: view.height });
+    const c = picture.getContext('2d');
+    c.fillStyle = '#0a0a0b';
+    c.fillRect(0, 0, view.width, view.height);
+    c.drawImage(view, 0, 0);
+    this.sign(c, view.width, view.height);
+    picture.toBlob((blob) => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `MAIA event ${this.eventIndex + 1}.png`;
+      a.download = this.showEvent ? `MAIA event ${this.eventIndex + 1}.png` : 'MAIA.png';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     });
+  }
+
+  /** The heading of the page at about half its size, at the bottom left. */
+  sign(c, w, h) {
+    const unit = Math.min(w, h) / 100;
+    const logo = document.querySelector('.title img');
+    const [tall, x] = [5.6 * unit, 3.2 * unit];
+    const wide = (tall * logo.naturalWidth) / logo.naturalHeight;
+    const y = h - x - tall;
+    c.drawImage(logo, x, y, wide, tall);
+    c.fillStyle = '#f5eee6';
+    c.textBaseline = 'middle';
+    let at = x + wide + 1.6 * unit;
+    for (const [font, words] of [['italic 700', 'MAIA'], ['300', ' Detector Concept']]) {
+      c.font = `${font} ${2.9 * unit}px 'Inter Tight', Inter, sans-serif`;
+      c.fillText(words, at, y + tall * 0.44); // level with the rings, as on the page
+      at += c.measureText(words).width;
+    }
   }
 
   async openFiles(files) {
