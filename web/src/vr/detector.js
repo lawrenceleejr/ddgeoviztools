@@ -98,7 +98,7 @@ export class Detector extends Mesh {
 // tone, so the event's bright metal stands out without needing colour.
 const FINISH = {
   beampipe: [0.20, 0.9, 0, 0.95, 0.93, 0.90],
-  nozzle: [0.34, 0.8, 0, 0.42, 0.40, 0.39],
+  nozzle: [0.44, 0.45, 0, 0.42, 0.40, 0.39],
   vertex: [0.24, 0.6, 1, 1.00, 0.88, 0.76],
   inner: [0.28, 0.5, 1, 0.92, 0.80, 0.68],
   outer: [0.30, 0.5, 1, 0.86, 0.75, 0.65],

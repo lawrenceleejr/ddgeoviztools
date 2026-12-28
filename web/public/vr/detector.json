@@ -1,5 +1,5 @@
 {
- "version": "b63a47b5de98",
+ "version": "8e627aebb656",
  "vertices": 151800,
  "indices": 260964,
  "stride": 24,
@@ -20,9 +20,9 @@
    "id": "nozzle",
    "label": "Nozzles",
    "rgb": [
-    128,
-    126,
-    124
+    172,
+    169,
+    165
    ]
   },
   {

@@ -709,8 +709,7 @@ const tests = {
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
     const tap = async (at) => { await touch('touchStart', [at.x, at.y]); await touch('touchEnd'); };
-    await tap({ x: 5, y: 330 }); // take hold of the camera, so that it stands still
-    await page.waitForFunction(() => app.pull === 1 && !app.tap);
+    await page.evaluate(() => { app.hold(); return t.frames(2); }); // the camera stands still
     const home = await page.evaluate(() => app.camera.position.toArray());
     // The lower cut face of the HCal, on the side near the camera and on the far side.
     for (const p of [[3, 0, 2.2], [3, 0, -2.2]]) {
