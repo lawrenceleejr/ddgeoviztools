@@ -337,11 +337,12 @@ const tests = {
         app.options.toggle(true);
         const box = document.querySelector('#options .scroll');
         box.scrollTop = box.scrollHeight;
-        const p = box.querySelector('section:last-child p:last-child');
+        const [tools, p] = box.querySelectorAll('section:last-child p.dim');
         const [a, b] = [p.getBoundingClientRect(), box.getBoundingClientRect()];
-        return { text: p.textContent, links: [...p.querySelectorAll('a')].map((l) => l.href), seen: a.top >= b.top && a.bottom <= b.bottom + 1 && a.right <= innerWidth };
+        const links = (e) => [...e.querySelectorAll('a')].map((l) => l.textContent).join();
+        return { text: p.textContent, tools: links(tools), links: [...p.querySelectorAll('a')].map((l) => l.href), seen: tools.getBoundingClientRect().top >= b.top && a.bottom <= b.bottom + 1 && a.right <= innerWidth };
       });
-      check(/Lawrence Lee/.test(r.text) && /Built with Claude/.test(r.text) && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
+      check(/Lawrence Lee/.test(r.text) && r.tools === 'k4geo,DD4hep,pyg4ometry,MINT,three.js,Claude,on GitHub' && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
       clean(page);
     }
   },
