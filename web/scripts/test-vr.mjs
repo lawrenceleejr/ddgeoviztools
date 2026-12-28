@@ -695,6 +695,50 @@ const tests = {
     clean(page);
   },
 
+  async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
+    const page = await open({ phone: true, query: '?lens', full: true });
+    const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far
+      const { camera } = app; camera.updateMatrixWorld();
+      const v = camera.position.clone().set(...q);
+      const z = -v.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      v.project(camera);
+      return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, z };
+    }, p);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
+    const tap = async (at) => { await touch('touchStart', [at.x, at.y]); await touch('touchEnd'); };
+    await tap({ x: 5, y: 330 }); // take hold of the camera, so that it stands still
+    await page.waitForFunction(() => app.pull === 1 && !app.tap);
+    const home = await page.evaluate(() => app.camera.position.toArray());
+    // The lower cut face of the HCal, on the side near the camera and on the far side.
+    for (const p of [[3, 0, 2.2], [3, 0, -2.2]]) {
+      const at = await spot(p);
+      await page.evaluate(() => { app.pulled = []; const { render } = app.lens; app.lens.render = function (r, s, c, f, a) { app.pulled.push(f); return render.call(this, r, s, c, f, a); }; });
+      const before = await page.evaluate(() => app.focus);
+      await tap(at);
+      await page.waitForFunction(() => app.subject && app.pull === 1);
+      const r = await page.evaluate(() => ({ focus: app.focus, steps: app.pulled }));
+      near(r.focus, at.z, 0.35, `focus after a tap at ${p}`);
+      const between = r.steps.filter((f) => Math.abs(f - before) > 0.05 && Math.abs(f - r.focus) > 0.05);
+      check(between.length >= 3, `the focus jumped: ${r.steps.map((f) => f.toFixed(1))}`);
+    }
+    // It stays on its subject while the camera turns; a drag chooses nothing.
+    const kept = await page.evaluate(() => app.subject.toArray().join());
+    await touch('touchStart', [200, 330]);
+    for (let k = 1; k <= 5; k++) await touch('touchMove', [200 + 20 * k, 330]);
+    await touch('touchEnd');
+    await page.waitForTimeout(500);
+    const turned = await page.evaluate(() => { const v = app.camera.position.clone(); app.camera.updateMatrixWorld(); return { kept: app.subject.toArray().join(), focus: app.focus, z: -app.subject.clone().applyMatrix4(app.camera.matrixWorldInverse).z, at: v.toArray() }; });
+    check(turned.kept === kept, 'a drag changed the subject');
+    near(turned.focus, turned.z, 0.3, 'focus while turning');
+    check(Math.hypot(...turned.at.map((v, i) => v - home[i])) > 1, 'the drag did not turn the camera');
+    await page.tap('#reset');
+    await page.waitForFunction(() => !app.glide);
+    const back = await page.evaluate(() => ({ at: app.camera.position.toArray(), subject: app.subject, target: app.orbit.target.length() }));
+    check(Math.hypot(...back.at.map((v, i) => v - home[i])) < 0.6 && !back.subject && back.target < 1e-6, `not back: ${JSON.stringify(back)} from ${home}`);
+    clean(page);
+  },
+
   async 'the options change the picture, on a laptop and on a phone'() {
     for (const phone of [false, true]) {
       const page = await open({ phone });
