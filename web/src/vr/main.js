@@ -28,6 +28,7 @@ const OVERLAY = 3; // layer of the labels, which the lens must not blur
 const coarse = matchMedia('(pointer: coarse)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const PULL = 1.3; // s, a focus pull after a tap
+const VIEWS = 24; // the fewest that make a clean still
 const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
@@ -460,60 +461,71 @@ class App {
     }
   }
 
-  // Up to 4K, and in under two seconds: a browser opens its share sheet only soon
-  // after a tap. A phone has less memory.
-  stills = coarse.matches ? { short: 1440, long: 2880, budget: 900 } : { short: 2160, long: 3840, budget: 1500 };
+  // Up to 4K, and in about `budget` ms: a browser opens its share sheet only soon after
+  // a tap. The page stands still meanwhile, so where even the fewest views would take
+  // longer than `limit`, the picture is smaller. A phone has less memory.
+  stills = coarse.matches ? { short: 1440, long: 2880, budget: 900, limit: 4000 } : { short: 2160, long: 3840, budget: 1500, limit: 4000 };
 
   /** The view as it is now, drawn apart from the screen with more pixels and more care. */
   async still() {
-    const { renderer, scene, camera } = this;
+    const { renderer, scene, camera, focus } = this;
     const { width: w0, height: h0 } = renderer.domElement;
-    const { short, long, budget } = this.stills;
+    const { short, long, budget, limit } = this.stills;
     const most = Math.min(renderer.capabilities.maxTextureSize, 8192) / Math.max(w0, h0);
-    const k = Math.min(most, Math.max(1, Math.min(short / Math.min(w0, h0), long / Math.max(w0, h0))));
-    const [w, h] = [Math.round(w0 * k), Math.round(h0 * k)];
-    const out = new WebGLRenderTarget(w, h, { samples: 4, depthBuffer: !this.lensOn });
-    const lens = this.lensOn && new Still(w, h, h0);
-    const pixels = new Uint8Array(w * h * 4);
+    let k = Math.min(most, Math.max(1, Math.min(short / Math.min(w0, h0), long / Math.max(w0, h0))));
+    let w, h, lens, out;
+    const size = () => { w = Math.round(w0 * k); h = Math.round(h0 * k); };
+    size();
     const at = camera.position.clone();
     const [sx, sy] = this.shift;
     try {
       this.shadow.update(renderer);
       this.labels.uniforms.uFlat.value = 1;
-      if (lens) {
-        const { focus } = this;
+      if (this.lensOn) {
         const open = this.aperture * 0.8; // no zone of true sharpness here, so a smaller opening
         const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
         const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
         const tan = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom;
         const radius = 0.056 * open * tan * focus; // the blur that the lens on the screen has
         const css = innerHeight / (2 * tan * focus); // pixels of the page per metre in focus
-        const px = innerHeight / h;
-        camera.layers.set(0);
-        this.exposures = lens.expose(renderer, scene, camera, focus, open, out, (x, y, dx, dy) => {
+        const aim = (x, y, dx, dy) => {
+          const px = innerHeight / h;
           camera.position.copy(at).addScaledVector(right, x * radius).addScaledVector(up, y * radius);
           camera.setViewOffset(innerWidth, innerHeight, sx - x * radius * css + dx * px, sy + y * radius * css + dy * px, innerWidth, innerHeight);
-        }, budget);
+        };
+        const shot = { renderer, scene, camera, focus, open, aim };
+        camera.layers.set(0);
+        lens = new Still(w, h, h0);
+        let ms = lens.time(shot);
+        if (ms * VIEWS > limit && k > 1) {
+          k = Math.max(1, k * Math.sqrt(limit / (ms * VIEWS)));
+          size();
+          lens.dispose();
+          lens = new Still(w, h, h0);
+          ms = lens.time(shot);
+        }
+        this.exposures = Math.round(Math.min(96, Math.max(budget / ms, Math.min(VIEWS, Math.max(8, limit / ms)))));
+        out = new WebGLRenderTarget(w, h, { samples: 4, depthBuffer: false });
+        lens.expose(shot, this.exposures, out);
+        camera.position.copy(at);
+        this.unshift();
         camera.layers.set(OVERLAY);
         scene.background = null;
         renderer.autoClear = false;
-        renderer.setRenderTarget(out);
-        renderer.render(scene, camera);
-      } else {
-        renderer.setRenderTarget(out);
-        renderer.render(scene, camera);
-      }
+      } else out = new WebGLRenderTarget(w, h, { samples: 4 });
+      renderer.setRenderTarget(out);
+      renderer.render(scene, camera);
     } finally { // the screen goes on while the pixels are fetched
       renderer.autoClear = true;
       renderer.setRenderTarget(null);
       scene.background = VOID;
       camera.position.copy(at);
-      if (sx || sy) camera.setViewOffset(innerWidth, innerHeight, sx, sy, innerWidth, innerHeight);
-      else camera.clearViewOffset();
+      this.unshift();
       camera.layers.set(0);
       camera.layers.enable(OVERLAY);
-      if (lens) lens.dispose();
+      lens?.dispose();
     }
+    const pixels = new Uint8Array(w * h * 4);
     try { await renderer.readRenderTargetPixelsAsync(out, 0, 0, w, h, pixels); } finally { out.dispose(); }
     const picture = Object.assign(document.createElement('canvas'), { width: w, height: h });
     const image = new ImageData(w, h);
@@ -521,6 +533,13 @@ class App {
     for (let y = 0; y < h; y++) image.data.set(pixels.subarray((h - 1 - y) * row, (h - y) * row), y * row); // it starts at the bottom
     picture.getContext('2d').putImageData(image, 0, 0);
     return picture;
+  }
+
+  /** The camera's view as the page has it, moved over for an open sheet or not. */
+  unshift() {
+    const [x, y] = this.shift;
+    if (x || y) this.camera.setViewOffset(innerWidth, innerHeight, x, y, innerWidth, innerHeight);
+    else this.camera.clearViewOffset();
   }
 
   /** Give a file away: by the share sheet on a phone, which can also save it to the photos, or as a download. */

@@ -205,62 +205,66 @@ void main() {${MIX}
     Object.assign(this.add, { transparent: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor });
   }
 
-  /** `aim(x, y, dx, dy)`: point the camera from (x, y) on the opening, of radius 1, and
-   *  move the picture by a part of a pixel. `budget`: how long it may take, in ms. */
-  expose(renderer, scene, camera, focus, open, out, aim, budget) {
-    const { cam } = this;
-    cam.uRange.value.set(camera.near, camera.far);
-    cam.uFocus.value = focus;
-    const run = (material, to) => {
-      this.quad.material = material;
-      renderer.setRenderTarget(to);
-      renderer.render(this.scene, this.camera);
-    };
-    const view = (i, n) => {
-      // Between the views is a gap, and each view's own blur is just wide enough to fill it.
-      const gap = Math.min(1, 1.5 / Math.sqrt(n));
-      const r = Math.sqrt((i + 0.5) / n) * (1 - gap / 2);
-      const a = i * 2.39996323;
-      // Multiples of √2 and √3 cover the pixel evenly, whatever the number of views.
-      aim(r * Math.cos(a), r * Math.sin(a), ((0.5 + i * Math.SQRT2) % 1) - 0.5, ((0.5 + i * Math.sqrt(3)) % 1) - 0.5);
-      cam.uAperture.value = this.height * 0.014 * open * gap;
-      cam.uMax.value = this.height * 0.010;
-      light.uPost.value = 1;
-      renderer.setRenderTarget(this.sharp);
-      renderer.render(scene, camera);
-      light.uPost.value = 0;
-      run(this.down, this.near);
-      run(this.bokeh, this.soft);
-      this.add.uniforms.uShare.value = 1 / n;
-      renderer.autoClear = false;
-      run(this.add, this.sum);
-      renderer.autoClear = true;
-    };
-    // Reading a pixel waits until the graphics card is done.
-    const pixel = new Uint8Array(4);
-    const timed = () => {
+  run(renderer, material, to) {
+    this.quad.material = material;
+    renderer.setRenderTarget(to);
+    renderer.render(this.scene, this.camera);
+  }
+
+  /** Add view `i` of `n`. `shot.aim(x, y, dx, dy)`: point the camera from (x, y) on the
+   *  opening, of radius 1, and move the picture by a part of a pixel. */
+  view({ renderer, scene, camera, open, aim }, i, n) {
+    // Between the views is a gap, and each view's own blur is just wide enough to fill it.
+    const gap = Math.min(1, 1.5 / Math.sqrt(n));
+    const r = Math.sqrt((i + 0.5) / n) * (1 - gap / 2);
+    const a = i * 2.39996323;
+    // Multiples of √2 and √3 cover the pixel evenly, whatever the number of views.
+    aim(r * Math.cos(a), r * Math.sin(a), ((0.5 + i * Math.SQRT2) % 1) - 0.5, ((0.5 + i * Math.sqrt(3)) % 1) - 0.5);
+    this.cam.uAperture.value = this.height * 0.014 * open * gap;
+    this.cam.uMax.value = this.height * 0.010;
+    light.uPost.value = 1;
+    renderer.setRenderTarget(this.sharp);
+    renderer.render(scene, camera);
+    light.uPost.value = 0;
+    this.run(renderer, this.down, this.near);
+    this.run(renderer, this.bokeh, this.soft);
+    this.add.uniforms.uShare.value = 1 / n;
+    renderer.autoClear = false;
+    this.run(renderer, this.add, this.sum);
+    renderer.autoClear = true;
+  }
+
+  /** How long one view takes, in ms. */
+  time(shot) {
+    const { renderer, camera, focus } = shot;
+    this.cam.uRange.value.set(camera.near, camera.far);
+    this.cam.uFocus.value = focus;
+    let ms;
+    for (let i = 0; i < 2; i++) { // the first one also sets things up
       const from = performance.now();
-      view(0, 8);
-      run(this.probe, this.spot);
-      renderer.readRenderTargetPixels(this.spot, 0, 0, 1, 1, pixel);
-      return performance.now() - from;
-    };
-    timed(); // the first one also sets things up
-    const n = Math.max(24, Math.min(96, Math.floor(budget / timed())));
+      this.view(shot, 0, 8);
+      this.run(renderer, this.probe, this.spot);
+      // Reading a pixel waits until the graphics card is done.
+      renderer.readRenderTargetPixels(this.spot, 0, 0, 1, 1, new Uint8Array(4));
+      ms = performance.now() - from;
+    }
+    return ms;
+  }
+
+  expose(shot, n, out) {
+    const { renderer } = shot;
     renderer.setRenderTarget(this.sum);
     renderer.clear();
-    for (let i = 0; i < n; i++) view(i, n);
-    aim(0, 0, 0, 0);
+    for (let i = 0; i < n; i++) this.view(shot, i, n);
 
     this.down.uniforms.uMap.value = this.sum.texture;
     this.print.uniforms.uMap.value = this.sum.texture;
-    run(this.down, this.wide);
-    run(this.blurX, this.glowA);
-    run(this.blurY, this.glowB);
+    this.run(renderer, this.down, this.wide);
+    this.run(renderer, this.blurX, this.glowA);
+    this.run(renderer, this.blurY, this.glowB);
     renderer.setRenderTarget(this.soft); // blurred already
     renderer.clear();
-    run(this.print, out);
-    return n;
+    this.run(renderer, this.print, out);
   }
 
   dispose() {

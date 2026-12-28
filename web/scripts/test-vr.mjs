@@ -887,7 +887,7 @@ const tests = {
       check(await get(() => !app.options.isOpen && !app.camera.view?.enabled), 'close');
       // Large and careful by default; smaller here, as there is no graphics card.
       check(await get(() => app.stills.short >= 1440 && app.stills.long >= 2880), 'size of a saved picture');
-      await get(() => { app.stills = { short: 1000, long: 2200, budget: 1 }; window.stood = app.camera.position.toArray().join(); });
+      await get(() => { app.stills = { short: 1000, long: 2200, budget: 1, limit: 1e6 }; window.stood = app.camera.position.toArray().join(); });
       const [download] = await Promise.all([page.waitForEvent('download'), press('#save')]);
       check(await get(() => (!app.lensOn || app.exposures === 24) && !app.camera.view?.enabled && app.scene.background && app.camera.position.toArray().join() === window.stood), 'the view after a picture');
       check(/^MAIA event 3\.png$/.test(download.suggestedFilename()), 'saved picture');
@@ -907,7 +907,7 @@ const tests = {
       }, file);
       check(signed.same && signed.short >= 1000 && signed.view === 160 && signed.n > 1000 && signed.left < 0.1 && signed.right < 0.6 && signed.top > 0.85, `logo and title: ${JSON.stringify(signed)}`);
       // With a share sheet, a phone uses it, and downloads only if it fails; a laptop always downloads.
-      await get(() => { app.stills.short = app.stills.long = 200; });
+      await get(() => { Object.assign(app.stills, { short: 500, long: 500, limit: 4000 }); });
       const saves = [];
       page.on('download', (d) => saves.push(d.suggestedFilename()));
       await page.evaluate(() => {
