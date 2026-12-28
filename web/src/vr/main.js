@@ -479,7 +479,7 @@ class App {
     const { short, long, budget, views, most: cap } = this.stills;
     const most = Math.min(renderer.capabilities.maxTextureSize, 8192) / Math.max(w0, h0);
     let k = Math.min(most, Math.max(1, Math.min(short / Math.min(w0, h0), long / Math.max(w0, h0))));
-    if (this.lensOn && this.fitting) k = Math.min(k, Math.max(1, Math.sqrt(this.fitting / (w0 * h0))));
+    if (this.lensOn && this.affordable) k = Math.min(k, Math.max(1, Math.sqrt(this.affordable / (w0 * h0))));
     let w, h, lens, out;
     const size = () => { w = Math.round(w0 * k); h = Math.round(h0 * k); };
     size();
@@ -509,7 +509,7 @@ class App {
         lens = new Still(w, h, h0);
         let ms = lens.time(shot);
         const share = Math.max(0, left()) / (ms * (views + 3) + file());
-        this.fitting = w * h * share;
+        this.affordable = w * h * share;
         if (share < 1 && k > 1) {
           const was = w * h;
           k = Math.max(1, k * Math.sqrt(share));
