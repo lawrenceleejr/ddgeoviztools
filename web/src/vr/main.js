@@ -117,7 +117,7 @@ class App {
     const loaded = await Promise.allSettled(EVENTS.map(async (name) => {
       const r = await fetch(`${BASE}vr/events/${name}`);
       if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-      return { name: 'generated sample', view: new EventView(parseEvent(await r.json())) };
+      return { name: 'example', view: new EventView(parseEvent(await r.json())) };
     }));
     this.events = loaded.filter((e) => e.status === 'fulfilled').map((e) => e.value);
     for (const e of loaded) if (e.status === 'rejected') console.error(e.reason);
@@ -220,7 +220,8 @@ class App {
     if (!can) $('bigger').textContent = 'Open';
     document.addEventListener('fullscreenchange', () => {
       const on = !!document.fullscreenElement;
-      $('full').textContent = on ? 'Leave full screen' : 'Full screen';
+      $('full').setAttribute('aria-pressed', on);
+      $('full').title = on ? 'Leave full screen (F)' : 'Full screen (F)';
       if (!embedded) return;
       if (!on) this.options.toggle(false);
       root.classList.toggle('embed', !on);
@@ -746,10 +747,9 @@ class App {
     this.events.forEach((e, i) => { e.view.visible = this.showEvent && i === this.eventIndex; });
     this.events[this.eventIndex]?.view.play();
     const ev = this.event;
-    $('event').textContent = ev
-      ? `Event ${this.eventIndex + 1} of ${this.events.length} · ${ev.title ? `${ev.title} · ` : ''}${ev.tracks} tracks · ${ev.hits.length} hits · ${ev.energy.toFixed(0)} GeV`
-      : 'No event loaded';
-    $('source').textContent = this.eventName;
+    $('event').textContent = ev ? ev.title || this.eventName : 'No event loaded';
+    $('source').replaceChildren(...(ev ? [`${ev.title ? this.eventName : 'event'} ${this.eventIndex + 1} of ${this.events.length} · ${ev.tracks} tracks`,
+      Object.assign(document.createElement('span'), { className: 'hits', textContent: ` · ${ev.hits.length} hits` }), ` · ${ev.energy.toFixed(0)} GeV`] : []));
     this.changed();
   }
 

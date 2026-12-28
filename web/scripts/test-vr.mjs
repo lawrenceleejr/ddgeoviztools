@@ -667,15 +667,15 @@ const tests = {
     const page = await open({ phone: true });
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
-    const at = (id) => page.evaluate((i) => { const e = document.getElementById(i); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, knob: b.left + 15 + ((e.value - e.min) / (e.max - e.min)) * (b.width - 30), value: Number(e.value) }; }, id);
+    const at = (id) => page.evaluate((i) => { const e = document.getElementById(i); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, knob: b.left + 14 + ((e.value - e.min) / (e.max - e.min)) * (b.width - 28), value: Number(e.value) }; }, id);
     const got = { cut: () => page.evaluate(() => app.cut), volume: () => page.evaluate(() => Math.round(app.music.volume * 100)) };
     for (const id of ['cut', 'volume']) {
       const b = await at(id);
-      check(b.h >= 44 && b.w >= 150, `${id} is ${b.w} × ${b.h}`);
+      check(b.h >= 44 && b.w >= 120, `${id} is ${b.w} × ${b.h}`);
       // Beside the knob and near the edge of the control: nothing jumps, then it follows.
       await touch('touchStart', [b.knob + 20, b.y + 4]);
       check((await at(id)).value === b.value, `${id} jumped when touched`);
-      for (const f of [0.3, 0.6, 1]) await touch('touchMove', [b.knob + 20 - f * (b.knob - b.x - 15), b.y - 30]);
+      for (const f of [0.3, 0.6, 1]) await touch('touchMove', [b.knob + 20 - f * (b.knob - b.x - 14), b.y - 30]);
       await touch('touchEnd');
       check((await at(id)).value === 0 && await got[id]() === 0, `${id} did not follow the thumb`);
       // Far from the knob: it comes to the finger.
@@ -687,7 +687,8 @@ const tests = {
       check((await at(id)).value === max, `${id} moved after it was let go`);
     }
     const sizes = (ids) => page.evaluate((list) => list.map((i) => { const b = document.getElementById(i).getBoundingClientRect(); return [i, b.width, b.height, b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight]; }), ids);
-    for (const [i, w, h, inside] of await sizes(['prev', 'next'])) check(w > 120 && h >= 44 && inside, `${i} is ${w} × ${h}`);
+    for (const [i, w, h, inside] of await sizes(['prev', 'next', 'music', 'open', 'reset', 'full'])) check(w >= 44 && h >= 44 && inside, `${i} is ${w} × ${h}`);
+    check(await page.evaluate(() => document.querySelector('footer').offsetHeight < 175), 'the controls are not compact');
     await page.tap('#next');
     check(await page.evaluate(() => app.eventIndex === 1), 'next event');
     await page.tap('#explore');

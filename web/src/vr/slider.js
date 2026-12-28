@@ -1,5 +1,5 @@
 // A range input that a thumb can work. Phones make you hit the knob itself, and
-// a small one; here a touch anywhere in the control's 48 pixels of height takes
+// a small one; here a touch anywhere in the control's 44 pixels of height takes
 // hold. On or near the knob it drags from where it is, elsewhere the knob comes
 // to the finger. Mouse and keyboard keep the browser's own behaviour.
 const NEAR = 32; // px
