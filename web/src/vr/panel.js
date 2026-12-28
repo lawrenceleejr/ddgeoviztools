@@ -203,7 +203,7 @@ export class Panel extends Group {
     rule(H - 100);
     button('back', '‹ Back', L, H - 50, () => tour.go(i - 1), { on: i > 0, box: true, w: 90 });
     button('play', tour.playing ? 'Pause' : 'Play', L + 100, H - 50, () => tour.play(), { w: 90, box: true });
-    button('on', i === TOTAL - 1 ? 'Finish' : 'Next ›', L + 200, H - 50, () => tour.go(i + 1), { w: 90, box: true });
+    button('on', 'Next ›', L + 200, H - 50, () => tour.go(i + 1), { on: i < TOTAL - 1, w: 90, box: true });
     button('end', 'End tour', L + 316, H - 50, () => tour.end());
     text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
     this.finish();

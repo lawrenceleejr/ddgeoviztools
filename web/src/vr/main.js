@@ -264,7 +264,7 @@ class App {
     const { i, stop, playing } = this.tour;
     $('t-play').textContent = playing ? 'Pause' : 'Play';
     $('t-back').disabled = i === 0;
-    $('t-next').textContent = i === STOPS.length - 1 ? 'Finish' : 'Next ›';
+    $('t-next').disabled = i === STOPS.length - 1; // from there, End tour
     if (this.told === i) return;
     this.told = i;
     $('t-head').textContent = stop.name;
@@ -757,7 +757,7 @@ class App {
   }
 
   stepEvent(d) {
-    if (this.tour.on) { this.tour.go(this.tour.i + d); return; } // the same keys and buttons
+    if (this.tour.on) { if (this.tour.i + d < STOPS.length) this.tour.go(this.tour.i + d); return; } // the same keys and buttons
     if (!this.events.length) return;
     this.eventIndex = (this.eventIndex + d + this.events.length) % this.events.length;
     this.showCurrent();

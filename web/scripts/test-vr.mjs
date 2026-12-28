@@ -226,7 +226,7 @@ const tests = {
       for (let i = 0; i < n; i++) {
         if (tour.i !== i) return `stop ${i} did not follow by itself`;
         tour.t = tour.stop.time / 2; tour.pose(0);
-        out.push({ head: document.getElementById('t-head').textContent, shown: ids.filter((_, k) => u.uShow.value[k]), apart: ids.filter((_, k) => u.uApart.value[k] && u.uShow.value[k]), event: app.events[app.eventIndex].view.visible, lit: [...u.uLit.value],
+        out.push({ head: document.getElementById('t-head').textContent, shown: ids.filter((_, k) => u.uShow.value[k]), apart: ids.filter((_, k) => u.uApart.value[k] && u.uShow.value[k]), next: !document.getElementById('t-next').disabled, event: app.events[app.eventIndex].view.visible, lit: [...u.uLit.value],
           fits: ['t-head', 't-text', 't-end', 't-next'].every((id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.width > 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }) });
         tour.t = tour.stop.time - 0.001; tour.step(0.002);
       }
@@ -234,6 +234,7 @@ const tests = {
     });
     check(seen.out, seen);
     check(seen.over && new Set(seen.out.map((s) => s.head)).size === seen.out.length, 'the tour did not finish, or repeats itself');
+    check(seen.out.every((s, i) => s.next === i < seen.out.length - 1), 'Next should work on every stop but the last, which End tour leaves');
     check(seen.out.every((s) => s.fits), `words off the screen: ${seen.out.filter((s) => !s.fits).map((s) => s.head)}`);
     check(seen.out[1].shown.join() === 'beampipe,vertex' && seen.out[1].apart.join() === 'beampipe,vertex', JSON.stringify(seen.out[1]));
     check(seen.out[6].shown.length === 7 && seen.out[6].apart.join() === 'hcal', JSON.stringify(seen.out[6]));
@@ -314,6 +315,7 @@ const tests = {
       await press('play');
       const paused = !app.tour.playing;
       await press('back'); await press('on'); await press('on'); // the collision, at full size
+      app.stepEvent(1); // nothing comes after it
       const last = { i: app.tour.i, s: t.world().s, event: app.events[app.eventIndex].view.visible };
       await press('end');
       return { out, paused, last, on: app.tour.on, s: t.world().s, whole: app.panel.targets.length > 20 };
@@ -693,6 +695,7 @@ const tests = {
       await touch('touchMove', [b.x + 20, b.y + 10]).catch(() => {});
       check((await at(id)).value === max, `${id} moved after it was let go`);
     }
+    check(await page.evaluate(() => { const b = document.getElementById('close').getBoundingClientRect(); return b.width >= 44 && b.height >= 44 && b.right <= innerWidth; }), 'the cross is too small to press');
     await page.tap('#close');
     await page.waitForFunction(() => document.getElementById('options').hidden);
     const sizes = (ids) => page.evaluate((list) => list.map((i) => { const b = document.getElementById(i).getBoundingClientRect(); return [i, b.width, b.height, b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight]; }), ids);
