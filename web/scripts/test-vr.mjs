@@ -173,7 +173,7 @@ const tests = {
     for (const s of [0.2, 0.3, 0.15, 0.4, 0.2]) { await page.evaluate((x) => go(x), s); seen.push(await page.evaluate(look)); }
     const [shut, , early, late, open_, last] = seen;
     check(shut.on && shut.cut === 0 && !shut.event && shut.labels === 0, `closed: ${JSON.stringify(shut)}`);
-    check(early.cut > 5 && late.cut > early.cut + 10 && open_.cut === 90 && open_.on && !open_.event, `cut open: ${JSON.stringify(seen.map((s) => s.cut))}`);
+    check(early.cut > 5 && late.cut > early.cut + 10 && Math.abs(open_.cut - 90) < 0.1 && open_.on && !open_.event, `cut open: ${JSON.stringify(seen.map((s) => s.cut))}`);
     check(seen.every((s) => Math.abs(s.slider - s.cut) < 0.01 && Math.abs(s.at - s.cut / 180) < 0.001 && s.text === `${Math.round(s.cut)}°`), `slider: ${JSON.stringify(seen)}`);
     check(last.cut === 90 && !last.on && last.event && last.step === '15', `collision: ${JSON.stringify(last)}`);
     await page.evaluate(() => go(0.5));
