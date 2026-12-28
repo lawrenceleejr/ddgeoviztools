@@ -9,7 +9,7 @@ import { light, LIGHT } from './light.js';
 const RADIUS = 3.7; // of the arc. The unit is about the width of the palm
 const EYE = 11; // distance of the eye
 const PITCH = 0.52; // how far one looks down on the arc
-const SPAN = 0.5; // half the arc, at most
+const SPAN = 0.215; // half the arc, at most
 const BOX = [-2.95, -2.55, 2.95, 1.0]; // around it all, from the fingertip in the middle
 
 // When things happen, s.

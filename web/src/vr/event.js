@@ -43,6 +43,7 @@ export function parseEvent(json) {
   return {
     number: json.event_number ?? 0,
     run: json.run_number ?? 0,
+    process: typeof json.process === 'string' ? json.process : '',
     title: typeof json.description === 'string' ? json.description.slice(0, 60) : '',
     tracks,
     hits,

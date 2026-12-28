@@ -12,6 +12,7 @@ import { knock } from './haptics.js';
 import { slider, fill } from './slider.js';
 import { Panel } from './panel.js';
 import { Guide } from './guide.js';
+import { Inside, NEAREST } from './inside.js';
 import { Input } from './input.js';
 import { FrameStats } from './stats.js';
 import { light, Shadow } from './light.js';
@@ -29,8 +30,8 @@ const OVERLAY = 3; // layer of the labels, which the lens must not blur
 const coarse = matchMedia('(pointer: coarse)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const PULL = 1.3; // s, a focus pull after a tap
-const GIVE = 0.16; // how much the view turns with the hand that shows how, 1 being a real finger
-const OPEN = { wait: 0.4, time: 1.3, rest: 0.25 }; // s: closed, being cut open, and before the collision
+const GIVE = 0.35; // how much the view turns with the hand that shows how, 1 being a real finger
+const OPEN = { wait: 0.3, time: 0.65, rest: 0.2 }; // s: closed, being cut open, and before the collision
 const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
@@ -84,6 +85,7 @@ class App {
       loadDetector(BASE, (f) => { $('status').textContent = `Loading ${Math.round(f * 100)} %`; }),
       document.fonts.load('500 21px Inter'),
       document.fonts.load('400 19px "IBM Plex Mono"'),
+      ...['400 34px Inter', '500 56px Inter'].map((f) => document.fonts.load(f, 'bμνγπ−')),
     ]);
     // The collaboration's mark, for the panel. Nothing depends on it.
     const logo = document.querySelector('.title img');
@@ -104,6 +106,7 @@ class App {
     this.studio = new Studio(this.world);
     this.scene.add(this.studio);
     this.lens = new Lens();
+    this.inside = new Inside(this, OVERLAY);
 
     this.events = [];
     this.eventIndex = 0;
@@ -132,7 +135,8 @@ class App {
 
     this.orbit = new OrbitControls(this.camera, canvas);
     this.orbit.enableDamping = true;
-    this.orbit.minDistance = 0.3;
+    this.orbit.minDistance = NEAREST;
+    if (!coarse.matches) this.orbit.zoomSpeed = 1.5; // it is a long way in
     this.orbit.maxDistance = 40;
     this.orbit.maxPolarAngle = 1.62;
     // Pinching moves the camera, never the page. iOS ignores the viewport tag.
@@ -142,6 +146,8 @@ class App {
     this.orbit.autoRotateSpeed = 0.25;
     this.orbit.addEventListener('start', () => { this.hold(); });
     this.tapping(canvas);
+    this.inside.listen(canvas);
+    addEventListener('pointerdown', () => { this.touched = true; }, { capture: true, once: true });
     this.options = new Options(this);
     this.setCut(90);
     this.setWorld('life');
@@ -164,6 +170,12 @@ class App {
     this.draw(this.lensOn);
     if (this.lensOn) await this.lens.distance(this.renderer, 0.5, 0.5, 0.01);
     this.lens.prepare(this.renderer);
+    this.inside.on = true;
+    this.inside.update(0);
+    this.draw(false);
+    this.draw(this.lensOn);
+    this.inside.on = false;
+    this.focus = calm.matches ? 0 : 4;
     for (const h of this.input.hands) h.ray.visible = false;
     this.panel.visible = this.guide.visible = false;
     this.showCurrent();
@@ -188,6 +200,7 @@ class App {
     slider($('volume'));
     $('file').onchange = (e) => this.openFiles([...e.target.files]).finally(() => { e.target.value = ''; });
     $('explore').onclick = () => this.tour.start();
+    $('i-end').onclick = () => this.inside.leave();
     $('t-back').onclick = () => this.tour.go(this.tour.i - 1);
     $('t-play').onclick = () => this.tour.play();
     $('t-next').onclick = () => this.tour.go(this.tour.i + 1);
@@ -206,6 +219,7 @@ class App {
         if (e.key === 'Escape' && !document.fullscreenElement) this.tour.end();
         if (e.key === ' ' && !e.target.matches?.('button')) { e.preventDefault(); this.tour.play(); }
       }
+      if (e.key === 'Escape' && this.inside.on && !this.options.isOpen && !document.fullscreenElement) this.inside.leave();
       if (e.target.matches?.('input[type=range], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'ArrowRight') this.stepEvent(1);
       if (e.key === 'ArrowLeft') this.stepEvent(-1);
@@ -253,6 +267,7 @@ class App {
   }
 
   onScreen = true;
+  calm = calm;
   aperture = 1;
 
   changed() {
@@ -305,7 +320,7 @@ class App {
       this.studio.setPit(true);
       this.tourScene(1, 0, true);
       if (xr) this.place(this.scaleName);
-      else { this.orbit.minDistance = 0.3; this.view(HOME); this.orbit.autoRotate = this.tour.saved.spin && !calm.matches; this.held = false; }
+      else { this.orbit.minDistance = NEAREST; this.view(HOME); this.orbit.autoRotate = this.tour.saved.spin && !calm.matches; this.held = false; }
     }
     this.resize();
     this.changed();
@@ -407,6 +422,7 @@ class App {
 
   /** Move the camera to look at the collision from `at`, without a cut. */
   view(at) {
+    this.inside.leave(true);
     this.hold();
     const to = new Spherical().setFromVector3(_v.fromArray(at));
     to.radius = Math.max(to.radius, to.radius > 10 ? this.fitting() : 0);
@@ -481,7 +497,7 @@ class App {
 
   /** The view as it is now, drawn apart from the screen with more pixels and more care. */
   still(from = performance.now()) {
-    const { renderer, scene, camera, focus } = this;
+    const { renderer, stage: scene, camera, focus } = this;
     const { width: w0, height: h0 } = renderer.domElement;
     const { short, long, budget, views, most: cap } = this.stills;
     const most = Math.min(renderer.capabilities.maxTextureSize, 8192) / Math.max(w0, h0);
@@ -507,6 +523,7 @@ class App {
         const aim = (x, y, dx, dy) => {
           const px = innerHeight / h;
           camera.position.copy(at).addScaledVector(right, x * radius).addScaledVector(up, y * radius);
+          this.rig.updateMatrixWorld();
           camera.setViewOffset(innerWidth, innerHeight, sx - x * radius * css + dx * px, sy + y * radius * css + dy * px, innerWidth, innerHeight);
         };
         const shot = { renderer, scene, camera, focus, open, aim };
@@ -532,6 +549,7 @@ class App {
         out = new WebGLRenderTarget(w, h, { samples: 4, depthBuffer: false });
         lens.expose(shot, this.exposures, out);
         camera.position.copy(at);
+        this.rig.updateMatrixWorld();
         this.unshift();
         camera.layers.set(OVERLAY);
         scene.background = null;
@@ -653,6 +671,7 @@ class App {
     if (this.shift[0] || this.shift[1]) this.camera.setViewOffset(innerWidth, innerHeight, ...this.shift, innerWidth, innerHeight);
     this.makeRoom();
     if (this.tour.on) this.tour.look();
+    if (this.inside.on) this.inside.limits();
     // Open with the whole detector in view on a narrow screen; once someone has
     // moved the camera, turning the phone leaves it where they put it.
     if ((coarse.matches || embedded) && !this.held && !this.tour.on) this.camera.position.setLength(this.fitting());
@@ -686,6 +705,7 @@ class App {
     this.options.toggle(false);
     this.tour.end();
     if (this.opening) this.setCut(90);
+    this.inside.leave(true);
     this.guide.visible = false;
     this.guide.wait = 0;
     let session;
@@ -771,13 +791,17 @@ class App {
       if (this.tour.on) $('t-line').children[this.tour.i].firstChild.style.transform = `scaleX(${(this.tour.t / this.tour.stop.time).toFixed(4)})`;
       if (this.glide) this.stepGlide(dt);
       this.stepGuide(dt);
+      this.inside.step(dt);
       this.orbit.update(dt);
+      this.inside.give(dt);
+      this.reach();
       this.watch(time);
     }
     if (session) _v.copy(this.head).applyMatrix4(this.rig.matrixWorld); else _v.copy(this.camera.position);
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     if (!calm.matches) light.uTime.value += dt;
     this.events[this.eventIndex]?.view.update(dt);
+    if (this.inside.on) this.inside.update(dt);
     this.ring = 0;
     this.draw(!session && this.lensOn, dt);
     if (dt) this.sounds(dt, !!session);
@@ -796,10 +820,22 @@ class App {
     if (away) foley.move(0, 0); else foley.move(this.ring + (own ? 0 : (0.8 * zoom) / dt), servo);
   }
 
+  /** What is in front of the camera: the detector, or the collision itself. */
+  get stage() { return this.inside.on ? this.inside.scene : this.scene; }
+
+  /** Close to something the camera has to draw what is closer still. */
+  reach() {
+    const near = Math.min(0.05, Math.max(0.0015, 0.15 * this.orbit.getDistance()));
+    if (Math.abs(near / this.camera.near - 1) < 0.15) return;
+    this.camera.near = near;
+    this.camera.updateProjectionMatrix();
+  }
+
   draw(lens, dt = 0) {
-    const { renderer, scene, camera, labels } = this;
+    const { renderer, stage: scene, camera, labels } = this;
     renderer.info.reset();
-    this.shadow.update(renderer);
+    if (!this.inside.on) this.shadow.update(renderer);
+    this.rig.updateMatrixWorld();
     labels.uniforms.uFlat.value = renderer.xr.isPresenting ? 0 : 1;
     if (!lens) { renderer.render(scene, camera); return; }
     let want = camera.position.distanceTo(this.orbit.target);
@@ -934,7 +970,8 @@ class App {
   showCurrent() {
     this.events.forEach((e, i) => { e.view.visible = this.showEvent && i === this.eventIndex && !this.opening; });
     this.events[this.eventIndex]?.view.play();
-    if (this.showEvent && this.event && !this.opening) this.collide();
+    if (this.inside.on) this.inside.show();
+    else if (this.showEvent && this.event && !this.opening) this.collide();
     const ev = this.event;
     $('event').textContent = ev ? ev.title || this.eventName : 'No event loaded';
     $('source').replaceChildren(...(ev ? [`${ev.title ? this.eventName : 'event'} ${this.eventIndex + 1} of ${this.events.length} · ${ev.tracks} tracks`,
@@ -1003,16 +1040,16 @@ class App {
     if (opening) { this.showCurrent(); this.teach(); }
   }
 
-  /** On a touch screen a finger then shows that the detector can be turned, unless
-   *  someone has found out already. */
+  /** On a touch screen a hand then shows that the detector can be turned, unless
+   *  someone has touched the page already. */
   teach() {
-    if (!coarse.matches || this.held || this.tour.on) return;
-    this.guide.wait = calm.matches ? 0.5 : 1.8; // the collision first
+    if (!coarse.matches || this.touched || this.held || this.tour.on) return;
+    this.guide.wait = calm.matches ? 2.5 : 3.8; // the collision first, and time to find out
   }
 
   stepGuide(dt) {
     const { guide, camera, orbit } = this;
-    const busy = this.held || this.tour.on || this.options.isOpen || !!this.opening;
+    const busy = this.touched || this.held || this.tour.on || this.options.isOpen || !!this.opening;
     if (guide.wait > 0) {
       guide.wait -= dt;
       if (busy) guide.wait = 0;

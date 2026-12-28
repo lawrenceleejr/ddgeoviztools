@@ -20,6 +20,8 @@
   </head>
   <body>
     <canvas id="gl" aria-label="The MAIA detector with a collision event; drag to orbit, tap to focus"></canvas>
+    <div id="veil" aria-hidden="true"></div>
+    <div id="press" aria-hidden="true"><svg width="92" height="92" viewBox="0 0 92 92"><circle cx="46" cy="46" r="43" /><circle class="done" cx="46" cy="46" r="43" pathLength="1" /></svg><p><span>Keep pushing in</span></p></div>
     <div id="focus" aria-hidden="true" hidden><i></i></div>
     <header>
       <div class="title">
@@ -44,6 +46,15 @@
       </div>
       <div id="t-line"></div>
       <p class="row"><button id="t-back" class="key">‹ Back</button><button id="t-play" class="key">Pause</button><button id="t-next" class="key">Next ›</button><button id="t-end">End tour</button></p>
+    </section>
+    <section id="inside" aria-label="Inside the collision" hidden>
+      <div aria-live="polite">
+        <h2 id="i-head"></h2>
+        <p id="i-formula"></p>
+        <p id="i-text"></p>
+        <dl id="i-scale"></dl>
+      </div>
+      <p class="row"><button id="i-end">Back to the detector</button></p>
     </section>
     <footer>
       <div class="event">

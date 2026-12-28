@@ -14,6 +14,7 @@ body { color: #f5eee6; font: 400 16px/1.5 Inter, sans-serif; }
 header, footer { position: fixed; z-index: 1; left: max(24px, env(safe-area-inset-left)); right: 24px; pointer-events: none; }
 header { top: max(24px, env(safe-area-inset-top)); }
 footer { bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; column-gap: 28px; }
+header, footer { text-shadow: 0 0 10px rgba(10, 8, 6, 0.55); } /* close to the collision it is bright behind them */
 header > * { max-width: 60ch; }
 header button, footer button, footer label { pointer-events: auto; }
 body.options footer { right: 408px; }
@@ -183,6 +184,37 @@ textarea {
   #t-text { font-size: 13px; }
   #t-facts { display: none; }
 }
+
+/* Pushing on where the zoom ends, and what is behind it. */
+#veil { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, #d9c6ab, #6f6257 45%, #1d1917 100%); }
+#press { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s; --p: 0; }
+#press.on { opacity: 1; }
+#press svg { position: absolute; left: -46px; top: -46px; fill: none; stroke: rgba(245, 238, 230, 0.35); stroke-width: 1; transform: rotate(-90deg) scale(calc(1.25 - 0.45 * var(--p))); }
+#press .done { stroke: #f5eee6; stroke-width: 2.5; stroke-dasharray: var(--p) 1; }
+#press p { position: absolute; left: -100px; top: 66px; width: 200px; display: grid; justify-content: center; font-size: 14px; }
+#press span { padding: 4px 12px; border-radius: 8px; background: rgba(28, 26, 25, 0.72); }
+#inside { position: fixed; z-index: 1; left: max(24px, env(safe-area-inset-left)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--foot, 48px) + 10px); width: min(360px, 34vw); }
+#inside h2 { font-size: clamp(22px, 2.6vw, 32px); margin: 4px 0 8px; text-wrap: balance; }
+#i-formula { font-size: 18px; margin-bottom: 8px; }
+#i-formula sup, #i-scale sup { font-size: 0.68em; line-height: 0; }
+#i-formula .bar { text-decoration: overline; text-decoration-thickness: 1px; }
+#i-text { font-size: 15px; }
+#i-scale { display: grid; grid-template-columns: max-content 1fr; column-gap: 14px; margin-top: 8px; font-size: 14px; }
+#i-scale dt { color: #a89f96; }
+#i-scale dd { margin: 0; }
+.inside .enter, .inside #noxr, .inside #session, .inside .cut { display: none; }
+@media (max-aspect-ratio: 1/1) {
+  #inside { right: 24px; width: auto; }
+  #inside > div:first-child { min-height: 204px; }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  #inside { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 92px); width: 36vw; }
+  #inside h2 { font-size: 19px; margin: 0 0 2px; }
+  #i-formula { font-size: 15px; margin-bottom: 2px; }
+  #i-text { font-size: 12px; line-height: 1.4; }
+  #i-scale { display: none; }
+}
+.embed #inside { display: none; }
 
 /* A small view inside another page. */
 #credit { display: none; }

@@ -170,7 +170,7 @@ const tests = {
     const start = async () => { const page = await open({ motion: 'no-preference' }); await page.evaluate(() => { app.renderer.setAnimationLoop(null); app.opening ??= null; if (!app.opening) app.open(); app.opening.t = 0; app.cutTo(0); window.go = (s) => { for (let k = 0; k < s * 100; k++) { if (app.opening) app.stepOpening(0.01); app.labels.update(app.camera.position, 0.01); } }; }); return page; };
     let page = await start();
     const seen = [await page.evaluate(look)];
-    for (const s of [0.3, 0.5, 0.3, 0.7, 0.3]) { await page.evaluate((x) => go(x), s); seen.push(await page.evaluate(look)); }
+    for (const s of [0.2, 0.3, 0.15, 0.4, 0.2]) { await page.evaluate((x) => go(x), s); seen.push(await page.evaluate(look)); }
     const [shut, , early, late, open_, last] = seen;
     check(shut.on && shut.cut === 0 && !shut.event && shut.labels === 0, `closed: ${JSON.stringify(shut)}`);
     check(early.cut > 5 && late.cut > early.cut + 10 && open_.cut === 90 && open_.on && !open_.event, `cut open: ${JSON.stringify(seen.map((s) => s.cut))}`);
@@ -181,7 +181,7 @@ const tests = {
     clean(page);
     // Whoever takes the slider has it; whoever starts the tour gets the tour.
     page = await start();
-    await page.evaluate(() => { go(1); document.getElementById('cut').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
+    await page.evaluate(() => { go(0.6); document.getElementById('cut').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
     const taken = await page.evaluate(look);
     check(!taken.on && taken.event && taken.cut > 0 && taken.cut < 90 && taken.cut % 15 === 0 && taken.slider === taken.cut, `taken: ${JSON.stringify(taken)}`);
     page = await start();
@@ -208,7 +208,7 @@ const tests = {
     const r = await page.evaluate(() => { const out = [look()]; go(app.guide.wait + 0.02); for (const s of [0.3, 1.4, 0.9, 3]) { go(s); out.push(look()); } return out; });
     const [before, coming, right, left, after] = r;
     check(!before.on && coming.on && coming.lift > 0.9 && coming.x === 0 && right.show === 1 && left.show === 1 && !after.on, `shown: ${JSON.stringify(r)}`);
-    check(right.lift === 0 && right.span > 0.3 && right.x > 20 && left.x < -20, `on the arc: ${JSON.stringify(r)}`);
+    check(right.lift === 0 && right.span > 0.15 && right.span < 0.25 && right.x > 20 && left.x < -20, `on the arc: ${JSON.stringify(r)}`);
     for (const s of [right, left]) { const turn = ((before.az - s.az) * Math.sign(s.x) * 180) / Math.PI; check(turn > 2 && turn < 8, `the view turns ${turn.toFixed(1)}° with the finger`); }
     check(Math.abs(after.az - before.az) < 1e-6, 'the view is not back');
     // It is drawn, near the middle and clear of the controls.
@@ -227,9 +227,127 @@ const tests = {
     check(drawn.n > 1500 && drawn.box[0] > 20 && drawn.box[2] < drawn.w - 20 && drawn.box[3] < drawn.top, `drawn: ${JSON.stringify(drawn)}`);
     clean(page);
     page = await begin();
-    check(await page.evaluate(() => { go(app.guide.wait + 1.5); const on = app.guide.visible; app.hold(); go(0.5); app.teach(); go(3); return on && !app.guide.visible; }), 'it stays after a touch');
+    check(await page.evaluate(() => { go(app.guide.wait + 1.5); const on = app.guide.visible; document.getElementById('gl').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); go(0.5); app.teach(); go(6); return on && !app.guide.visible; }), 'it stays after a touch');
     page = await open({ motion: 'no-preference' });
     check(await page.evaluate(() => { app.setCut(90); app.teach(); return !(app.guide.wait > 0); }), 'a hand on a laptop');
+  },
+
+  async 'pushing on where the zoom ends breaks through to the collision'() {
+    const page = await open({ motion: 'no-preference' });
+    await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      app.setCut(90);
+      app.hold();
+      app.camera.position.setLength(0.3);
+      window.T = app.last;
+      const draw = app.draw;
+      window.run = (s, wheel = 0) => {
+        app.draw = () => {};
+        for (let i = 0; i < s * 25 - 0.01; i++) {
+          if (wheel) app.renderer.domElement.dispatchEvent(new WheelEvent('wheel', { deltaY: wheel, clientX: 300, clientY: 200, cancelable: true }));
+          app.frame(T += 40);
+        }
+        app.draw = draw;
+        app.draw(false);
+        const { inside, orbit } = app;
+        return { on: inside.on, going: !!inside.going, pressed: inside.pressed, d: orbit.getDistance(), max: orbit.maxDistance, near: app.camera.near, ring: document.getElementById('press').classList.contains('on'), shown: !document.getElementById('inside').hidden, head: document.getElementById('i-head').textContent, veil: Number(document.getElementById('veil').style.opacity) };
+      };
+    });
+    // One hard flick from further out only arrives there.
+    const flick = await page.evaluate(() => { run(0.6, -400); return run(1.2); });
+    check(!flick.on && !flick.going && flick.ring && Math.abs(flick.d - 0.06) < 0.002 && flick.near < 0.02, `after a flick: ${JSON.stringify(flick)}`);
+    // A little push gives, and springs back.
+    const [bit, back] = await page.evaluate(() => [run(0.32, -100), run(4)]);
+    check(!bit.going && bit.pressed > 0.15 && bit.d < 0.055 && back.pressed < 0.01 && Math.abs(back.d - 0.06) < 0.002, `a little: ${JSON.stringify([bit, back])}`);
+    const hard = await page.evaluate(() => { run(1.6, -100); return run(3); });
+    check(hard.on && !hard.going && hard.shown && hard.veil === 0 && hard.d > 3 && hard.head === 'Two Higgs bosons' && !hard.ring, `through: ${JSON.stringify(hard)}`);
+    // The buttons go through the events, and it is drawn.
+    const next = await page.evaluate(() => { app.stepEvent(2); const r = run(4); r.names = app.inside.quanta.names.list.filter((l) => l.show > 0.9).length; return r; });
+    check(next.head === 'A Higgs boson to two photons' && next.names >= 9, `next: ${JSON.stringify(next)}`);
+    const seen = await page.evaluate(() => {
+      const read = () => { app.draw(false); const c = document.createElement('canvas'); c.width = innerWidth; c.height = innerHeight; const g = c.getContext('2d'); g.drawImage(app.renderer.domElement, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
+      const a = read();
+      app.inside.quanta.spread.visible = false;
+      const b = read();
+      app.inside.quanta.spread.visible = true;
+      let n = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 16) n++;
+      return n;
+    });
+    check(seen > 500, `drawn: ${seen} pixels`);
+    // Pulling back out leaves, as the button and Escape do.
+    const out = await page.evaluate(() => { run(1.6, 160); return run(3); });
+    check(!out.on && !out.shown && out.max === 40 && out.d > 0.5 && out.veil === 0, `out: ${JSON.stringify(out)}`);
+    for (const how of ['button', 'Escape', 'reset', 'tour']) {
+      const r = await page.evaluate((how) => {
+        app.inside.enter();
+        const there = run(2.5);
+        if (how === 'button') document.getElementById('i-end').click();
+        if (how === 'Escape') dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        if (how === 'reset') document.getElementById('reset').click();
+        if (how === 'tour') app.tour.start();
+        return [there.on, run(3)];
+      }, how);
+      check(r[0] && !r[1].on && !r[1].shown && r[1].veil === 0 && r[1].d > 0.5, `${how}: ${JSON.stringify(r)}`);
+    }
+    clean(page);
+  },
+
+  async 'on a phone two fingers push through, and the picture there can be saved'() {
+    const page = await open({ phone: true });
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: half ? [[195 - half, 400], [195 + half, 400]].map(([x, y], id) => ({ x, y, id })) : [] });
+    await page.evaluate(() => { app.hold(); app.camera.position.setLength(0.062); });
+    const state = () => page.evaluate(() => ({ on: app.inside.on, pressed: app.inside.pressed, d: app.camera.position.length() }));
+    const pinch = async () => {
+      await touch('touchStart', 25);
+      for (let h = 30; h <= 170; h += 10) { await touch('touchMove', h); await page.waitForTimeout(25); }
+    };
+    for (let i = 0; i < 4 && !(await state()).on; i++) { await pinch(); await page.waitForTimeout(200); await touch('touchEnd'); await page.waitForTimeout(100); }
+    const r = await state();
+    check(r.on, `two fingers: ${JSON.stringify(r)}`);
+    const size = await page.evaluate(async () => {
+      app.stills = { ...app.stills, short: 500, long: 1000, views: 3, most: 3 };
+      let got;
+      app.hand = (f) => { got = f; };
+      await app.savePicture();
+      const b = await createImageBitmap(got);
+      return [b.width, b.height, got.size, app.inside.on];
+    });
+    check(size[0] >= 390 && size[2] > 2000 && size[3], `picture: ${size}`);
+    const words = await page.evaluate(() => { const a = document.getElementById('inside').getBoundingClientRect(); const f = document.querySelector('footer').getBoundingClientRect(); return [a.top, a.bottom, f.top, a.right, innerWidth]; });
+    check(words[0] > 200 && words[1] <= words[2] && words[3] <= words[4], `words: ${words}`);
+    clean(page);
+  },
+
+  async 'charge is conserved wherever particles meet'() {
+    const page = await open();
+    const bad = await page.evaluate(() => {
+      const Q = { 'mu-': -1, 'mu+': 1, 'e-': -1, 'e+': 1, b: -1 / 3, bbar: 1 / 3, t: 2 / 3, 'W-': -1, 'W+': 1, 'pi-': -1, 'pi+': 1, q: 2 / 3, qbar: -2 / 3 };
+      const { quanta } = app.inside;
+      const out = [];
+      const names = app.events.map((e) => e.view.event.process);
+      if (new Set(names).size !== 10 || names.includes('')) out.push(`events: ${names}`);
+      for (const p of [...names, '']) {
+        quanta.set(p);
+        if (p && quanta.process.name === 'Two muons meet') out.push(`unknown: ${p}`);
+        const at = {};
+        for (const l of quanta.legs) for (const [v, sign, open] of [[l.from, -1, l.in], [l.to, 1, l.out || l.ball]]) {
+          if (open) continue;
+          const k = (at[v.toArray()] ??= { sum: 0, ids: [], n: 0 });
+          k.sum += sign * (Q[l.id] ?? 0);
+          k.ids.push(l.id);
+        }
+        for (const [k, { sum, ids }] of Object.entries(at)) {
+          if (ids.length < 3) out.push(`${p}: only ${ids} at ${k}`);
+          if (ids.includes('W+') && ids.includes('q')) continue; // two quarks of different kinds
+          if (Math.abs(sum) > 1e-6) out.push(`${p}: ${ids} at ${k}: ${sum}`);
+        }
+      }
+      return out;
+    });
+    check(!bad.length, bad.join('; '));
+    clean(page);
   },
 
   async 'buttons step events, cut and hide the panel'() {

@@ -70,6 +70,7 @@ export class Options {
     $('all').onclick = () => all(true);
     $('none').onclick = () => all(false);
     $('views').append(...Object.entries(VIEWS).map(([name, at]) => el('button', { textContent: name, onclick: () => app.view(at) })));
+    $('views').append(el('button', { textContent: 'Inside the collision', onclick: () => app.inside.enter() }));
     $('replay').onclick = () => app.showCurrent();
 
     const page = new URL('./', location.href).href;
@@ -139,8 +140,8 @@ export class Options {
   /** Screen that words cover, so the detector can sit in the middle of the rest:
    *  pixels on the right (negative: on the left), at the bottom, and at the top. */
   get covered() {
-    if (this.app.tour.on) {
-      const box = $('tour').getBoundingClientRect();
+    if (this.app.tour.on || (this.app.inside.on && !this.isOpen)) {
+      const box = $(this.app.tour.on ? 'tour' : 'inside').getBoundingClientRect();
       return innerWidth > innerHeight ? [-box.right, 0, 0] : [0, innerHeight - box.top, document.querySelector('.title').getBoundingClientRect().bottom];
     }
     if (!this.isOpen) return [0, 0, 0];
