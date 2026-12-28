@@ -1,7 +1,7 @@
 // Zoomed in as far as it goes, one can push on. The view gives a little and springs
 // back; pushed hard enough it breaks through, to the collision itself (quanta.js).
 import { Scene, Spherical, Vector3 } from 'three';
-import { Quanta, formula } from './quanta.js';
+import { Quanta, formula, size } from './quanta.js';
 
 const $ = (id) => document.getElementById(id);
 export const NEAREST = 0.06; // m from the collision, before pushing
@@ -146,7 +146,7 @@ export class Inside {
     $('i-head').textContent = name;
     $('i-formula').innerHTML = formula(f);
     $('i-text').textContent = text;
-    $('i-scale').innerHTML = `<dt>Size</dt><dd>10<sup>−${-power}</sup> m, ${like}</dd>`;
+    $('i-scale').innerHTML = `<dt>Size</dt><dd>${size(power)}, ${like}</dd>`;
     this.first = true;
   }
 
