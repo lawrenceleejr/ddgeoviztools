@@ -51,14 +51,14 @@
         <p><span id="event"></span><span id="source"></span></p>
         <button id="next" class="key" aria-label="Next event" title="Next event (→)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5" /></svg></button>
       </div>
-      <p class="row">
-        <label class="cut">Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
-        <span class="pair"><button id="music" class="icon" aria-label="Music" aria-pressed="false" title="Music (M)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /><path class="off" d="M16 9.5l5 5M21 9.5l-5 5" /></svg></button><input id="volume" type="range" min="0" max="100" value="60" aria-label="Music volume" /></span>
+      <label class="cut">Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
+      <div class="icons">
+        <button id="music" class="icon" aria-label="Music" aria-pressed="false" title="Music (M)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /><path class="off" d="M16 9.5l5 5M21 9.5l-5 5" /></svg></button>
         <button id="open" class="icon" aria-expanded="false" aria-controls="options" aria-label="Options" title="Options (O)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h8.5M17.5 7.5H20M4 16.5h2.5M11.5 16.5H20" /><circle cx="15" cy="7.5" r="2.5" /><circle cx="9" cy="16.5" r="2.5" /></svg></button>
         <button id="reset" class="icon" aria-label="Reset camera" title="Reset camera (R)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9.2A7.2 7.2 0 1 1 4.8 12.6M5.2 4.6v4.8H10" /></svg></button>
         <button id="full" class="icon" aria-pressed="false" aria-label="Full screen" title="Full screen (F)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path class="off" d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15" /><path class="on" d="M9 4.5V9H4.5M19.5 9H15V4.5M15 19.5V15h4.5M4.5 15H9v4.5" /></svg></button>
-      </p>
-      <p><small><a href="https://arxiv.org/abs/2502.00181" target="_blank" rel="noopener" title="The paper on the MAIA detector concept">arXiv:2502.00181</a> · Lawrence Lee (UTK)</small></p>
+      </div>
+      <small><a href="https://arxiv.org/abs/2502.00181" target="_blank" rel="noopener" title="The paper on the MAIA detector concept">arXiv:2502.00181</a> · <span>Lawrence Lee (UTK)</span></small>
     </footer>
     <aside id="options" aria-label="Options" hidden>
       <div class="top"><h2>Options</h2><button id="close">Close</button></div>
@@ -74,6 +74,7 @@
         </p>
       </section>
       <section><h3>Cutaway</h3><p class="row" id="cuts"></p></section>
+      <section class="volume"><h3>Music volume</h3><input id="volume" type="range" min="0" max="100" value="60" aria-label="Music volume" /></section>
       <section>
         <h3>Show</h3>
         <div id="parts" class="checks"></div>

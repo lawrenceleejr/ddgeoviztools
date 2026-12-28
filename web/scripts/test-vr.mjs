@@ -669,7 +669,13 @@ const tests = {
     const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
     const at = (id) => page.evaluate((i) => { const e = document.getElementById(i); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, knob: b.left + 14 + ((e.value - e.min) / (e.max - e.min)) * (b.width - 28), value: Number(e.value) }; }, id);
     const got = { cut: () => page.evaluate(() => app.cut), volume: () => page.evaluate(() => Math.round(app.music.volume * 100)) };
+    const is = async (id, v, what) => { await page.waitForFunction(([i, n]) => Number(document.getElementById(i).value) === n, [id, v], { timeout: 4000 }).catch(() => {}); check((await at(id)).value === v && await got[id]() === v, `${id} ${what}: ${(await at(id)).value}`); };
     for (const id of ['cut', 'volume']) {
+      if (id === 'volume') {
+        await page.tap('#open');
+        await page.waitForFunction(() => document.getElementById('options').getAnimations().length === 0);
+        await page.evaluate(() => document.getElementById('volume').scrollIntoView({ block: 'center' }));
+      }
       const b = await at(id);
       check(b.h >= 44 && b.w >= 120, `${id} is ${b.w} × ${b.h}`);
       // Beside the knob and near the edge of the control: nothing jumps, then it follows.
@@ -677,18 +683,20 @@ const tests = {
       check((await at(id)).value === b.value, `${id} jumped when touched`);
       for (const f of [0.3, 0.6, 1]) await touch('touchMove', [b.knob + 20 - f * (b.knob - b.x - 14), b.y - 30]);
       await touch('touchEnd');
-      check((await at(id)).value === 0 && await got[id]() === 0, `${id} did not follow the thumb`);
+      await is(id, 0, 'did not follow the thumb');
       // Far from the knob: it comes to the finger.
       await touch('touchStart', [b.x + b.w - 8, b.y + b.h - 4]);
       await touch('touchEnd');
       const max = id === 'cut' ? 180 : 100;
-      check((await at(id)).value === max && await got[id]() === max, `${id} did not come to the finger`);
+      await is(id, max, 'did not come to the finger');
       await touch('touchMove', [b.x + 20, b.y + 10]).catch(() => {});
       check((await at(id)).value === max, `${id} moved after it was let go`);
     }
+    await page.tap('#close');
+    await page.waitForFunction(() => document.getElementById('options').hidden);
     const sizes = (ids) => page.evaluate((list) => list.map((i) => { const b = document.getElementById(i).getBoundingClientRect(); return [i, b.width, b.height, b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight]; }), ids);
     for (const [i, w, h, inside] of await sizes(['prev', 'next', 'music', 'open', 'reset', 'full'])) check(w >= 44 && h >= 44 && inside, `${i} is ${w} × ${h}`);
-    check(await page.evaluate(() => document.querySelector('footer').offsetHeight < 175), 'the controls are not compact');
+    check(await page.evaluate(() => document.querySelector('footer').offsetHeight < 140), 'the controls are not compact');
     await page.tap('#next');
     check(await page.evaluate(() => app.eventIndex === 1), 'next event');
     await page.tap('#explore');
@@ -753,7 +761,7 @@ const tests = {
       const get = (f) => page.evaluate(f);
       check(await get(() => {
         const shown = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; };
-        return ['music', 'volume', 'open', 'full', 'cut', 'next'].every((id) => shown(document.getElementById(id))) && shown(document.querySelector('footer small')) && document.querySelector('footer small a').href === 'https://arxiv.org/abs/2502.00181';
+        return ['music', 'open', 'reset', 'full', 'cut', 'next'].every((id) => shown(document.getElementById(id))) && shown(document.querySelector('footer small')) && document.querySelector('footer small a').href === 'https://arxiv.org/abs/2502.00181';
       }), 'a control or the credit is off the screen');
       await press('#full');
       await page.waitForFunction(() => document.fullscreenElement);
@@ -811,8 +819,10 @@ const tests = {
     await page.click('#next');
     await page.waitForFunction(() => app.music.ctx?.state === 'running');
     check((await get()).on === 'true', 'the button does not show that it plays');
+    await page.click('#open');
     await page.fill('#volume', '80');
     check(await page.evaluate(() => app.music.volume === 0.8), 'volume');
+    await page.click('#close');
     await page.click('#music');
     await page.waitForFunction(() => app.music.ctx.state === 'suspended');
     check((await get()).on === 'false', 'the button does not show that it paused');
