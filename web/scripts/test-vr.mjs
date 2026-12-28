@@ -709,7 +709,7 @@ const tests = {
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
     const tap = async (at) => { await touch('touchStart', [at.x, at.y]); await touch('touchEnd'); };
-    await page.evaluate(() => { app.hold(); return t.frames(2); }); // the camera stands still
+    await page.evaluate(() => { app.detector.visible = true; app.hold(); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }); // the camera stands still
     const home = await page.evaluate(() => app.camera.position.toArray());
     // The lower cut face of the HCal, on the side near the camera and on the far side.
     for (const p of [[3, 0, 2.2], [3, 0, -2.2]]) {
@@ -789,7 +789,7 @@ const tests = {
         const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((v) => ({ x: 195, y: v, id: 0 })) });
         await touch('touchStart', y);
         for (const d of [30, 70, 120]) await touch('touchMove', y + d);
-        check(await get(() => new DOMMatrix(getComputedStyle(document.getElementById('options')).transform).f > 100), 'the sheet does not follow the finger');
+        await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.getElementById('options')).transform).f > 100); // it follows the finger
         await touch('touchEnd');
         await page.waitForFunction(() => document.getElementById('options').hidden && !app.options.isOpen);
       }
