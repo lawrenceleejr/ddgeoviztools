@@ -122,6 +122,7 @@ export class Tour {
   start() {
     const { app } = this;
     if (this.on) return;
+    app.inside.leave(true);
     app.options.toggle(false);
     if (app.opening) app.setCut(90);
     this.saved = { cut: app.cut, event: app.showEvent, spin: app.orbit.autoRotate, speed: app.orbit.autoRotateSpeed, scale: app.scaleName };

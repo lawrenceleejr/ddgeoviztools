@@ -103,6 +103,22 @@ export class Foley {
     this.last = body;
   }
 
+  /** Something under load: a very low hum that rises with it, 0..1. */
+  strain(p) {
+    if (!p && !this.load) return;
+    const { ctx } = this;
+    const t = ctx.currentTime;
+    if (!this.load) {
+      const hum = new GainNode(ctx, { gain: 0 });
+      hum.connect(this.out);
+      const notes = [41, 61.9].map((f, i) => { const o = new OscillatorNode(ctx, { type: 'sine', frequency: f }); o.connect(new GainNode(ctx, { gain: i ? 0.35 : 1 })).connect(hum); o.start(t); return [o, f]; });
+      this.load = { hum, notes };
+    }
+    this.load.hum.gain.setTargetAtTime(0.16 * p * p, t, 0.05);
+    for (const [o, f] of this.load.notes) o.frequency.setTargetAtTime(f * (1 + 0.45 * p), t, 0.06);
+    if (!p) { for (const [o] of this.load.notes) o.stop(t + 0.5); this.load = null; }
+  }
+
   /** How fast the lens and the camera move now, 1 being brisk; call once a frame. */
   move(lens, camera, t = this.ctx.currentTime) {
     const dt = Math.min(0.1, Math.max(0, t - this.before));

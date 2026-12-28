@@ -41,7 +41,7 @@ const across = (d) => { // two directions at right angles to d
 };
 
 class Event {
-  constructor(description) { this.description = description; this.tracks = []; this.neutrals = []; this.cells = new Map(); }
+  constructor(description, process) { this.description = description; this.process = process; this.tracks = []; this.neutrals = []; this.cells = new Map(); }
 
   deposit(p, e, cell) {
     const where = volume(p);
@@ -154,7 +154,7 @@ class Event {
 
   json(i) {
     return {
-      event_number: i, run_number: 1, description: this.description,
+      event_number: i, run_number: 1, description: this.description, process: this.process, // one that could make it: src/vr/quanta.js
       tracks: this.tracks,
       calo_hits: [...this.cells.values()].filter((c) => c.energy > 0.004)
         .map((c) => ({ collection: c.collection, position: c.position.map((x) => round(x)), energy_gev: round(c.energy, 1e5) })),
@@ -164,23 +164,23 @@ class Event {
 }
 
 const EVENTS = [
-  ['Four jets', (e) => { e.jet(72, dir(0.25, 58)); e.jet(55, dir(-0.55, 128)); e.jet(64, dir(-0.2, 236)); e.jet(58, dir(0.6, 318)); e.soft(2); }],
-  ['Two jets', (e) => { e.jet(125, dir(0.35, 72)); e.jet(125, dir(-0.35, 252)); e.soft(3); }],
-  ['Two photons', (e) => { e.add('g', 68, dir(0.4, 40)); e.add('g', 57, dir(-0.7, 215)); }],
-  ['Two muons', (e) => { e.addCharged('mu', 48, dir(0.5, 35), 1); e.addCharged('mu', 45, dir(-0.45, 218), -1); }],
-  ['Two electrons, two muons', (e) => { e.addCharged('e', 38, dir(0.2, 62), 1); e.addCharged('e', 24, dir(-0.8, 150), -1); e.addCharged('mu', 31, dir(0.7, 285), 1); e.addCharged('mu', 12, dir(-0.3, 20), -1); }],
-  ['Three jets', (e) => { e.jet(110, dir(0.1, 50)); e.jet(80, dir(0.5, 182)); e.jet(60, dir(-0.7, 278)); e.soft(3); }],
-  ['A muon and two jets', (e) => { e.addCharged('mu', 52, dir(0.3, 80), -1); e.jet(61, dir(-0.6, 195)); e.jet(44, dir(0.2, 262)); e.soft(2); }],
-  ['Two electrons', (e) => { e.addCharged('e', 62, dir(-0.35, 48), 1); e.addCharged('e', 58, dir(0.45, 230), -1); }],
-  ['Two 400 GeV jets', (e) => { e.jet(400, dir(-0.25, 45)); e.jet(400, dir(0.25, 225)); }],
-  ['Soft particles', (e) => { e.soft(34); }],
+  ['Four jets', 'WW>HH>bbbb', (e) => { e.jet(72, dir(0.25, 58)); e.jet(55, dir(-0.55, 128)); e.jet(64, dir(-0.2, 236)); e.jet(58, dir(0.6, 318)); e.soft(2); }],
+  ['Two jets', 'aa>qq', (e) => { e.jet(125, dir(0.35, 72)); e.jet(125, dir(-0.35, 252)); e.soft(3); }],
+  ['Two photons', 'WW>H>aa', (e) => { e.add('g', 68, dir(0.4, 40)); e.add('g', 57, dir(-0.7, 215)); }],
+  ['Two muons', 'WW>Z>mumu', (e) => { e.addCharged('mu', 48, dir(0.5, 35), 1); e.addCharged('mu', 45, dir(-0.45, 218), -1); }],
+  ['Two electrons, two muons', 'WW>H>ZZ>eemumu', (e) => { e.addCharged('e', 38, dir(0.2, 62), 1); e.addCharged('e', 24, dir(-0.8, 150), -1); e.addCharged('mu', 31, dir(0.7, 285), 1); e.addCharged('mu', 12, dir(-0.3, 20), -1); }],
+  ['Three jets', 'aa>qqg', (e) => { e.jet(110, dir(0.1, 50)); e.jet(80, dir(0.5, 182)); e.jet(60, dir(-0.7, 278)); e.soft(3); }],
+  ['A muon and two jets', 'aa>WW>munuqq', (e) => { e.addCharged('mu', 52, dir(0.3, 80), -1); e.jet(61, dir(-0.6, 195)); e.jet(44, dir(0.2, 262)); e.soft(2); }],
+  ['Two electrons', 'aa>ee', (e) => { e.addCharged('e', 62, dir(-0.35, 48), 1); e.addCharged('e', 58, dir(0.45, 230), -1); }],
+  ['Two 400 GeV jets', 'WW>bb', (e) => { e.jet(400, dir(-0.25, 45)); e.jet(400, dir(0.25, 225)); }],
+  ['Soft particles', 'aa>pipi', (e) => { e.soft(34); }],
 ];
 
 mkdirSync(OUT, { recursive: true });
 for (const f of readdirSync(OUT)) if (/^event_\d{4}\.json$/.test(f)) unlinkSync(OUT + f);
-EVENTS.forEach(([name, fill], i) => {
+EVENTS.forEach(([name, process, fill], i) => {
   seed = 1000 + 17 * i;
-  const e = new Event(name);
+  const e = new Event(name, process);
   fill(e);
   const json = e.json(i);
   writeFileSync(`${OUT}event_${String(i).padStart(4, '0')}.json`, JSON.stringify(json));

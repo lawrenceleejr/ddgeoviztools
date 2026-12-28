@@ -564,6 +564,11 @@ button (or P) saves the view as a picture of up to 4K, with the logo and title i
 a corner; a phone opens its share sheet. The picture is the average of up
 to 96 views from across the opening of the lens, as many as fit in about a second.
 
+Zoom in on the collision as far as it goes, then keep pushing. The view gives way to the
+collision itself, at 10⁻¹⁸ m: an animated Feynman diagram in 3D of one process that could
+make the event. **Options → Look from → Inside the collision** goes there too, and
+pulling back out returns to the detector. It is not in the headset view.
+
 The ten events are illustrations from a small generator (`npm run vr:events`),
 not simulation. To see your own, choose **Options → Open event files** before
 entering VR. The files stay in the browser.
@@ -581,6 +586,9 @@ and the origin is the interaction point, with z along the beam.
   "mc_particles": [{ "vertex": [0, 0, 0], "end_vertex": [900, 1500, 300], "charge": 0 }]
 }
 ```
+
+A `"process"` is optional: it chooses the diagram shown inside the collision, and is one
+of the names in `web/src/vr/quanta.js`, such as `"WW>H>aa"`.
 
 One of the three lists is enough. Of `mc_particles` only neutral ones are drawn,
 as straight lines, because charged ones are expected among the tracks.
