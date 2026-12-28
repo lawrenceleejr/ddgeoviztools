@@ -736,7 +736,7 @@ const tests = {
     await page.tap('#reset');
     await page.waitForFunction(() => !app.glide);
     const back = await page.evaluate(() => ({ at: app.camera.position.toArray(), subject: app.subject, target: app.orbit.target.length() }));
-    check(Math.hypot(...back.at.map((v, i) => v - home[i])) < 0.6 && !back.subject && back.target < 1e-6, `not back: ${JSON.stringify(back)} from ${home}`);
+    check(Math.hypot(...back.at.map((v, i) => v - home[i])) < 0.05 && !back.subject && back.target < 1e-6, `not back: ${JSON.stringify(back)} from ${home}`);
     clean(page);
   },
 

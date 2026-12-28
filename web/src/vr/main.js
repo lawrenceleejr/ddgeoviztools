@@ -389,6 +389,10 @@ class App {
 
   glideTo(at, target, time) {
     this.subject = null;
+    // Spin left over from a swipe would carry the camera past where it is sent.
+    this.orbit.enableDamping = false;
+    this.orbit.update(0);
+    this.orbit.enableDamping = true;
     const to = at.clone();
     const end = target.clone();
     const from = new Spherical().setFromVector3(_v.copy(this.camera.position).sub(this.orbit.target));
