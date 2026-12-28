@@ -1367,6 +1367,18 @@ const tests = {
 
   async 'music starts with the first touch, pauses, remembers, and is in tune'() {
     const page = await open();
+    check(await page.waitForFunction(() => app.music.playing), 'silent where the browser lets it play');
+    // Most browsers want a touch first. This one does not, as Playwright's own calls count as one.
+    await page.addInitScript(() => {
+      let touched = false;
+      for (const type of ['pointerdown', 'keydown']) addEventListener(type, (e) => { touched ||= e.isTrusted; }, true);
+      const { resume } = AudioContext.prototype;
+      AudioContext.prototype.resume = function () { return touched ? resume.call(this) : new Promise(() => {}); };
+      Object.defineProperty(navigator, 'userActivation', { get: () => ({ isActive: touched, hasBeenActive: touched }) });
+    });
+    await page.reload();
+    await page.waitForFunction(() => document.body.dataset.ready);
+    await page.waitForTimeout(1200); // it asks for a second
     const get = () => page.evaluate(() => ({ playing: app.music.playing, state: app.music.ctx?.state ?? 'none', on: document.getElementById('music').getAttribute('aria-pressed'), volume: app.music.volume }));
     let m = await get();
     check(m.state === 'none' && m.on === 'true', `sound before a touch, or shown as off: ${JSON.stringify(m)}`);
