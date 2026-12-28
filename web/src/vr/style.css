@@ -62,12 +62,12 @@ output { font: 400 15px 'IBM Plex Mono', monospace; min-width: 4ch; }
 .file { cursor: pointer; font-weight: 500; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 6px; }
 .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 
-/* Options: a sheet of cast glass that comes up, beside the detector or, on a
+/* Options: a sheet of matte glass that comes up, beside the detector or, on a
    phone, below it. The texture is a tile made in options.js. */
 #options {
   position: fixed; z-index: 2; top: 12px; right: 12px; bottom: 12px; width: 372px; display: flex; flex-direction: column; overflow: hidden;
   padding-right: env(safe-area-inset-right); border-radius: 20px; font-size: 15px;
-  background: var(--glass), linear-gradient(rgba(74, 66, 59, 0.42), rgba(26, 23, 21, 0.58)); background-size: 192px, auto;
+  background: var(--glass), linear-gradient(rgba(74, 66, 59, 0.42), rgba(26, 23, 21, 0.58)); background-size: 128px, auto;
   -webkit-backdrop-filter: blur(30px) saturate(1.5) brightness(0.8); backdrop-filter: blur(30px) saturate(1.5) brightness(0.8);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 16px 60px rgba(0, 0, 0, 0.45);
   transform: translateY(calc(100% + 24px)); transition: transform 0.32s cubic-bezier(0.3, 0, 0.8, 0.4);
@@ -140,7 +140,9 @@ textarea {
 #t-line button::before { content: ''; display: block; height: 1px; background: rgba(255, 255, 255, 0.3); }
 #t-line i { display: block; height: 2px; margin-top: -1px; background: #f5eee6; transform: scaleX(0); transform-origin: left; }
 #tour .row { margin-top: 4px; }
-@media (max-width: 900px) { #tour .key { min-width: 76px; padding: 0 12px; } }
+#tour .key { min-width: 76px; padding: 0 12px; margin: 0; }
+#tour #t-end { margin: 0 0 0 8px; }
+@media (max-height: 640px) and (min-aspect-ratio: 1/1) { #t-text { font-size: 14px; } #tour h2 { font-size: 24px; margin: 0 0 6px; } }
 #tour button:disabled { color: #a89f96; text-decoration-color: transparent; cursor: default; }
 #tour .key:disabled { border-color: rgba(255, 255, 255, 0.14); }
 .touring .enter, .touring #noxr, .touring #session, .touring footer > p:first-child, .touring #prev, .touring #next, .touring footer label, .touring #open { display: none; }

@@ -19,26 +19,20 @@ const VIEWS = {
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-/** The surface of cast glass: a small tile of soft bumps, lit from above, as
- *  white and black of low opacity. Its edges meet, so it repeats unseen. */
-function glass(size = 192) {
-  let h = Float32Array.from({ length: size * size }, Math.random);
-  const at = (a, x, y) => a[((y + size) % size) * size + ((x + size) % size)];
-  for (let pass = 0; pass < 6; pass++) {
-    const n = new Float32Array(h.length);
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) n[y * size + x] += at(h, x + i, y + j) / 9;
-    }
-    h = n;
-  }
+/** The surface of matte glass: a small tile of fine grain, white and black of
+ *  low opacity, two dots to a pixel. Each dot is softened by its neighbours
+ *  across the edges too, so the tile repeats unseen. */
+function matte(size = 256) {
+  const h = Float32Array.from({ length: size * size }, () => Math.random() - 0.5);
+  const at = (x, y) => h[((y + size) % size) * size + ((x + size) % size)];
   const canvas = el('canvas', { width: size, height: size });
   const c = canvas.getContext('2d');
   const img = c.createImageData(size, size);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const slope = (at(h, x, y + 1) - at(h, x, y - 1) + 0.5 * (at(h, x + 1, y) - at(h, x - 1, y))) * 9;
+    const v = (at(x, y) * 2 + at(x + 1, y) + at(x - 1, y) + at(x, y + 1) + at(x, y - 1)) / 3;
     const k = (y * size + x) * 4;
-    img.data.fill(slope > 0 ? 255 : 0, k, k + 3);
-    img.data[k + 3] = Math.min(1, Math.abs(slope)) * (slope > 0 ? 34 : 60);
+    img.data.fill(v > 0 ? 255 : 0, k, k + 3);
+    img.data[k + 3] = Math.abs(v) * (v > 0 ? 44 : 80);
   }
   c.putImageData(img, 0, 0);
   return `url(${canvas.toDataURL()})`;
@@ -48,7 +42,7 @@ export class Options {
   constructor(app) {
     this.app = app;
     this.root = $('options');
-    this.root.style.setProperty('--glass', glass());
+    this.root.style.setProperty('--glass', matte());
     this.dragging(this.root.querySelector('.top'));
 
     $('cuts').append(...[0, 45, 90, 135, 180].map((d) => el('button', { textContent: `${d}°`, value: d, onclick: () => app.setCut(d) })));

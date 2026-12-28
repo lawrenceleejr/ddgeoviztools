@@ -68,9 +68,9 @@ export const STOPS = [
   {
     name: 'Shielding nozzles',
     parts: ['nozzle'],
-    text: 'Muons in the beam decay on their way here, and the electrons from those decays make a lot of background. These two cones absorb most of it before it gets into the detector. Each one is solid tungsten around the beam, with a sleeve of borated polyethylene and a thinner layer of tungsten outside it.',
-    facts: [['Start', '6 cm from the collision'], ['Angle', '10° from the beam'], ['Radius', '55 cm at the outer end']],
-    size: [5.2, 1.9], at: [0, 0, 4.4], from: [60, 24],
+    text: 'Muons in the beam decay on their way here, and the electrons from those decays make a lot of background. These two cones absorb most of it. Each is solid tungsten with a sleeve of borated polyethylene and a thin tungsten layer outside.',
+    facts: [['Start', '6 cm from the collision'], ['Angle', '10° from the beam']],
+    size: [6, 1.9], at: [0, 0, 4.7], from: [60, 24],
     alone: true, // the rest goes dim, and it is built slowly
   },
   {

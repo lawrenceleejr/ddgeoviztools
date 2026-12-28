@@ -105,6 +105,10 @@ void main() {
     vec2 d = vec2(x, y) / 4.0;
     if (dot(d, d) <= 1.0) z = min(z, dist(uAt + d * uTip));
   }
+  // On one slanted surface the middle counts; only something in front of it, like
+  // a track, is taken from the side.
+  float m = dist(uAt);
+  if (m - z < 0.05 * m) z = m;
   vec3 v = fract(min(z / uRange.y, 0.999999) * vec3(1.0, 255.0, 65025.0));
   gl_FragColor = vec4(v - v.yzz * vec3(1.0 / 255.0, 1.0 / 255.0, 0.0), 1.0);
 }`);

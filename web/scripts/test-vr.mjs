@@ -716,9 +716,9 @@ const tests = {
     for (const p of [[3, 0, 2.2], [3, 0, -2.2]]) {
       const at = await spot(p);
       await page.evaluate(() => { app.pulled = []; const { render } = app.lens; app.lens.render = function (r, s, c, f, a) { app.pulled.push(f); return render.call(this, r, s, c, f, a); }; });
-      const before = await page.evaluate(() => app.focus);
+      const before = await page.evaluate(() => { app.last = app.subject; return app.focus; });
       await tap(at);
-      await page.waitForFunction(() => app.subject && app.pull === 1);
+      await page.waitForFunction(() => app.subject !== app.last && app.pull === 1);
       const r = await page.evaluate(() => ({ focus: app.focus, steps: app.pulled }));
       near(r.focus, at.z, 0.35, `focus after a tap at ${p}`);
       const between = r.steps.filter((f) => Math.abs(f - before) > 0.05 && Math.abs(f - r.focus) > 0.05);
