@@ -798,12 +798,13 @@ const tests = {
       // The share of the sound above f, by taking everything below it away.
       const above = (hz, a, b) => { const k = 1 - Math.exp((-2 * Math.PI * hz) / rate); let l = 0; let m = 0; let hi = 0; let all = 0; for (let i = a * rate | 0; i < b * rate; i++) { l += (d[i] - l) * k; const x = d[i] - l; m += (x - m) * k; hi += (x - m) ** 2; all += d[i] ** 2; } return hi / all; };
       return { rest: level(0, 0.9), lens: level(1.4, 1.9), between: level(2.8, 3.1), start: level(3.25, 3.4), servo: level(3.9, 4.3), end: level(4.8, 4.95), after: level(5.5, 6),
+        pitch: [[3.25, 3.4], [3.9, 4.3], [4.8, 4.95]].map(([a, b]) => { let n = 0; for (let i = a * rate | 0; i < b * rate; i++) n += d[i] < 0 && d[i + 1] >= 0; return n / (b - a); }),
         hiss: Math.max(above(4000, 1.1, 2.2), above(4000, 3.3, 4.9)), peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
     });
     const heardAs = JSON.stringify(wave);
     check(wave.rest < -80 && wave.between < -65 && wave.after < -65, `not quiet at rest: ${heardAs}`);
     check(wave.lens > -36 && wave.servo > -36 && wave.lens < -22 && wave.servo < -22 && wave.peak < 0.3, `level: ${heardAs}`);
-    check(wave.servo > wave.start + 4 && wave.servo > wave.end + 4, `does not swell with the movement: ${heardAs}`);
+    check(wave.servo > wave.start + 3 && wave.servo > wave.end + 3 && wave.pitch[1] > 1.3 * wave.pitch[0] && wave.pitch[1] > 1.3 * wave.pitch[2], `does not swell with the movement: ${heardAs}`);
     check(wave.hiss < 0.01, `hisses: ${heardAs}`);
     // A collision: one deep thud for each event shown, and none while the event is hidden.
     const thuds = await page.evaluate(() => {
