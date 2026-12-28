@@ -53,6 +53,7 @@ export const light = {
   uPost: { value: 0 }, // 1 when a lens pass does the tone mapping
   uFront: { value: 1e9 }, // how far the event has spread, m; before it, how far the beams have to go, negative
   uKick: { value: 1 }, // 0 for people who asked for less motion: no flash
+  uNear: { value: 1 }, // the flash is for the eye at home; less of it for one close by, down to 0
   uTime: { value: 0 },
 };
 
@@ -75,7 +76,7 @@ const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})
 
 export const LIGHT = /* glsl */ `
 uniform highp sampler2DShadow uShadow;
-uniform float uWedge, uOuter, uHaze, uFine, uPost, uFront, uKick, uTime;
+uniform float uWedge, uOuter, uHaze, uFine, uPost, uFront, uKick, uNear, uTime;
 
 const vec3 KEY = ${v3(KEY)};
 const vec3 FILL = ${v3(FILL)};
@@ -140,7 +141,7 @@ vec3 eventLight(vec3 p, vec3 n) {
     float x = (d - uFront) * 2.6;
     wave = exp(-x * x) * 1.5 / (1.0 + 0.35 * d * d);
     float z = abs(p.z) - abs(uFront); // to the nearer beam
-    wave += uKick * (flash() * 2.4 / (0.25 + d * d) + 0.05 * exp(-max(uFront, 0.0) * 0.45) / (0.04 + dot(p.xy, p.xy) + z * z));
+    wave += uKick * (flash() * uNear * 2.4 / (0.25 + d * d) + 0.05 * exp(-max(uFront, 0.0) * 0.45) / (0.04 + dot(p.xy, p.xy) + z * z));
   }
   return vec3(1.0, 0.80, 0.58) * face * (0.10 / (0.10 + d * d) + wave);
 }
@@ -198,7 +199,7 @@ vec3 haze(vec3 eye, vec3 p) {
   float t0 = -dot(eye, d);
   float h = sqrt(max(dot(eye, eye) - t0 * t0, 0.0) + 0.02);
   float glow = (atan((T - t0) / h) + atan(t0 / h)) / h;
-  vec3 c = vec3(1.0, 0.80, 0.58) * glow * 0.0022 * (1.0 + (6.0 + mix(3.0, 22.0, uPost) * uKick) * flash());
+  vec3 c = vec3(1.0, 0.80, 0.58) * glow * 0.0022 * (1.0 + (6.0 + mix(3.0, 22.0, uPost) * uKick) * flash() * uNear);
   if (uWedge > 0.1) {
     float s = shafts(eye, d, T);
     // Haze scatters forwards: shafts brighten as you look up into the light.

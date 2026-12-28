@@ -43,7 +43,8 @@ void main() {
   float size = length(modelMatrix[0].xyz);
   float away = length(eye - head);
   vec3 p = head;
-  float wide = max(0.11, away * 0.012); // never thinner than a screen can show
+  // As wide on the screen from anywhere, so that nobody close by is blinded.
+  float wide = min(away * 0.012, length(eye) * 0.014);
   // What a shutter would see: the faster, the longer.
   vTrail = 0.10 * (uFront < 0.0 ? sqrt(36.0 - 60.0 * uFront) : 6.0);
   if (aQuad < 1.5) {
@@ -52,7 +53,7 @@ void main() {
     p += normalize(side + vec3(1e-5, 0.0, 0.0)) * position.x * wide;
   }
   vec4 at = modelViewMatrix * vec4(p, 1.0);
-  if (aQuad > 1.5) at.xy += position.xy * size * (aQuad > 3.5 ? 1.5 : wide * 1.6);
+  if (aQuad > 1.5) at.xy += position.xy * size * (aQuad > 3.5 ? min(1.5, away * 0.083) : wide * 1.6);
   gl_Position = projectionMatrix * at;
   // Light in the air is not cut off by the wall right behind it.
   float nearer = min(aQuad > 3.5 ? 0.8 : 0.15, 0.5 * away) * size;
