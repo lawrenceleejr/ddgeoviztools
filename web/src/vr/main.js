@@ -173,7 +173,6 @@ class App {
     this.lens.prepare(this.renderer);
     this.inside.on = true;
     this.inside.update(0);
-    this.draw(false);
     this.draw(this.lensOn);
     this.inside.on = false;
     this.focus = calm.matches ? 0 : 4;
