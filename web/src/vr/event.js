@@ -211,6 +211,8 @@ void main() {
 });
 
 export class EventView extends Group {
+  t = 1e9; // s since the beams met
+
   constructor(event) {
     super();
     this.event = event;
@@ -301,9 +303,9 @@ export class EventView extends Group {
 
   /** True when the beams meet. */
   update(dt) {
-    if (light.uFront.value > 1e8) return false;
     const before = this.t;
     this.t += dt;
+    if (light.uFront.value > 1e8) return false;
     light.uFront.value = front(this.t);
     // Curling low-momentum tracks can be tens of metres long; do not wait.
     if (light.uFront.value > 9) light.uFront.value = 1e9;

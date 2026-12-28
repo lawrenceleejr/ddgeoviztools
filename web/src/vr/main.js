@@ -20,6 +20,7 @@ import { Studio } from './studio.js';
 import { Lens, Still } from './lens.js';
 import { Lattice } from './lattice.js';
 import { Beams } from './beams.js';
+import { Bib } from './bib.js';
 import { Music } from './music.js';
 import { Options } from './options.js';
 import { Tour, STOPS } from './tour.js';
@@ -107,7 +108,8 @@ class App {
     this.shadow = new Shadow(this.detector);
     this.lattice = new Lattice();
     this.beams = new Beams();
-    this.world.add(this.detector, this.lattice, this.beams, this.labels);
+    this.bib = new Bib();
+    this.world.add(this.detector, this.lattice, this.beams, this.bib, this.labels);
     this.studio = new Studio(this.world);
     this.scene.add(this.studio);
     this.lens = new Lens();
@@ -168,7 +170,7 @@ class App {
 
     // Upload every buffer, texture and shader now: nothing may hitch later.
     for (const e of this.events) e.view.visible = true;
-    this.panel.visible = this.beams.visible = true;
+    this.panel.visible = this.beams.visible = this.bib.visible = true;
     this.guide.visible = coarse.matches;
     for (const h of this.input.hands) h.ray.visible = true;
     this.draw(false);
@@ -811,6 +813,7 @@ class App {
     const met = this.events[this.eventIndex]?.view.update(dt);
     if (met && this.colliding) this.collide();
     this.beams.visible = this.colliding && !calm.matches && light.uFront.value < 1e8;
+    this.bib.update(this.events[this.eventIndex]?.view.t, this.colliding);
     if (this.inside.on) this.inside.update(dt);
     this.ring = 0;
     this.draw(!session && this.lensOn, dt);
@@ -983,6 +986,7 @@ class App {
     this.events.forEach((e, i) => { e.view.visible = this.showEvent && i === this.eventIndex && !this.opening; });
     light.uKick.value = calm.matches ? 0 : 1;
     this.events[this.eventIndex]?.view.play(!calm.matches);
+    this.bib.shuffle();
     if (this.inside.on) this.inside.show();
     else if (calm.matches && this.colliding) this.collide(); // otherwise when the beams meet
     const ev = this.event;
