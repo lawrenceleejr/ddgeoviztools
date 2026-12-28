@@ -147,7 +147,7 @@ export class Options {
     }
     if (!this.isOpen) return [0, 0, 0];
     const { offsetWidth: width, offsetHeight: height } = this.root; // where it will stand, not where it is on its way
-    return width < innerWidth - 1 ? [width + 12, 0, 0] : [0, height, 0];
+    return width < innerWidth - 1 ? [width + 12, 0, 0] : [0, height, document.querySelector('.title').getBoundingClientRect().bottom];
   }
 
   sync() {

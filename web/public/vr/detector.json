@@ -1,7 +1,7 @@
 {
- "version": "ab71d80cf4f5",
- "vertices": 153240,
- "indices": 263844,
+ "version": "b63a47b5de98",
+ "vertices": 151800,
+ "indices": 260964,
  "stride": 24,
  "extent": 6.2,
  "uMax": 128,

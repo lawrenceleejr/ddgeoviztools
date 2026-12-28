@@ -114,7 +114,7 @@ const FINISH = {
 // by layer in a tracker. Chosen so that nothing passes through anything else.
 const SPREAD = {
   beampipe: [0, 0, 0, 0],
-  nozzle: [0, 2.2, 0, 0],
+  nozzle: [0.9, 2.6, 4.3, 0], // its three layers, outside in: each slides out from within the last
   vertex: [0, 0.15, 0.55, 0.10],
   inner: [0, 0.6, 0.55, 0.5],
   outer: [0, 0.9, 0.55, 1.25],
@@ -133,13 +133,16 @@ uniform vec2 uCut;
 uniform float uShow[${groups.length}], uApart[${groups.length}], uLit[${groups.length}];
 const vec4 SPREAD[${groups.length}] = vec4[](${groups.map((g) => `vec4(${SPREAD[g.id].map((x) => x.toFixed(2)).join(', ')})`).join(', ')});
 const float MIDDLE[${groups.length}] = float[](${groups.map((g) => (MIDDLE[g.id] ?? 0).toFixed(1)).join(', ')});
+const int NOZZLE = ${groups.findIndex((g) => g.id === 'nozzle')};
 int part() { return int(aPart.x + 0.5); }
 float piece() { return floor(aPart.y / 32.0); }
 float sector() { return aPart.y - 32.0 * piece(); }
 bool kept(float s) { return mod(s - uCut.x + ${sectors}.0, ${sectors}.0) >= uCut.y; }
 bool visible() {
   // A section face shows only where its own side is kept and the other is cut.
-  if (uShow[part()] < 0.5 || !kept(sector())) return false;
+  if (uShow[part()] < 0.5) return false;
+  if (part() == NOZZLE) return true; // solid cones, never cut open
+  if (!kept(sector())) return false;
   // ... or, once the staves have parted, between one stave and the next.
   return aPart.z > 254.0 || !kept(aPart.z)
     || (uApart[part()] > 0.0 && piece() < 0.5 && SPREAD[part()].x > 0.0 && floor(sector() / 2.0) != floor(aPart.z / 2.0));
@@ -150,8 +153,15 @@ vec3 placed() {
   float a = uApart[part()];
   if (a <= 0.0) return p;
   vec4 by = SPREAD[part()];
-  float far = a * a * (3.0 - 2.0 * a) + 0.25 * (1.0 - uLit[part()]); // they arrive from a little further out
+  float dark = max(0.0, 1.0 - uLit[part()]);
+  float far = a * a * (3.0 - 2.0 * a) + 0.25 * dark; // they arrive from a little further out
   float k = piece();
+  if (part() == NOZZLE) {
+    // The outer layer is home first and the core last; none ever overtakes.
+    float out_ = k < 2.5 ? by.x * smoothstep(0.55, 1.0, a) : k < 4.5 ? by.y * smoothstep(0.28, 0.85, a) : by.z * smoothstep(0.0, 0.6, a);
+    p.z += (mod(k, 2.0) < 0.5 ? 1.0 : -1.0) * (out_ + dark);
+    return p;
+  }
   if (k > 2.5) p.z += (k - 3.0 - MIDDLE[part()]) * by.w * far;
   else if (k > 0.5) p.z += (k > 1.5 ? 1.0 : -1.0) * (by.y + by.z * abs(p.z)) * far;
   else if (by.x > 0.0) {
@@ -159,7 +169,7 @@ vec3 placed() {
     float s = floor(sector() / 2.0);
     float late = mod(s * 7.0, 12.0) / 12.0 * 0.35;
     float phi = (s + 0.5) * ${((2 * Math.PI) / (sectors / 2)).toFixed(6)};
-    p.xy += vec2(cos(phi), sin(phi)) * by.x * (smoothstep(late, late + 0.65, a) + 0.25 * (1.0 - uLit[part()]));
+    p.xy += vec2(cos(phi), sin(phi)) * by.x * (smoothstep(late, late + 0.65, a) + 0.25 * dark);
   } else p.z += by.w * far;
   return p;
 }`;

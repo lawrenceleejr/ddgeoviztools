@@ -156,6 +156,7 @@ textarea {
   #t-facts, #t-line { margin-top: 8px; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) { /* a phone on its side */
+  footer small { position: absolute; }
   #tour { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); width: 44vw; }
   .touring footer { bottom: max(8px, env(safe-area-inset-bottom)); }
   #tour h2 { font-size: 20px; margin: 0 0 4px; }

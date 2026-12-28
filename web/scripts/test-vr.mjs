@@ -226,7 +226,7 @@ const tests = {
       for (let i = 0; i < n; i++) {
         if (tour.i !== i) return `stop ${i} did not follow by itself`;
         tour.t = tour.stop.time / 2; tour.pose(0);
-        out.push({ head: document.getElementById('t-head').textContent, shown: ids.filter((_, k) => u.uShow.value[k]), apart: ids.filter((_, k) => u.uApart.value[k] && u.uShow.value[k]), event: app.events[app.eventIndex].view.visible,
+        out.push({ head: document.getElementById('t-head').textContent, shown: ids.filter((_, k) => u.uShow.value[k]), apart: ids.filter((_, k) => u.uApart.value[k] && u.uShow.value[k]), event: app.events[app.eventIndex].view.visible, lit: [...u.uLit.value],
           fits: ['t-head', 't-text', 't-end', 't-next'].every((id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.width > 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }) });
         tour.t = tour.stop.time - 0.001; tour.step(0.002);
       }
@@ -238,6 +238,8 @@ const tests = {
     check(seen.out[1].shown.join() === 'beampipe,vertex' && seen.out[1].apart.join() === 'beampipe,vertex', JSON.stringify(seen.out[1]));
     check(seen.out[6].shown.length === 7 && seen.out[6].apart.join() === 'hcal', JSON.stringify(seen.out[6]));
     check(seen.out[9].apart.join() === 'nozzle,ecal,hcal,yoke', JSON.stringify(seen.out[9]));
+    const [, , , , , , , , nozzles] = seen.out; // on their own: lit, over a dim detector
+    check(nozzles.apart.join() === 'nozzle' && nozzles.lit[1] > 1.5 && nozzles.lit.every((v, k) => k === 1 || v < 0.2), JSON.stringify(nozzles));
     check(seen.out[10].event && seen.out[10].shown.length === 9 && !seen.out[10].apart.length && !seen.out[5].event, JSON.stringify(seen.out[10]));
     const after = await page.evaluate(state);
     check(JSON.stringify(after) === JSON.stringify(before), `left behind: ${JSON.stringify([before, after])}`);
@@ -696,7 +698,7 @@ const tests = {
   },
 
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
-    const page = await open({ phone: true, query: '?lens', full: true });
+    const page = await open({ phone: true, query: '?lens' });
     const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far
       const { camera } = app; camera.updateMatrixWorld();
       const v = camera.position.clone().set(...q);

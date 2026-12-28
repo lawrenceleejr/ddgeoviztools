@@ -68,9 +68,10 @@ export const STOPS = [
   {
     name: 'Shielding nozzles',
     parts: ['nozzle'],
-    text: 'Muons in the beam decay on their way here, and the electrons from those decays make a lot of background. These two cones absorb most of it before it gets into the detector. They are tungsten with a layer of borated polyethylene.',
-    facts: [['Start', '6 cm from the collision'], ['Angle', '10° from the beam']],
-    size: [8.2, 4.6], at: [0, 0, 0], from: [74, 28],
+    text: 'Muons in the beam decay on their way here, and the electrons from those decays make a lot of background. These two cones absorb most of it before it gets into the detector. Each one is solid tungsten around the beam, with a sleeve of borated polyethylene and a thinner layer of tungsten outside it.',
+    facts: [['Start', '6 cm from the collision'], ['Angle', '10° from the beam'], ['Radius', '55 cm at the outer end']],
+    size: [5.2, 1.9], at: [0, 0, 4.4], from: [60, 24],
+    alone: true, // the rest goes dim, and it is built slowly
   },
   {
     name: 'All the parts',
@@ -225,6 +226,9 @@ export class Tour {
     const left = stop.time - t;
     const closing = 1 - ease((CLOSE - left) / (CLOSE - 0.5));
     const mix = this.calm ? 1 : smooth(t / 1.1);
+    // For a part shown alone: the light on it, and its layers going home.
+    const spot = this.calm ? (left > 0.3 ? 1 : 0) : Math.min(smooth(t / 1.4), smooth(left / 1.4));
+    const slow = this.calm ? (t > stop.time / 2 ? 0 : 1) : 1 - Math.min(1, Math.max(0, (t - 2.6) / (stop.time - 5)));
     let moved = false;
     app.groups.forEach(({ id }, g) => {
       const at = this.arrive[id];
@@ -236,8 +240,11 @@ export class Tour {
       } else if (stop.all) {
         apart = at >= 5 ? ease(t / 3) * closing : 0;
       } else if (at === i) {
-        apart = closing;
+        apart = stop.alone ? slow : closing;
         if (i > 1) lit = this.calm ? 1 : smooth(t / 1.6);
+        if (stop.alone) lit *= 1 + 0.7 * spot;
+      } else if (stop.alone && at < i) {
+        lit = 1 - 0.85 * spot;
       } else if (at > i) {
         apart = 1;
         lit = 0;
