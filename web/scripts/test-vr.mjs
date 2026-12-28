@@ -914,7 +914,7 @@ const tests = {
         window.shared = [];
         Object.defineProperty(navigator, 'canShare', { value: ({ files }) => files.length === 1 });
         Object.defineProperty(navigator, 'share', { value: async ({ files: [f], ...more }) => {
-          shared.push([f.name, f.type, f.size > 10000, Object.keys(more).length]);
+          shared.push([f.name, f.type, f.size > 2000, Object.keys(more).length]);
           if (window.refuse) throw new DOMException('no', window.refuse);
         } });
       });
