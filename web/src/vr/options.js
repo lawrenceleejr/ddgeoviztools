@@ -1,5 +1,7 @@
 // The page's own options, for a laptop or a phone: everything the in-headset
 // panel does, plus what only a flat screen needs. Text and hairlines.
+import { canKnock } from './haptics.js';
+
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -59,6 +61,8 @@ export class Options {
     check('parts', 'Event', () => app.showEvent, () => app.toggleEvent(), '#edd2a4');
     check('parts', 'Labels', () => app.showLabels, () => app.toggleLabels());
     check('turning', 'Turn slowly', () => app.orbit.autoRotate, (on) => { app.orbit.autoRotate = on; });
+    check('sounds', 'Sounds of the camera and collisions', () => app.music.effects, (on) => app.music.set({ effects: on }));
+    if (canKnock) check('sounds', 'Vibrate at a collision', () => app.music.knocks, (on) => app.music.set({ knocks: on }));
     check('picture', 'Depth of field and glow', () => app.lensOn, (on) => app.setLens(on));
     check('picture', 'Full lighting', () => app.fine, (on) => app.setFine(on));
     check('picture', 'Light and dust in the air', () => app.studio.haze, (on) => app.setHaze(on));

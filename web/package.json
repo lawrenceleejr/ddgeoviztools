@@ -1,24 +1,18 @@
 {
-  "name": "maia-exploded-view",
+  "name": "maia-detector-concept",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Scroll-driven exploded view of the MAIA muon-collider detector",
+  "description": "The MAIA detector concept on phones, laptops and VR headsets",
   "scripts": {
-    "models": "node scripts/build-models.mjs",
     "vr:events": "node scripts/make-events.mjs",
     "vr:model": "node scripts/build-vr-model.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --port 4173 --strictPort",
-    "shots": "node scripts/screenshots.mjs",
     "vr:test": "node scripts/test-vr.mjs"
   },
   "dependencies": {
-    "@gltf-transform/core": "^4.5.0",
-    "@gltf-transform/extensions": "^4.5.0",
-    "@gltf-transform/functions": "^4.5.0",
-    "meshoptimizer": "^1.2.0",
     "three": "^0.185.1",
     "vite": "^8.2.2"
   },

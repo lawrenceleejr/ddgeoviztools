@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadDetector, Detector } from './detector.js';
 import { EventView, parseEvent } from './event.js';
 import { Labels } from './labels.js';
+import { knock } from './haptics.js';
 import { slider, fill } from './slider.js';
 import { Panel } from './panel.js';
 import { Input } from './input.js';
@@ -117,7 +118,7 @@ class App {
     const loaded = await Promise.allSettled(EVENTS.map(async (name) => {
       const r = await fetch(`${BASE}vr/events/${name}`);
       if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-      return { name: 'generated sample', view: new EventView(parseEvent(await r.json())) };
+      return { name: 'example', view: new EventView(parseEvent(await r.json())) };
     }));
     this.events = loaded.filter((e) => e.status === 'fulfilled').map((e) => e.value);
     for (const e of loaded) if (e.status === 'rejected') console.error(e.reason);
@@ -220,7 +221,8 @@ class App {
     if (!can) $('bigger').textContent = 'Open';
     document.addEventListener('fullscreenchange', () => {
       const on = !!document.fullscreenElement;
-      $('full').textContent = on ? 'Leave full screen' : 'Full screen';
+      $('full').setAttribute('aria-pressed', on);
+      $('full').title = on ? 'Leave full screen (F)' : 'Full screen (F)';
       if (!embedded) return;
       if (!on) this.options.toggle(false);
       root.classList.toggle('embed', !on);
@@ -365,6 +367,30 @@ class App {
     this.subject = Number.isFinite(z) ? eye.addScaledVector(ray, z / along) : null;
     this.pullFrom = this.focus;
     this.pull = 0;
+    this.square();
+  }
+
+  /** Mark what the focus is moving to, until it is there. */
+  square() {
+    this.marking?.cancel();
+    if (!this.subject) return;
+    $('focus').hidden = false;
+    const small = { transform: 'scale(1)', opacity: 1 };
+    this.marking = $('focus').firstChild.animate([
+      { transform: calm.matches ? 'scale(1)' : 'scale(1.5)', opacity: 0, easing: 'ease-out' },
+      { ...small, offset: 0.14 }, { ...small, offset: 0.82 }, { ...small, opacity: 0 },
+    ], (PULL + 0.6) * 1000);
+    const mine = this.marking;
+    mine.onfinish = mine.oncancel = () => { if (this.marking === mine) $('focus').hidden = true; };
+    this.markAt();
+  }
+
+  /** The square stays on its spot while the camera moves. */
+  markAt() {
+    if ($('focus').hidden) return;
+    if (!this.subject) { this.marking.cancel(); return; }
+    _v.copy(this.subject).project(this.camera);
+    $('focus').style.transform = `translate(${((_v.x + 1) / 2) * innerWidth}px, ${((1 - _v.y) / 2) * innerHeight}px)`;
   }
 
   /** Someone has taken the camera. */
@@ -551,7 +577,9 @@ class App {
   frame(time, frame) {
     if (!frame && !this.onScreen) return; // scrolled out of the page around it
     // After a pause (headset off, system menu) carry on without a jump.
-    const dt = Math.min(0.05, Math.max(0, (time - this.last) / 1000));
+    const passed = Math.max(0, (time - this.last) / 1000);
+    const dt = Math.min(0.05, passed);
+    this.pulling = Math.min(0.25, passed); // a focus pull keeps time with its square on a slow machine, too
     this.last = time;
     const session = frame && this.renderer.xr.getSession();
     if (session) {
@@ -582,7 +610,22 @@ class App {
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     if (!calm.matches) light.uTime.value += dt;
     this.events[this.eventIndex]?.view.update(dt);
+    this.ring = 0;
     this.draw(!session && this.lensOn, dt);
+    if (dt) this.sounds(dt, !!session);
+  }
+
+  /** Let the camera be heard: the motor in the lens for focus and zoom, the servo for a move of its own. */
+  sounds(dt, away) {
+    const now = [Math.log(this.orbit.getDistance()), this.orbit.getAzimuthalAngle(), this.orbit.getPolarAngle()];
+    const [zoom, turn, tilt] = now.map((v, i) => Math.abs(v - (this.stood?.[i] ?? v)));
+    this.stood = now;
+    const { foley } = this.music;
+    if (!foley) return;
+    const own = !!this.glide || this.gliding; // its last step counts
+    this.gliding = !!this.glide;
+    const servo = own && !calm.matches ? (zoom + Math.min(turn, 2 * Math.PI - turn) + tilt) / dt : 0;
+    if (away) foley.move(0, 0); else foley.move(this.ring + (own ? 0 : (0.8 * zoom) / dt), servo);
   }
 
   draw(lens, dt = 0) {
@@ -598,8 +641,10 @@ class App {
     }
     if (this.pull < 1) {
       // Even steps on a lens's focus ring are even steps in 1 / distance.
-      this.pull = Math.min(1, this.pull + dt / PULL);
+      this.pull = Math.min(1, this.pull + (dt && this.pulling) / PULL);
       const k = this.pull ** 2 * (3 - 2 * this.pull);
+      // The ring turns with the pull, further for a longer one.
+      this.ring = ((6 * this.pull * (1 - this.pull)) / PULL) * (0.45 + 0.55 * Math.min(1, Math.abs(Math.log(want / this.pullFrom)) * 4));
       this.focus = 1 / ((1 - k) / this.pullFrom + k / want);
     } else if (this.subject) this.focus = want;
     else this.focus = this.focus && !calm.matches ? this.focus + (want - this.focus) * Math.min(1, dt * 1.6) : want;
@@ -607,6 +652,7 @@ class App {
     this.aperture += ((this.tour.on && !this.subject ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
     this.lens.render(renderer, scene, camera, this.focus, this.aperture);
     if (this.tap) this.focusOn(this.tap);
+    this.markAt();
     // Labels stay sharp: they are type, not scenery.
     camera.layers.set(OVERLAY);
     scene.background = null;
@@ -720,12 +766,18 @@ class App {
   showCurrent() {
     this.events.forEach((e, i) => { e.view.visible = this.showEvent && i === this.eventIndex; });
     this.events[this.eventIndex]?.view.play();
+    if (this.showEvent && this.event) this.collide();
     const ev = this.event;
-    $('event').textContent = ev
-      ? `Event ${this.eventIndex + 1} of ${this.events.length} · ${ev.title ? `${ev.title} · ` : ''}${ev.tracks} tracks · ${ev.hits.length} hits · ${ev.energy.toFixed(0)} GeV`
-      : 'No event loaded';
-    $('source').textContent = this.eventName;
+    $('event').textContent = ev ? ev.title || this.eventName : 'No event loaded';
+    $('source').replaceChildren(...(ev ? [`${ev.title ? this.eventName : 'event'} ${this.eventIndex + 1} of ${this.events.length} · ${ev.tracks} tracks`,
+      Object.assign(document.createElement('span'), { className: 'hits', textContent: ` · ${ev.hits.length} hits` }), ` · ${ev.energy.toFixed(0)} GeV`] : []));
     this.changed();
+  }
+
+  /** The moment of the collision, heard and felt. */
+  collide() {
+    if (this.music.playing) this.music.foley?.thud();
+    if (this.music.knocks && !embedded) knock(this.renderer.xr.getSession());
   }
 
   toggleEvent() { this.showEvent = !this.showEvent; this.showCurrent(); }

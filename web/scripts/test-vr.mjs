@@ -667,29 +667,41 @@ const tests = {
     const page = await open({ phone: true });
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
-    const at = (id) => page.evaluate((i) => { const e = document.getElementById(i); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, knob: b.left + 15 + ((e.value - e.min) / (e.max - e.min)) * (b.width - 30), value: Number(e.value) }; }, id);
+    const at = (id) => page.evaluate((i) => { const e = document.getElementById(i); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, knob: b.left + 14 + ((e.value - e.min) / (e.max - e.min)) * (b.width - 28), value: Number(e.value) }; }, id);
     const got = { cut: () => page.evaluate(() => app.cut), volume: () => page.evaluate(() => Math.round(app.music.volume * 100)) };
+    const is = async (id, v, what) => { await page.waitForFunction(([i, n]) => Number(document.getElementById(i).value) === n, [id, v], { timeout: 4000 }).catch(() => {}); check((await at(id)).value === v && await got[id]() === v, `${id} ${what}: ${(await at(id)).value}`); };
     for (const id of ['cut', 'volume']) {
+      if (id === 'volume') {
+        await page.tap('#open');
+        await page.waitForFunction(() => document.getElementById('options').getAnimations().length === 0);
+        await page.evaluate(() => document.getElementById('volume').scrollIntoView({ block: 'center' }));
+        check(await page.evaluate(() => document.getElementById('options').scrollTop === 0), 'the sheet itself scrolled, and its heading with it');
+      }
       const b = await at(id);
-      check(b.h >= 44 && b.w >= 150, `${id} is ${b.w} × ${b.h}`);
+      check(b.h >= 44 && b.w >= 120, `${id} is ${b.w} × ${b.h}`);
       // Beside the knob and near the edge of the control: nothing jumps, then it follows.
       await touch('touchStart', [b.knob + 20, b.y + 4]);
       check((await at(id)).value === b.value, `${id} jumped when touched`);
-      for (const f of [0.3, 0.6, 1]) await touch('touchMove', [b.knob + 20 - f * (b.knob - b.x - 15), b.y - 30]);
+      for (const f of [0.3, 0.6, 1]) await touch('touchMove', [b.knob + 20 - f * (b.knob - b.x - 14), b.y - 30]);
       await touch('touchEnd');
-      check((await at(id)).value === 0 && await got[id]() === 0, `${id} did not follow the thumb`);
+      await is(id, 0, 'did not follow the thumb');
       // Far from the knob: it comes to the finger.
       await touch('touchStart', [b.x + b.w - 8, b.y + b.h - 4]);
       await touch('touchEnd');
       const max = id === 'cut' ? 180 : 100;
-      check((await at(id)).value === max && await got[id]() === max, `${id} did not come to the finger`);
+      await is(id, max, 'did not come to the finger');
       await touch('touchMove', [b.x + 20, b.y + 10]).catch(() => {});
       check((await at(id)).value === max, `${id} moved after it was let go`);
     }
+    await page.tap('#close');
+    await page.waitForFunction(() => document.getElementById('options').hidden);
     const sizes = (ids) => page.evaluate((list) => list.map((i) => { const b = document.getElementById(i).getBoundingClientRect(); return [i, b.width, b.height, b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight]; }), ids);
-    for (const [i, w, h, inside] of await sizes(['prev', 'next'])) check(w > 120 && h >= 44 && inside, `${i} is ${w} × ${h}`);
+    for (const [i, w, h, inside] of await sizes(['prev', 'next', 'music', 'open', 'reset', 'full'])) check(w >= 44 && h >= 44 && inside, `${i} is ${w} × ${h}`);
+    check(await page.evaluate(() => document.querySelector('footer').offsetHeight < 140), 'the controls are not compact');
+    await page.evaluate(() => { window.knocks = []; Object.defineProperty(navigator, 'vibrate', { value: (p) => knocks.push(p) }); });
     await page.tap('#next');
     check(await page.evaluate(() => app.eventIndex === 1), 'next event');
+    check(await page.evaluate(() => { app.music.set({ knocks: false }); app.stepEvent(1); app.stepEvent(-1); app.music.set({ knocks: true }); return knocks.length === 1; }), 'a collision is felt once, and not when that is turned off');
     await page.tap('#explore');
     for (const [i, w, h, inside] of await sizes(['t-back', 't-play', 't-next', 't-end'])) check(w > 55 && h >= 44 && inside, `${i} is ${w} × ${h}`);
     await page.tap('#t-next');
@@ -708,21 +720,32 @@ const tests = {
     }, p);
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
-    const tap = async (at) => { await touch('touchStart', [at.x, at.y]); await touch('touchEnd'); };
+    // The times are given, so that a busy machine does not turn a tap into a long press.
+    const tap = async (at) => {
+      const timestamp = Date.now() / 1000;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y, id: 0 }], timestamp });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: timestamp + 0.06 });
+    };
+    await page.evaluate(() => { const { square } = app; app.square = function () { square.call(this); const e = document.getElementById('focus'); const b = e.firstChild.getBoundingClientRect(); app.marked = !e.hidden && [b.left + b.width / 2, b.top + b.height / 2]; }; });
     await page.evaluate(() => { app.detector.visible = true; app.hold(); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }); // the camera stands still
     const home = await page.evaluate(() => app.camera.position.toArray());
     // The lower cut face of the HCal, on the side near the camera and on the far side.
     for (const p of [[3, 0, 2.2], [3, 0, -2.2]]) {
       const at = await spot(p);
       await page.evaluate(() => { app.pulled = []; const { render } = app.lens; app.lens.render = function (r, s, c, f, a) { app.pulled.push(f); return render.call(this, r, s, c, f, a); }; });
-      const before = await page.evaluate(() => { app.subjectBefore = app.subject; return app.focus; });
+      const before = await page.evaluate(() => { app.subjectBefore = app.subject; app.marked = null; return app.focus; });
       await tap(at);
+      // A square marks the spot while the focus moves.
+      const mark = await page.waitForFunction(() => app.subject !== app.subjectBefore && app.marked).then((h) => h.jsonValue());
+      near(mark[0], at.x, 2, 'square, across');
+      near(mark[1], at.y, 2, 'square, down');
       await page.waitForFunction(() => app.subject !== app.subjectBefore && app.pull === 1);
       const r = await page.evaluate(() => ({ focus: app.focus, steps: app.pulled }));
       near(r.focus, at.z, 0.35, `focus after a tap at ${p}`);
       const between = r.steps.filter((f) => Math.abs(f - before) > 0.05 && Math.abs(f - r.focus) > 0.05);
       check(between.length >= 3, `the focus jumped: ${r.steps.map((f) => f.toFixed(1))}`);
     }
+    await page.waitForFunction(() => document.getElementById('focus').hidden);
     // It stays on its subject while the camera turns; a drag chooses nothing.
     const kept = await page.evaluate(() => app.subject.toArray().join());
     await touch('touchStart', [200, 330]);
@@ -740,6 +763,75 @@ const tests = {
     clean(page);
   },
 
+  async 'the camera is heard when it moves by itself, focuses or zooms, and is quiet otherwise'() {
+    const page = await open({ query: '?lens' });
+    await page.evaluate(() => { app.hold(); });
+    await page.keyboard.press('a'); // sound may start; a click would also set the focus
+    await page.waitForFunction(() => app.music.foley);
+    const heard = async (act) => {
+      await page.waitForFunction(() => app.pull === 1 && !app.glide && !app.tap);
+      await page.evaluate(() => { app.heard = []; const f = app.music.foley; f.move = function (r, s, ...a) { app.heard.push([r, s]); return Object.getPrototypeOf(f).move.call(this, r, s, ...a); }; });
+      await act();
+      await page.waitForTimeout(600);
+      await page.waitForFunction(() => app.pull === 1 && !app.glide && !app.tap);
+      return page.evaluate(() => [0, 1].map((k) => Math.max(0, ...app.heard.map((h) => h[k]))));
+    };
+    await page.waitForTimeout(400);
+    const still = await heard(() => {});
+    check(still[0] < 0.01 && still[1] < 0.01, `heard at rest: ${still}`);
+    const pull = await heard(() => page.evaluate(() => { app.pullFrom = app.focus * 2; app.pull = 0; }));
+    check(pull[0] > 0.4 && pull[1] === 0, `focus: ${pull}`);
+    const zoom = await heard(async () => { await page.mouse.move(320, 200); for (let k = 0; k < 3; k++) { await page.mouse.wheel(0, -200); await page.waitForTimeout(60); } });
+    check(zoom[0] > 0.1 && zoom[1] === 0, `zoom: ${zoom}`);
+    // The emulated visitor asks for less movement, so say what a glide would do.
+    const wave = await page.evaluate(async () => {
+      const rate = 24000;
+      const ctx = new OfflineAudioContext(1, rate * 6, rate);
+      const f = new (Object.getPrototypeOf(app.music.foley).constructor)(ctx);
+      f.out.gain.value = 1;
+      for (let t = 0; t < 6; t += 1 / 60) {
+        const bump = (a, b) => (t > a && t < b ? Math.sin((Math.PI * (t - a)) / (b - a)) : 0);
+        f.move(bump(1, 2.3), 1.8 * bump(3.2, 5), t);
+      }
+      const d = (await ctx.startRendering()).getChannelData(0);
+      const level = (a, b) => { let s = 0; for (let i = a * rate | 0; i < b * rate; i++) s += d[i] * d[i]; return 10 * Math.log10(s / ((b - a) * rate) + 1e-12); };
+      // The share of the sound above f, by taking everything below it away.
+      const above = (hz, a, b) => { const k = 1 - Math.exp((-2 * Math.PI * hz) / rate); let l = 0; let m = 0; let hi = 0; let all = 0; for (let i = a * rate | 0; i < b * rate; i++) { l += (d[i] - l) * k; const x = d[i] - l; m += (x - m) * k; hi += (x - m) ** 2; all += d[i] ** 2; } return hi / all; };
+      return { rest: level(0, 0.9), lens: level(1.4, 1.9), between: level(2.8, 3.1), start: level(3.25, 3.4), servo: level(3.9, 4.3), end: level(4.8, 4.95), after: level(5.5, 6),
+        pitch: [[3.25, 3.4], [3.9, 4.3], [4.8, 4.95]].map(([a, b]) => { let n = 0; for (let i = a * rate | 0; i < b * rate; i++) n += d[i] < 0 && d[i + 1] >= 0; return n / (b - a); }),
+        hiss: Math.max(above(4000, 1.1, 2.2), above(4000, 3.3, 4.9)), peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
+    });
+    const heardAs = JSON.stringify(wave);
+    check(wave.rest < -80 && wave.between < -65 && wave.after < -65, `not quiet at rest: ${heardAs}`);
+    check(wave.lens > -36 && wave.servo > -36 && wave.lens < -22 && wave.servo < -22 && wave.peak < 0.3, `level: ${heardAs}`);
+    check(wave.servo > wave.start + 3 && wave.servo > wave.end + 3 && wave.pitch[1] > 1.3 * wave.pitch[0] && wave.pitch[1] > 1.3 * wave.pitch[2], `does not swell with the movement: ${heardAs}`);
+    check(wave.hiss < 0.01, `hisses: ${heardAs}`);
+    // A collision: one deep thud for each event shown, and none while the event is hidden.
+    const thuds = await page.evaluate(() => {
+      const f = app.music.foley; let n = 0; const out = [];
+      f.thud = function (...a) { n++; return Object.getPrototypeOf(f).thud.apply(this, a); };
+      app.stepEvent(1); out.push(n); app.toggleEvent(); app.stepEvent(1); out.push(n); app.toggleEvent(); out.push(n);
+      return out.join();
+    });
+    check(thuds === '1,1,2', `thuds: ${thuds}`);
+    const thud = await page.evaluate(async () => {
+      const rate = 24000;
+      const ctx = new OfflineAudioContext(1, rate * 2, rate);
+      const f = new (Object.getPrototypeOf(app.music.foley).constructor)(ctx);
+      f.out.gain.value = 1;
+      for (let k = 0; k < 4; k++) f.thud(0.1 + 0.05 * k);
+      const d = (await ctx.startRendering()).getChannelData(0);
+      let low = 0; let deep = 0; let all = 0; let peak = 0; let end = 0; // energy under about 120 Hz
+      d.forEach((x, i) => { low += (x - low) * 0.031; all += x * x; deep += low * low; peak = Math.max(peak, Math.abs(x)); if (i > 1.7 * rate) end = Math.max(end, Math.abs(x)); });
+      return { deep: deep / all, peak, end };
+    });
+    check(thud.deep > 0.7 && thud.peak > 0.15 && thud.peak < 0.5 && thud.end < 0.001, `thud: ${JSON.stringify(thud)}`);
+    await page.click('#music');
+    await page.waitForFunction(() => app.music.quick.state === 'suspended');
+    clean(page);
+    return `lens ${wave.lens.toFixed(0)} dB, hiss ${(100 * wave.hiss).toFixed(2)}%, servo ${wave.servo.toFixed(0)} dB`;
+  },
+
   async 'the options change the picture, on a laptop and on a phone'() {
     for (const phone of [false, true]) {
       const page = await open({ phone });
@@ -747,7 +839,7 @@ const tests = {
       const get = (f) => page.evaluate(f);
       check(await get(() => {
         const shown = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; };
-        return ['music', 'volume', 'open', 'full', 'cut', 'next'].every((id) => shown(document.getElementById(id))) && shown(document.querySelector('footer small')) && document.querySelector('footer small a').href === 'https://arxiv.org/abs/2502.00181';
+        return ['music', 'open', 'reset', 'full', 'cut', 'next'].every((id) => shown(document.getElementById(id))) && shown(document.querySelector('footer small')) && document.querySelector('footer small a').href === 'https://arxiv.org/abs/2502.00181';
       }), 'a control or the credit is off the screen');
       await press('#full');
       await page.waitForFunction(() => document.fullscreenElement);
@@ -805,8 +897,10 @@ const tests = {
     await page.click('#next');
     await page.waitForFunction(() => app.music.ctx?.state === 'running');
     check((await get()).on === 'true', 'the button does not show that it plays');
+    await page.click('#open');
     await page.fill('#volume', '80');
     check(await page.evaluate(() => app.music.volume === 0.8), 'volume');
+    await page.click('#close');
     await page.click('#music');
     await page.waitForFunction(() => app.music.ctx.state === 'suspended');
     check((await get()).on === 'false', 'the button does not show that it paused');
@@ -818,20 +912,24 @@ const tests = {
     // Listen to two chords: is each one's ninth there, and is nothing clipped?
     const heard = await page.evaluate(async () => {
       const rate = 16000;
-      const b = await app.music.render(32, rate);
+      const { random } = Math; // the same performance every time
+      let seed = 7;
+      Math.random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+      const b = await app.music.render(32, rate).finally(() => { Math.random = random; });
       const d = b.getChannelData(0);
-      const power = (midi, from) => { // Goertzel in quarter seconds: wide enough for detuned strings
+      const power = (midi, from) => { // Goertzel in quarter seconds: wide enough for detuned strings, too wide for the bass
+        const n = midi < 36 ? rate : rate / 4;
         const w = (2 * Math.PI * 440 * 2 ** ((midi - 69) / 12)) / rate;
         let sum = 0;
-        for (let a = from * rate; a < (from + 5) * rate; a += rate / 4) {
+        for (let a = from * rate; a < (from + 5) * rate; a += n) {
           let p = 0; let q = 0;
-          for (let i = a; i < a + rate / 4; i++) { const s = d[i] + 2 * Math.cos(w) * p - q; q = p; p = s; }
+          for (let i = a; i < a + n; i++) { const s = d[i] + 2 * Math.cos(w) * p - q; q = p; p = s; }
           sum += p * p + q * q - 2 * Math.cos(w) * p * q;
         }
-        return sum;
+        return sum / n;
       };
       const tones = [2, 10].map((root, k) => {
-        const pitch = (n) => [36, 48, 60, 72].reduce((s, o) => s + power(o + (n % 12), 10 + 16 * k), 0);
+        const pitch = (n) => [24, 36, 48, 60, 72].reduce((s, o) => s + power(o + (n % 12), 10 + 16 * k), 0);
         const inside = [0, 4, 7, 11, 14].map((n) => pitch(root + n));
         const outside = [1, 3, 5, 6, 8, 9, 10].map((n) => pitch(root + n)).sort((x, y) => x - y);
         return Math.min(...inside) / outside[3];
@@ -924,13 +1022,14 @@ const only = opt('only');
 const shard = opt('shard')?.split('/').map(Number); // --shard 1/3: every third test
 if (shard && !(shard[0] >= 1 && shard[0] <= shard[1])) throw new Error('--shard wants k/n with 1 ≤ k ≤ n');
 // The longest first, so that no worker is left with one at the end.
-const long = ['every panel button', 'the tour in a headset', 'ten sessions', 'the options change', 'script time'];
+const long = ['labels are whole', 'the tour in a headset', 'a tap pulls', 'every panel button', 'ten sessions', 'the options change', 'script time'];
 const rank = ([n]) => (long.findIndex((l) => n.startsWith(l)) + long.length) % (long.length + 1);
 const queue = Object.entries(tests).filter(([n]) => !only || n.includes(only)).sort((a, b) => rank(a) - rank(b))
   .filter((_, i) => !shard || i % shard[1] === shard[0] - 1);
 let failed = 0;
 const t0 = Date.now();
-await Promise.all(Array.from({ length: 4 }, async () => {
+// Every page draws in software, so more at once than the machine can carry only makes them time out.
+await Promise.all(Array.from({ length: Number(opt('workers') ?? 4) }, async () => {
   for (let job; (job = queue.shift());) {
     const [name, run] = job;
     const s = Date.now();
@@ -940,7 +1039,8 @@ await Promise.all(Array.from({ length: 4 }, async () => {
       console.log(`ok    ${name}${note ? ` — ${note}` : ''}  (${((Date.now() - s) / 1000).toFixed(1)} s)`);
     } catch (e) {
       failed++;
-      console.log(`FAIL  ${name}\n      ${e.message.split('\n').slice(0, 4).join('\n      ')}`);
+      const at = e.stack?.match(/test-vr\.mjs:\d+/g)?.at(e.message.includes('Timeout') ? 0 : -1) ?? '';
+      console.log(`FAIL  ${name}\n      ${e.message.split('\n').slice(0, 4).join('\n      ')}  ${at}`);
     }
     // A finished page would go on drawing and slow the others down.
     await Promise.all(mine.map((c) => c.close().catch(() => {})));
