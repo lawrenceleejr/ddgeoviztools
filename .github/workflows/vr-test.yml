@@ -31,7 +31,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
+      # GitHub's image has Chrome on it, and so the system libraries.
+      - run: npx playwright install --only-shell chromium
       - run: npm run vr:model
       - name: The committed model matches data/output
         run: git diff --exit-code -- public/vr
