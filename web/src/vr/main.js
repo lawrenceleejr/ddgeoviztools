@@ -11,6 +11,7 @@ import { Labels } from './labels.js';
 import { knock } from './haptics.js';
 import { slider, fill } from './slider.js';
 import { Panel } from './panel.js';
+import { Guide } from './guide.js';
 import { Input } from './input.js';
 import { FrameStats } from './stats.js';
 import { light, Shadow } from './light.js';
@@ -28,8 +29,8 @@ const OVERLAY = 3; // layer of the labels, which the lens must not blur
 const coarse = matchMedia('(pointer: coarse)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const PULL = 1.3; // s, a focus pull after a tap
-const OPEN = { wait: 0.7, time: 2.6, rest: 0.45 }; // s: closed, being cut open, and before the collision
-const LESSON = { wait: 1.8, time: 5.2, turn: 2.2 }; // s: after the collision, how long the finger shows, one swing
+const GIVE = 0.16; // how much the view turns with the hand that shows how, 1 being a real finger
+const OPEN = { wait: 0.4, time: 1.3, rest: 0.25 }; // s: closed, being cut open, and before the collision
 const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
@@ -94,6 +95,9 @@ class App {
     this.labels.uniforms.uShow = this.detector.uniforms.uShow;
     this.labels.material.uniforms.uShow = this.detector.uniforms.uShow;
     this.labels.layers.set(OVERLAY);
+    this.guide = new Guide();
+    this.guide.layers.set(OVERLAY);
+    this.scene.add(this.guide);
     this.shadow = new Shadow(this.detector);
     this.lattice = new Lattice();
     this.world.add(this.detector, this.lattice, this.labels);
@@ -154,13 +158,14 @@ class App {
     // Upload every buffer, texture and shader now: nothing may hitch later.
     for (const e of this.events) e.view.visible = true;
     this.panel.visible = true;
+    this.guide.visible = coarse.matches;
     for (const h of this.input.hands) h.ray.visible = true;
     this.draw(false);
     this.draw(this.lensOn);
     if (this.lensOn) await this.lens.distance(this.renderer, 0.5, 0.5, 0.01);
     this.lens.prepare(this.renderer);
     for (const h of this.input.hands) h.ray.visible = false;
-    this.panel.visible = false;
+    this.panel.visible = this.guide.visible = false;
     this.showCurrent();
     await this.page();
 
@@ -487,6 +492,8 @@ class App {
     size();
     const at = camera.position.clone();
     const [sx, sy] = this.shift;
+    const guide = this.guide.visible;
+    this.guide.visible = false;
     try {
       this.shadow.update(renderer);
       this.labels.uniforms.uFlat.value = 1;
@@ -541,6 +548,7 @@ class App {
       camera.layers.set(0);
       camera.layers.enable(OVERLAY);
       lens?.dispose();
+      this.guide.visible = guide;
     }
     // The first pixel waits until all is drawn; the rest is the start of making the file.
     const pixels = new Uint8Array(w * h * 4);
@@ -678,6 +686,8 @@ class App {
     this.options.toggle(false);
     this.tour.end();
     if (this.opening) this.setCut(90);
+    this.guide.visible = false;
+    this.guide.wait = 0;
     let session;
     try {
       session = await navigator.xr.requestSession(mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['layers', 'hand-tracking'] });
@@ -757,10 +767,10 @@ class App {
     } else if (this.orbit.enabled) {
       this.tour.step(dt);
       if (this.opening) this.stepOpening(dt);
-      if (this.lesson) this.stepLesson(dt);
       this.stepRoom(1 - Math.exp(-dt * 5));
       if (this.tour.on) $('t-line').children[this.tour.i].firstChild.style.transform = `scaleX(${(this.tour.t / this.tour.stop.time).toFixed(4)})`;
       if (this.glide) this.stepGlide(dt);
+      this.stepGuide(dt);
       this.orbit.update(dt);
       this.watch(time);
     }
@@ -995,26 +1005,24 @@ class App {
 
   /** On a touch screen a finger then shows that the detector can be turned, unless
    *  someone has found out already. */
-  teach() { if (coarse.matches && !this.held && !this.tour.on) this.lesson = { t: -LESSON.wait, x: 0 }; }
+  teach() {
+    if (!coarse.matches || this.held || this.tour.on) return;
+    this.guide.wait = calm.matches ? 0.5 : 1.8; // the collision first
+  }
 
-  stepLesson(dt) {
-    const { lesson } = this;
-    const t = (lesson.t += dt);
-    if (this.held || this.tour.on || this.options.isOpen || t > LESSON.time) {
-      this.lesson = null;
-      $('finger').classList.remove('on');
-      return;
+  stepGuide(dt) {
+    const { guide, camera, orbit } = this;
+    const busy = this.held || this.tour.on || this.options.isOpen || !!this.opening;
+    if (guide.wait > 0) {
+      guide.wait -= dt;
+      if (busy) guide.wait = 0;
+      else if (guide.wait <= 0) guide.start(document.querySelector('footer').getBoundingClientRect().top, calm.matches);
     }
-    $('finger').classList.toggle('on', t > 0 && t < LESSON.time - 0.35);
-    if (t < 0 || calm.matches) return;
-    const ease = (s) => { const k = Math.min(1, Math.max(0, s / 0.7)); return k * k * (3 - 2 * k); };
-    const swing = Math.sin(((t - 0.4) / LESSON.turn) * 2 * Math.PI) * ease(t - 0.4) * ease(LESSON.time - 0.4 - t);
-    const x = swing * Math.min(80, 0.075 * innerHeight);
-    $('finger').lastElementChild.style.transform = `translateX(${x.toFixed(1)}px)`;
-    // The camera goes as far as it would for a real finger, and ends where it was.
-    const { position } = this.camera;
-    position.sub(this.orbit.target).applyAxisAngle(this.camera.up, ((lesson.x - x) * 2 * Math.PI) / innerHeight).add(this.orbit.target);
-    lesson.x = x;
+    if (!guide.visible) return;
+    const x = guide.step(dt, busy);
+    // The view gives a little, a fraction of what it does for a real finger, and ends where it was.
+    if (x) camera.position.sub(orbit.target).applyAxisAngle(camera.up, (-GIVE * x * 2 * Math.PI) / innerHeight).add(orbit.target);
+    guide.lit(this.world, camera);
   }
 
   cutTo(deg) {
