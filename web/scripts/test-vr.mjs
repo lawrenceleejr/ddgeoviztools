@@ -1022,13 +1022,14 @@ const only = opt('only');
 const shard = opt('shard')?.split('/').map(Number); // --shard 1/3: every third test
 if (shard && !(shard[0] >= 1 && shard[0] <= shard[1])) throw new Error('--shard wants k/n with 1 ≤ k ≤ n');
 // The longest first, so that no worker is left with one at the end.
-const long = ['every panel button', 'the tour in a headset', 'ten sessions', 'the options change', 'script time'];
+const long = ['labels are whole', 'the tour in a headset', 'a tap pulls', 'every panel button', 'ten sessions', 'the options change', 'script time'];
 const rank = ([n]) => (long.findIndex((l) => n.startsWith(l)) + long.length) % (long.length + 1);
 const queue = Object.entries(tests).filter(([n]) => !only || n.includes(only)).sort((a, b) => rank(a) - rank(b))
   .filter((_, i) => !shard || i % shard[1] === shard[0] - 1);
 let failed = 0;
 const t0 = Date.now();
-await Promise.all(Array.from({ length: 4 }, async () => {
+// Every page draws in software, so more at once than the machine can carry only makes them time out.
+await Promise.all(Array.from({ length: Number(opt('workers') ?? 4) }, async () => {
   for (let job; (job = queue.shift());) {
     const [name, run] = job;
     const s = Date.now();
@@ -1038,7 +1039,8 @@ await Promise.all(Array.from({ length: 4 }, async () => {
       console.log(`ok    ${name}${note ? ` — ${note}` : ''}  (${((Date.now() - s) / 1000).toFixed(1)} s)`);
     } catch (e) {
       failed++;
-      console.log(`FAIL  ${name}\n      ${e.message.split('\n').slice(0, 4).join('\n      ')}`);
+      const at = e.stack?.match(/test-vr\.mjs:\d+/g)?.at(e.message.includes('Timeout') ? 0 : -1) ?? '';
+      console.log(`FAIL  ${name}\n      ${e.message.split('\n').slice(0, 4).join('\n      ')}  ${at}`);
     }
     // A finished page would go on drawing and slow the others down.
     await Promise.all(mine.map((c) => c.close().catch(() => {})));

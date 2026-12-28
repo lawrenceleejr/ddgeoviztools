@@ -511,17 +511,14 @@ stacks.
 ## Web page
 
 `web/` is a small Vite + three.js site. Its front page opens `vr/`, described
-below. The first, scroll-driven exploded view, which the tour in `vr/` has
-replaced, is still built at `story.html`; nothing links to it. The site is published to GitHub Pages by
+below. The site is published to GitHub Pages by
 `.github/workflows/pages.yml` on every push to `main` that touches `web/`.
 
 ```bash
 cd web
 npm ci
-npm run models      # for story.html: data/output/*.gltf → public/models/*.glb + parts.json (4.7 MB)
 npm run dev         # http://localhost:5173/ddgeoviztools/
 npm run build && npm run preview
-npm run shots       # Playwright screenshots of every chapter of story.html → web/shots/
 ```
 
 The site is built and published by GitHub Actions on every push that

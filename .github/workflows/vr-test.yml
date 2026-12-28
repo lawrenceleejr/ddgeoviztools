@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: web
@@ -36,4 +36,4 @@ jobs:
       - name: The committed model matches data/output
         run: git diff --exit-code -- public/vr
       - run: npm run build
-      - run: npm run vr:test -- --shard ${{ matrix.part }}/3
+      - run: npm run vr:test -- --shard ${{ matrix.part }}/6 --workers 2
