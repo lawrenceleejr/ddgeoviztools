@@ -556,7 +556,8 @@ detector changes size in front of you and you stay where you are. A link to
 
 On a laptop or a phone, **Options** has the event list, cutaway, detector parts,
 viewpoints, volume, sounds and picture settings. A tap sets the focus. The camera
-button (or P) saves the view as a picture, with the logo and title in a corner.
+button (or P) saves the view as a picture, with the logo and title in a corner;
+a phone opens its share sheet.
 
 The ten events are illustrations from a small generator (`npm run vr:events`),
 not simulation. To see your own, convert them with
