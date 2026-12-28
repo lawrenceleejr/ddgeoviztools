@@ -28,7 +28,6 @@ const OVERLAY = 3; // layer of the labels, which the lens must not blur
 const coarse = matchMedia('(pointer: coarse)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const PULL = 1.3; // s, a focus pull after a tap
-const VIEWS = 24; // the fewest that make a clean still
 const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
@@ -462,15 +461,15 @@ class App {
   }
 
   // Up to 4K, and in about `budget` ms: a browser opens its share sheet only soon after
-  // a tap. The page stands still meanwhile, so where even the fewest views would take
-  // longer than `limit`, the picture is smaller. A phone has less memory.
-  stills = coarse.matches ? { short: 1440, long: 2880, budget: 900, limit: 4000 } : { short: 2160, long: 3840, budget: 1500, limit: 4000 };
+  // a tap. The page stands still meanwhile, so where even `views`, the fewest that make
+  // a clean picture, would take longer than `limit`, the picture is smaller. A phone has less memory.
+  stills = coarse.matches ? { short: 1440, long: 2880, budget: 900, limit: 4000, views: 24 } : { short: 2160, long: 3840, budget: 1500, limit: 4000, views: 24 };
 
   /** The view as it is now, drawn apart from the screen with more pixels and more care. */
   async still() {
     const { renderer, scene, camera, focus } = this;
     const { width: w0, height: h0 } = renderer.domElement;
-    const { short, long, budget, limit } = this.stills;
+    const { short, long, budget, limit, views } = this.stills;
     const most = Math.min(renderer.capabilities.maxTextureSize, 8192) / Math.max(w0, h0);
     let k = Math.min(most, Math.max(1, Math.min(short / Math.min(w0, h0), long / Math.max(w0, h0))));
     let w, h, lens, out;
@@ -497,14 +496,14 @@ class App {
         camera.layers.set(0);
         lens = new Still(w, h, h0);
         let ms = lens.time(shot);
-        if (ms * VIEWS > limit && k > 1) {
-          k = Math.max(1, k * Math.sqrt(limit / (ms * VIEWS)));
+        if (ms * views > limit && k > 1) {
+          k = Math.max(1, k * Math.sqrt(limit / (ms * views)));
           size();
           lens.dispose();
           lens = new Still(w, h, h0);
           ms = lens.time(shot);
         }
-        this.exposures = Math.round(Math.min(96, Math.max(budget / ms, Math.min(VIEWS, Math.max(8, limit / ms)))));
+        this.exposures = Math.round(Math.min(96, Math.max(budget / ms, Math.min(views, Math.max(8, limit / ms)))));
         out = new WebGLRenderTarget(w, h, { samples: 4, depthBuffer: false });
         lens.expose(shot, this.exposures, out);
         camera.position.copy(at);

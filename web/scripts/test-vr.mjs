@@ -886,10 +886,10 @@ const tests = {
       await page.waitForFunction(() => document.getElementById('options').hidden);
       check(await get(() => !app.options.isOpen && !app.camera.view?.enabled), 'close');
       // Large and careful by default; smaller here, as there is no graphics card.
-      check(await get(() => app.stills.short >= 1440 && app.stills.long >= 2880), 'size of a saved picture');
-      await get(() => { app.stills = { short: 1000, long: 2200, budget: 1, limit: 1e6 }; window.stood = app.camera.position.toArray().join(); });
+      check(await get(() => app.stills.short >= 1440 && app.stills.long >= 2880 && app.stills.views === 24), 'size of a saved picture');
+      await get(() => { app.stills = { short: 1000, long: 2200, budget: 1, limit: 1e6, views: 3 }; window.stood = app.camera.position.toArray().join(); });
       const [download] = await Promise.all([page.waitForEvent('download'), press('#save')]);
-      check(await get(() => (!app.lensOn || app.exposures === 24) && !app.camera.view?.enabled && app.scene.background && app.camera.position.toArray().join() === window.stood), 'the view after a picture');
+      check(await get(() => (!app.lensOn || app.exposures === 3) && !app.camera.view?.enabled && app.scene.background && app.camera.position.toArray().join() === window.stood), 'the view after a picture');
       check(/^MAIA event 3\.png$/.test(download.suggestedFilename()), 'saved picture');
       // The logo and the title are in its corner, and small.
       const file = `data:image/png;base64,${readFileSync(await download.path()).toString('base64')}`;
