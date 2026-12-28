@@ -8,7 +8,7 @@
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const argv = process.argv.slice(2);
@@ -699,7 +699,7 @@ const tests = {
     await page.tap('#close');
     await page.waitForFunction(() => document.getElementById('options').hidden);
     const sizes = (ids) => page.evaluate((list) => list.map((i) => { const b = document.getElementById(i).getBoundingClientRect(); return [i, b.width, b.height, b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight]; }), ids);
-    for (const [i, w, h, inside] of await sizes(['prev', 'next', 'music', 'open', 'reset', 'full'])) check(w >= 44 && h >= 44 && inside, `${i} is ${w} × ${h}`);
+    for (const [i, w, h, inside] of await sizes(['prev', 'next', 'music', 'open', 'reset', 'save', 'full'])) check(w >= 44 && h >= 44 && inside, `${i} is ${w} × ${h}`);
     check(await page.evaluate(() => document.querySelector('footer').offsetHeight < 140), 'the controls are not compact');
     await page.evaluate(() => { window.knocks = []; Object.defineProperty(navigator, 'vibrate', { value: (p) => knocks.push(p) }); });
     await page.tap('#next');
@@ -851,7 +851,7 @@ const tests = {
       const get = (f) => page.evaluate(f);
       check(await get(() => {
         const shown = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; };
-        return ['music', 'open', 'reset', 'full', 'cut', 'next'].every((id) => shown(document.getElementById(id))) && shown(document.querySelector('footer small')) && document.querySelector('footer small a').href === 'https://arxiv.org/abs/2502.00181';
+        return ['music', 'open', 'reset', 'save', 'full', 'cut', 'next'].every((id) => shown(document.getElementById(id))) && shown(document.querySelector('footer small')) && document.querySelector('footer small a').href === 'https://arxiv.org/abs/2502.00181';
       }), 'a control or the credit is off the screen');
       await press('#full');
       await page.waitForFunction(() => document.fullscreenElement);
@@ -879,12 +879,37 @@ const tests = {
         await press(`#picture label:nth-child(${n})`);
         check(await get(f) === !before, `picture option ${n}`);
       }
-      const [download] = await Promise.all([page.waitForEvent('download'), press('#save')]);
-      check(/^MAIA event 3\.png$/.test(download.suggestedFilename()), 'saved picture');
       check(await get(() => { const t = document.getElementById('snippet').value; return t.includes(`src="${location.origin}`) && t.includes('?embed"'); }), 'snippet address');
       await press('#close');
       await page.waitForFunction(() => document.getElementById('options').hidden);
       check(await get(() => !app.options.isOpen && !app.camera.view?.enabled), 'close');
+      const [download] = await Promise.all([page.waitForEvent('download'), press('#save')]);
+      check(/^MAIA event 3\.png$/.test(download.suggestedFilename()), 'saved picture');
+      // The logo and the title are in its corner, and small.
+      const file = `data:image/png;base64,${readFileSync(await download.path()).toString('base64')}`;
+      const signed = await page.evaluate(async (src) => {
+        const pixels = (image) => { const c = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d'); c.drawImage(image, 0, 0); return c.getImageData(0, 0, image.width, image.height); };
+        const saved = Object.assign(new Image(), { src }); await saved.decode();
+        app.draw(app.lensOn);
+        const [a, b] = [pixels(saved), pixels(app.renderer.domElement)];
+        let [n, left, right, top] = [0, a.width, 0, a.height];
+        for (let i = 0; i < a.data.length; i += 4) {
+          const [x, y] = [(i / 4) % a.width, Math.floor(i / 4 / a.width)];
+          if (y > a.height * 0.85 && a.data[i] > b.data[i] + 40) { n++; left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); }
+        }
+        return { n, same: a.width === b.width && a.height === b.height, left: left / a.width, right: right / a.width, top: top / a.height };
+      }, file);
+      check(signed.same && signed.n > 30 && signed.left < 0.1 && signed.right < 0.6 && signed.top > 0.85, `logo and title: ${JSON.stringify(signed)}`);
+      if (!phone) { // the keys that the buttons name
+        await page.keyboard.press('o');
+        check(await get(() => app.options.isOpen), 'O opens the options');
+        await page.keyboard.press('o');
+        await page.waitForFunction(() => document.getElementById('options').hidden);
+        const on = await get(() => app.music.on && app.music.playing);
+        await page.keyboard.press('m');
+        check(await get(() => app.music.playing) === !on, 'M is for the sound');
+        await Promise.all([page.waitForEvent('download'), page.keyboard.press('p')]);
+      }
       if (phone) { // pulled down by its top
         await press('#open');
         await page.waitForFunction(() => document.getElementById('options').getBoundingClientRect().bottom <= innerHeight + 0.5);

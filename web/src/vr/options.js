@@ -71,7 +71,6 @@ export class Options {
     $('none').onclick = () => all(false);
     $('views').append(...Object.entries(VIEWS).map(([name, at]) => el('button', { textContent: name, onclick: () => app.view(at) })));
     $('replay').onclick = () => app.showCurrent();
-    $('save').onclick = () => app.savePicture();
 
     const page = new URL('./', location.href).href;
     $('snippet').value = `<iframe src="${page}?embed" title="MAIA, a muon collider detector, in 3D" loading="lazy" allow="fullscreen *; xr-spatial-tracking *" style="width:100%;max-width:720px;aspect-ratio:4/3;border:0"></iframe>`;
