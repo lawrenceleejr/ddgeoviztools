@@ -156,6 +156,7 @@ class App {
     this.draw(false);
     this.draw(this.lensOn);
     if (this.lensOn) await this.lens.distance(this.renderer, 0.5, 0.5, 0.01);
+    this.lens.prepare(this.renderer);
     for (const h of this.input.hands) h.ray.visible = false;
     this.panel.visible = false;
     this.showCurrent();
@@ -445,33 +446,40 @@ class App {
   /** The view as a file, with the logo and the title small in a corner. */
   async savePicture() {
     if (this.saving) return;
+    const from = performance.now();
     this.saving = true;
     $('save').classList.add('busy');
     try {
       await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); // show it is working
-      const picture = await this.still();
+      const picture = this.still(from);
       this.sign(picture.getContext('2d'), picture.width, picture.height);
-      const name = this.showEvent ? `MAIA event ${this.eventIndex + 1}.png` : 'MAIA.png';
-      const blob = await new Promise((r) => { picture.toBlob(r, 'image/png'); });
-      if (blob) this.hand(new File([blob], name, { type: 'image/png' })); // not awaited: a share sheet can stay open
+      const name = this.showEvent ? `MAIA event ${this.eventIndex + 1}.jpg` : 'MAIA.jpg';
+      // Not toBlob: it waits for the page to be idle, for up to a second. And not a
+      // PNG, which takes four times as long.
+      const data = atob(picture.toDataURL('image/jpeg', 0.98).split(',')[1]);
+      const file = new File([Uint8Array.from(data, (c) => c.charCodeAt(0))], name, { type: 'image/jpeg' });
+      this.finishing = Math.min(200, ((performance.now() - this.drawn) * 1e6) / (picture.width * picture.height));
+      this.hand(file); // not awaited: a share sheet can stay open
     } finally {
       this.saving = false;
       $('save').classList.remove('busy');
     }
   }
 
-  // Up to 4K, and in about `budget` ms: a browser opens its share sheet only soon after
-  // a tap. The page stands still meanwhile, so where even `views`, the fewest that make
-  // a clean picture, would take longer than `limit`, the picture is smaller. A phone has less memory.
-  stills = coarse.matches ? { short: 1440, long: 2880, budget: 900, limit: 4000, views: 24 } : { short: 2160, long: 3840, budget: 1500, limit: 4000, views: 24 };
+  // A picture takes under a second from the tap to the file, whatever the machine: a
+  // fast one draws more views, up to `most`, and a slow one, which cannot draw even the
+  // `views` that make a clean picture, draws fewer pixels. A phone has less memory.
+  stills = { ...(coarse.matches ? { short: 1440, long: 2880 } : { short: 2160, long: 3840 }), budget: 850, views: 24, most: 96 };
+  finishing = 40; // ms per million pixels, to turn a drawing into a file; measured each time
 
   /** The view as it is now, drawn apart from the screen with more pixels and more care. */
-  async still() {
+  still(from = performance.now()) {
     const { renderer, scene, camera, focus } = this;
     const { width: w0, height: h0 } = renderer.domElement;
-    const { short, long, budget, limit, views } = this.stills;
+    const { short, long, budget, views, most: cap } = this.stills;
     const most = Math.min(renderer.capabilities.maxTextureSize, 8192) / Math.max(w0, h0);
     let k = Math.min(most, Math.max(1, Math.min(short / Math.min(w0, h0), long / Math.max(w0, h0))));
+    if (this.lensOn && this.affordable) k = Math.min(k, Math.max(1, Math.sqrt(this.affordable / (w0 * h0))));
     let w, h, lens, out;
     const size = () => { w = Math.round(w0 * k); h = Math.round(h0 * k); };
     size();
@@ -494,16 +502,24 @@ class App {
         };
         const shot = { renderer, scene, camera, focus, open, aim };
         camera.layers.set(0);
+        // Time goes with the number of pixels. The glow, the print and the labels take as
+        // long as about three views. How many pixels fit is kept for the next picture.
+        const left = () => budget - (performance.now() - from);
+        const file = () => (this.finishing * w * h) / 1e6;
         lens = new Still(w, h, h0);
         let ms = lens.time(shot);
-        if (ms * views > limit && k > 1) {
-          k = Math.max(1, k * Math.sqrt(limit / (ms * views)));
+        const share = Math.max(0, left()) / (ms * (views + 3) + file());
+        this.affordable = w * h * share;
+        if (share < 1 && k > 1) {
+          const was = w * h;
+          k = Math.max(1, k * Math.sqrt(share));
           size();
+          ms *= (w * h) / was;
           lens.dispose();
           lens = new Still(w, h, h0);
-          ms = lens.time(shot);
+          lens.frame(shot);
         }
-        this.exposures = Math.round(Math.min(96, Math.max(budget / ms, Math.min(views, Math.max(8, limit / ms)))));
+        this.exposures = Math.round(Math.min(cap, Math.max(Math.min(8, views), (left() - file()) / ms - 3)));
         out = new WebGLRenderTarget(w, h, { samples: 4, depthBuffer: false });
         lens.expose(shot, this.exposures, out);
         camera.position.copy(at);
@@ -514,7 +530,7 @@ class App {
       } else out = new WebGLRenderTarget(w, h, { samples: 4 });
       renderer.setRenderTarget(out);
       renderer.render(scene, camera);
-    } finally { // the screen goes on while the pixels are fetched
+    } finally {
       renderer.autoClear = true;
       renderer.setRenderTarget(null);
       scene.background = VOID;
@@ -524,8 +540,12 @@ class App {
       camera.layers.enable(OVERLAY);
       lens?.dispose();
     }
+    // The first pixel waits until all is drawn; the rest is the start of making the file.
     const pixels = new Uint8Array(w * h * 4);
-    try { await renderer.readRenderTargetPixelsAsync(out, 0, 0, w, h, pixels); } finally { out.dispose(); }
+    renderer.readRenderTargetPixels(out, 0, 0, 1, 1, pixels);
+    this.drawn = performance.now();
+    renderer.readRenderTargetPixels(out, 0, 0, w, h, pixels);
+    out.dispose();
     const picture = Object.assign(document.createElement('canvas'), { width: w, height: h });
     const image = new ImageData(w, h);
     const row = w * 4;

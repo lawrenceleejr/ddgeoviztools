@@ -52,8 +52,8 @@ void main() { vec2 h = uPx * 0.5;
   vec3 c = min(texture2D(uMap, vUv + h).rgb, 12.0) + min(texture2D(uMap, vUv - h).rgb, 12.0)
          + min(texture2D(uMap, vUv + vec2(h.x, -h.y)).rgb, 12.0) + min(texture2D(uMap, vUv + vec2(-h.x, h.y)).rgb, 12.0);
   gl_FragColor = vec4(c * 0.25, coc(vUv)); }`);
-    this.bokeh = pass({ uMap: tex(this.near.texture), uPx: this.px, uMax: this.cam.uMax }, `
-uniform sampler2D uMap; uniform vec2 uPx; uniform float uMax; varying vec2 vUv;
+    this.bokeh = pass({ uMap: tex(this.near.texture), uPx: this.px, uMax: this.cam.uMax, uTaps: { value: 56 } }, `
+uniform sampler2D uMap; uniform vec2 uPx; uniform float uMax; uniform int uTaps; varying vec2 vUv;
 void main() {
   // Golden-angle disc. A sample counts where its own blur reaches this pixel,
   // so sharp edges in focus never bleed into what is behind them.
@@ -61,8 +61,8 @@ void main() {
   vec3 sum = c.rgb;
   float n = 1.0;
   float reach = abs(c.a);
-  for (int i = 1; i < 56; i++) {
-    float r = sqrt(float(i) / 56.0) * uMax;
+  for (int i = 1; i < uTaps; i++) {
+    float r = sqrt(float(i) / float(uTaps)) * uMax;
     float a = float(i) * 2.39996323;
     vec4 s = texture2D(uMap, vUv + r * vec2(cos(a), sin(a)) * uPx);
     float size = s.a > c.a ? min(abs(s.a), abs(c.a)) : abs(s.a);
@@ -99,6 +99,12 @@ void main() {${MIX}
   gl_FragColor = vec4(tone(c), 1.0);
   gl_FragColor.rgb += grain();
 }`);
+    // For stills. It is here so that it is compiled before the first one is taken.
+    this.add = pass({ uMap: tex(this.sharp.texture), uSoft: tex(this.soft.texture), uPx: this.px, uShare: { value: 1 } }, `
+uniform sampler2D uMap, uSoft; uniform vec2 uPx; uniform float uShare; varying vec2 vUv;
+void main() {${MIX}
+  gl_FragColor = vec4(min(c, 12.0) * uShare, uShare); }`);
+    Object.assign(this.add, { transparent: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor });
     // How far away the nearest thing under a fingertip is, as a colour.
     this.spot = new WebGLRenderTarget(1, 1, { depthBuffer: false });
     this.probe = pass({ ...this.cam, uAt: { value: new Vector2() }, uTip: { value: new Vector2() } }, `
@@ -123,6 +129,12 @@ void main() {
     this.scene = new Scene();
     this.scene.add(this.quad);
     this.camera = new Camera();
+  }
+
+  /** Compile what the screen itself does not use. */
+  prepare(renderer) {
+    this.quad.material = this.add;
+    renderer.compile(this.scene, this.camera);
   }
 
   setSize(w, h) {
@@ -186,6 +198,7 @@ export class Still extends Lens {
   constructor(width, height, viewHeight) {
     super();
     this.sharp.samples = 0; // the average smooths the edges
+    this.bokeh.uniforms.uTaps.value = 16; // and so little is left to blur in each view
     const half = { type: HalfFloatType, depthBuffer: false };
     this.sum = new WebGLRenderTarget(width, height, half);
     this.wide = new WebGLRenderTarget(width >> 1, height >> 1, { ...half, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
@@ -198,11 +211,6 @@ export class Still extends Lens {
     this.blurX.uniforms.uPx.value.set(1 / gw, 1 / gh);
     this.blurY.uniforms.uPx.value.set(1 / gw, 1 / gh);
     this.blurX.uniforms.uMap.value = this.wide.texture;
-    this.add = pass({ uMap: { value: this.sharp.texture }, uSoft: { value: this.soft.texture }, uPx: this.px, uShare: { value: 1 } }, `
-uniform sampler2D uMap, uSoft; uniform vec2 uPx; uniform float uShare; varying vec2 vUv;
-void main() {${MIX}
-  gl_FragColor = vec4(min(c, 12.0) * uShare, uShare); }`);
-    Object.assign(this.add, { transparent: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor });
   }
 
   run(renderer, material, to) {
@@ -221,7 +229,7 @@ void main() {${MIX}
     // Multiples of √2 and √3 cover the pixel evenly, whatever the number of views.
     aim(r * Math.cos(a), r * Math.sin(a), ((0.5 + i * Math.SQRT2) % 1) - 0.5, ((0.5 + i * Math.sqrt(3)) % 1) - 0.5);
     this.cam.uAperture.value = this.height * 0.014 * open * gap;
-    this.cam.uMax.value = this.height * 0.010;
+    this.cam.uMax.value = Math.max(1, Math.min(this.height * 0.010, this.cam.uAperture.value));
     light.uPost.value = 1;
     renderer.setRenderTarget(this.sharp);
     renderer.render(scene, camera);
@@ -234,11 +242,16 @@ void main() {${MIX}
     renderer.autoClear = true;
   }
 
-  /** How long one view takes, in ms. */
-  time(shot) {
-    const { renderer, camera, focus } = shot;
+  /** Where the camera stands and what is in focus. */
+  frame({ camera, focus }) {
     this.cam.uRange.value.set(camera.near, camera.far);
     this.cam.uFocus.value = focus;
+  }
+
+  /** How long one view takes, in ms. */
+  time(shot) {
+    const { renderer } = shot;
+    this.frame(shot);
     let ms;
     for (let i = 0; i < 2; i++) { // the first one also sets things up
       const from = performance.now();
