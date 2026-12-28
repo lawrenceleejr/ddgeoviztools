@@ -31,7 +31,7 @@ const coarse = matchMedia('(pointer: coarse)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const PULL = 1.3; // s, a focus pull after a tap
 const GIVE = 0.35; // how much the view turns with the hand that shows how, 1 being a real finger
-const OPEN = { wait: 0.3, time: 0.65, rest: 0.2 }; // s: closed, being cut open, and before the collision
+const OPEN = { wait: 0.3, time: 0.55, rest: 0.35 }; // s: closed, being cut open, and before the collision
 const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
@@ -1021,8 +1021,12 @@ class App {
 
   stepOpening(dt) {
     const t = (this.opening.t += dt);
-    const x = Math.min(1, Math.max(0, (t - OPEN.wait) / OPEN.time));
-    if (x < 1 || this.cut < 90) this.cutTo(90 * x ** 3 * (x * (6 * x - 15) + 10));
+    const x = Math.max(0, (t - OPEN.wait) / OPEN.time);
+    // It gathers speed all the way, as a thing with weight does. It arrives at full
+    // speed, goes a few degrees too far, and settles.
+    const power = 2.4;
+    const after = (x - 1) * OPEN.time;
+    this.cutTo(x < 1 ? 90 * x ** power : 90 + ((90 * power) / OPEN.time / 32) * Math.exp(-31 * after) * Math.sin(32 * after));
     $('cut').classList.toggle('held', x > 0 && t < OPEN.wait + OPEN.time + OPEN.rest / 2);
     if (t > OPEN.wait + OPEN.time + OPEN.rest) this.setCut(90);
   }
