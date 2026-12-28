@@ -173,6 +173,8 @@ void main() {
     this.uniforms = uniforms;
   }
 
+  wait = false; // true keeps the labels away until there is something to point at
+
   setCut(deg) { this.uniforms.uPhi.value = (deg / 180) * Math.PI; }
 
   /** `eye` in the detector's coordinates. Changes ends out of sight, and not at every small move. */
@@ -180,7 +182,8 @@ void main() {
     const { uEye, uEnd, uFade } = this.uniforms;
     uEye.value.copy(eye);
     const turn = eye.z * uEnd.value < -1;
+    const out = turn || this.wait;
     if (turn && uFade.value <= 0) uEnd.value *= -1;
-    else uFade.value = Math.min(1, Math.max(0, uFade.value + (turn ? -dt : dt) * 5));
+    else uFade.value = Math.min(1, Math.max(0, uFade.value + (out ? -dt : dt) * 5));
   }
 }
