@@ -41,7 +41,7 @@ export class Foley {
     this.out = new GainNode(ctx, { gain: 0 });
     this.out.connect(ctx.destination);
     this.lens = new Motor(ctx, this.out, { slow: 90, fast: 330, gain: 0.034 });
-    this.servo = new Motor(ctx, this.out, { slow: 48, fast: 215, gain: 0.05 });
+    this.servo = new Motor(ctx, this.out, { slow: 48, fast: 215, gain: 0.028 });
     // A part coming to rest against its stop: a dull tap.
     const rate = ctx.sampleRate;
     this.tap = new AudioBuffer({ length: Math.round(0.05 * rate), sampleRate: rate });
