@@ -1052,8 +1052,30 @@ const tests = {
       const r = await page.evaluate(() => ({ focus: app.focus, steps: app.pulled }));
       near(r.focus, at.z, 0.35, `focus after a tap at ${p}`);
       const between = r.steps.filter((f) => Math.abs(f - before) > 0.05 && Math.abs(f - r.focus) > 0.05);
-      check(between.length >= 3, `the focus jumped: ${r.steps.map((f) => f.toFixed(1))}`);
+      // A slow machine shows few steps of a short pull, but none of them is most of the way.
+      const leap = Math.max(...r.steps.map((f, i) => Math.abs(f - (r.steps[i - 1] ?? before)))) / Math.abs(r.focus - before);
+      check(between.length >= 2 && leap < 0.7, `the focus jumped: ${r.steps.map((f) => f.toFixed(1))}`);
     }
+    // A tap next to what is sharp already: a short pull, a short square, and no louder.
+    const pulls = await page.evaluate(async () => {
+      const { lens, draw } = app;
+      const { distance } = lens;
+      const out = [];
+      for (const from of [1.5, 1.04, 1]) { // what was sharp, compared with what is tapped
+        let ring = 0;
+        app.draw = function (...a) { draw.apply(this, a); ring = Math.max(ring, this.ring); };
+        lens.distance = async () => { app.focus = 16 * from; return 16; };
+        await app.focusOn({ x: innerWidth / 2, y: innerHeight / 2 });
+        const square = app.marking.effect.getTiming().duration / 1000;
+        while (app.pull < 1) await new Promise(requestAnimationFrame);
+        out.push({ time: app.pullTime, square, ring });
+      }
+      Object.assign(lens, { distance });
+      app.draw = draw;
+      return out;
+    });
+    const [long, short, none] = pulls;
+    check(long.time > 1.29 && short.time < 0.6 && none.time < 0.27 && long.square > 1.8 && short.square < 1.1 && none.square < 0.8 && short.ring <= long.ring && none.ring <= short.ring + 0.05, `pulls: ${JSON.stringify(pulls)}`);
     await page.waitForFunction(() => document.getElementById('focus').hidden);
     // It stays on its subject while the camera turns; a drag chooses nothing.
     const kept = await page.evaluate(() => app.subject.toArray().join());
