@@ -191,6 +191,7 @@ class App {
     this.renderer.setAnimationLoop((t, frame) => this.frame(t, frame));
     $('status').textContent = '';
     document.body.dataset.ready = 'true';
+    this.music.greet();
     if (query.has('tour') && !embedded) this.tour.start(); else this.open();
   }
 
@@ -282,7 +283,7 @@ class App {
     this.options?.sync();
     this.tellTour();
     if (!this.music) return;
-    $('music').setAttribute('aria-pressed', this.music.playing);
+    $('music').setAttribute('aria-pressed', this.music.wanted);
     $('volume').value = Math.round(this.music.volume * 100);
     fill($('volume'));
   }

@@ -221,15 +221,27 @@ export class Music {
     this.knocks = true; // and collisions felt, where that is possible
     this.hushed = false; // a view inside another page keeps quiet
     try { Object.assign(this, JSON.parse(localStorage.getItem(KEY))); } catch { /* private window */ }
+    const touches = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
     const first = (e) => {
-      if (this.on && !this.hushed && !e.target.closest?.('#music')) this.sound();
-      if (this.ctx) for (const type of ['click', 'keydown', 'pointerup']) removeEventListener(type, first, true);
+      if (this.wanted && !e.target.closest?.('#music')) this.sound();
+      if (this.ctx) for (const type of touches) removeEventListener(type, first, true);
     };
-    for (const type of ['click', 'keydown', 'pointerup']) addEventListener(type, first, true);
+    for (const type of touches) addEventListener(type, first, true);
     document.addEventListener('visibilitychange', () => this.sound());
   }
 
-  get playing() { return !!this.ctx && this.on && !this.hushed; }
+  /** On, though it may still have to wait for the first touch. The button shows this. */
+  get wanted() { return this.on && !this.hushed; }
+  get playing() { return !!this.ctx && this.wanted; }
+
+  /** Some browsers let a page they know play from the start. Find out, and do so. */
+  async greet() {
+    if (this.ctx || !this.wanted) return;
+    const probe = new AudioContext();
+    const may = await Promise.race([probe.resume().then(() => probe.state === 'running', () => false), new Promise((r) => { setTimeout(r, 1000, false); })]);
+    probe.close().catch(() => {});
+    if (may) this.sound(true);
+  }
 
   set(state) {
     Object.assign(this, state);
@@ -238,16 +250,15 @@ export class Music {
     this.changed();
   }
 
-  /** The button: before the first touch it starts what was only waiting. */
-  toggle() { this.set({ on: !this.playing }); }
+  toggle() { this.set({ on: !this.wanted }); }
 
   hush(on) { this.hushed = on; if (this.ctx || !on) this.sound(); this.changed(); }
 
   /** Make what is heard match what is wanted. */
-  sound() {
-    const want = this.on && !this.hushed && !document.hidden;
+  sound(may = navigator.userActivation?.isActive ?? true) {
+    const want = this.wanted && !document.hidden;
     if (!this.ctx) {
-      if (!want || !navigator.userActivation?.isActive && navigator.userActivation) return;
+      if (!want || !may) return;
       this.ctx = new AudioContext({ latencyHint: 'playback' });
       this.band = new Band(this.ctx);
       // The music may come a little late, and is steadier for it. The camera may not.

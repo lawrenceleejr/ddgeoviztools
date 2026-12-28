@@ -129,7 +129,7 @@ export class Panel extends Group {
       ['life', 'Life-size', app.scaleName === 'life', () => app.place('life')],
       ['table', 'Table-top 1:10', app.scaleName === 'table', () => app.place('table')],
     ]);
-    const { playing, volume } = app.music ?? { volume: 0 };
+    const { wanted, volume } = app.music ?? { volume: 0 };
     row('Music', 318, [
       ['music', '      ', true, () => app.music.toggle()],
       ...[25, 50, 75, 100].map((v) => [`vol${v}`, `${v}%`, Math.round(volume * 100) === v, () => app.music.set({ volume: v / 100 })]),
@@ -140,7 +140,7 @@ export class Panel extends Group {
     c.strokeStyle = INK;
     c.lineWidth = 1.5;
     c.lineCap = c.lineJoin = 'round';
-    for (const d of [SPEAKER[0], SPEAKER[playing ? 1 : 2]]) c.stroke(new Path2D(d));
+    for (const d of [SPEAKER[0], SPEAKER[wanted ? 1 : 2]]) c.stroke(new Path2D(d));
     c.restore();
     rule(342);
 
@@ -148,7 +148,7 @@ export class Panel extends Group {
       ...app.groups.map((g, i) => [`g${i}`, g.label, app.shown[i], () => app.toggleGroup(i), `rgb(${g.rgb})`]),
       ['lattice', 'Accelerator', app.showLattice, () => app.toggleLattice(), 'rgb(116, 128, 146)'],
       ['event', 'Event', app.showEvent, () => app.toggleEvent(), COLORS.hit],
-      ['labels', 'Labels', app.showLabels, () => app.toggleLabels(), INK],
+      ['labels', 'Detector labels', app.showLabels, () => app.toggleLabels(), INK],
     ];
     const rows = Math.ceil(items.length / 2);
     items.forEach(([id, s, on, run, color], i) => {

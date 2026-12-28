@@ -1009,6 +1009,42 @@ const tests = {
     return `${(r.tris / 1000).toFixed(0)}k triangles`;
   },
 
+  async 'tracks are smooth, go through every point of the file, and stay cheap'() {
+    const page = await open();
+    const r = await page.evaluate(async () => {
+      const V = app.camera.position.constructor;
+      const out = { bend: 0, axis: 0, miss: 0, wild: 0, most: 0 };
+      for (let i = 0; i < 10; i++) {
+        const { event, children } = app.events[i].view;
+        const json = await (await fetch(document.querySelector('.about a[download]').href.replace(/event_\d+/, `event_000${i}`))).json();
+        out.most = Math.max(out.most, children[0].geometry.index.count / 3);
+        json.tracks.forEach(({ points }, t) => {
+          const { pts, dirs } = event.lines[t];
+          for (let k = 1; k < pts.length - 1; k++) out.bend = Math.max(out.bend, new V().subVectors(pts[k], pts[k - 1]).angleTo(new V().subVectors(pts[k + 1], pts[k])));
+          for (let k = 1; k < pts.length; k++) out.axis = Math.max(out.axis, dirs[k].angleTo(new V().subVectors(pts[k], pts[k - 1])));
+          // How far a point of the file is from the line, and the line's length against that of the file.
+          let k = 1;
+          const a = new V(); const b = new V();
+          for (const p of points) {
+            const q = new V(...p).divideScalar(1000);
+            const gap = () => { a.subVectors(pts[k], pts[k - 1]); b.subVectors(q, pts[k - 1]); return b.addScaledVector(a, -Math.min(1, Math.max(0, b.dot(a) / a.lengthSq()))).length(); };
+            let d = gap();
+            while (k < pts.length - 1) { k++; const e = gap(); if (e > d) { k--; break; } d = e; }
+            out.miss = Math.max(out.miss, d);
+          }
+          const long = (l) => l.reduce((s, p, j) => s + (j ? p.distanceTo(l[j - 1]) : 0), 0);
+          out.wild = Math.max(out.wild, Math.abs(long(pts) / long(points.map((p) => new V(...p).divideScalar(1000))) - 1));
+        });
+      }
+      return out;
+    });
+    check(r.bend < 0.08 && r.axis < 0.08, `it bends: ${JSON.stringify(r)}`);
+    check(r.miss < 0.002 && r.wild < 0.005, `it leaves the points: ${JSON.stringify(r)}`);
+    check(r.most < 30000, `triangles: ${JSON.stringify(r)}`);
+    clean(page);
+    return `at most ${(r.bend * 57.3).toFixed(1)}° from piece to piece, ${(r.miss * 1000).toFixed(1)} mm off`;
+  },
+
   async 'every example hit is inside the detector, every track starts at the collision'() {
     const page = await open();
     const r = await page.evaluate(() => app.events.map(({ view: { event: e } }) => ({
@@ -1331,9 +1367,21 @@ const tests = {
 
   async 'music starts with the first touch, pauses, remembers, and is in tune'() {
     const page = await open();
+    check(await page.waitForFunction(() => app.music.playing), 'silent where the browser lets it play');
+    // Most browsers want a touch first. This one does not, as Playwright's own calls count as one.
+    await page.addInitScript(() => {
+      let touched = false;
+      for (const type of ['pointerdown', 'keydown']) addEventListener(type, (e) => { touched ||= e.isTrusted; }, true);
+      const { resume } = AudioContext.prototype;
+      AudioContext.prototype.resume = function () { return touched ? resume.call(this) : new Promise(() => {}); };
+      Object.defineProperty(navigator, 'userActivation', { get: () => ({ isActive: touched, hasBeenActive: touched }) });
+    });
+    await page.reload();
+    await page.waitForFunction(() => document.body.dataset.ready);
+    await page.waitForTimeout(1200); // it asks for a second
     const get = () => page.evaluate(() => ({ playing: app.music.playing, state: app.music.ctx?.state ?? 'none', on: document.getElementById('music').getAttribute('aria-pressed'), volume: app.music.volume }));
     let m = await get();
-    check(m.state === 'none' && m.on === 'false', `sound before a touch: ${JSON.stringify(m)}`);
+    check(m.state === 'none' && m.on === 'true', `sound before a touch, or shown as off: ${JSON.stringify(m)}`);
     await page.click('#next');
     await page.waitForFunction(() => app.music.ctx?.state === 'running');
     check((await get()).on === 'true', 'the button does not show that it plays');
@@ -1349,6 +1397,15 @@ const tests = {
     await page.click('#next');
     m = await get();
     check(!m.playing && m.volume === 0.8, `forgot what was chosen: ${JSON.stringify(m)}`);
+    await page.click('#music');
+    await page.waitForFunction(() => app.music.ctx?.state === 'running');
+    // Muted before anything was heard, it stays so.
+    await page.reload();
+    await page.waitForFunction(() => document.body.dataset.ready);
+    await page.click('#music');
+    await page.click('#next');
+    m = await get();
+    check(!m.playing && m.on === 'false', `played though muted: ${JSON.stringify(m)}`);
     // Listen to two chords: is each one's ninth there, and is nothing clipped?
     const heard = await page.evaluate(async () => {
       const rate = 16000;
