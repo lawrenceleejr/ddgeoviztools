@@ -1194,6 +1194,52 @@ const tests = {
     return `after ${r.wait.toFixed(1)} s, ${(100 * r.past).toFixed(0)} % too far and ${(-100 * r.back).toFixed(0)} % back`;
   },
 
+  async 'the sheet, the detector and the row at the bottom move together, without a jump'() {
+    for (const phone of [false, true]) {
+      const page = await open({ motion: 'no-preference', phone });
+      const r = await page.evaluate(async () => {
+        app.setCut(90);
+        app.hold();
+        app.renderer.render = () => {}; // this is about the page, not about drawing in software
+        app.renderer.setAnimationLoop(null);
+        const canvas = app.renderer.domElement;
+        let sized = 0;
+        new MutationObserver((all) => { sized += all.length; }).observe(canvas, { attributes: true, attributeFilter: ['width', 'height'] });
+        const sheet = document.getElementById('options');
+        const cut = document.querySelector('footer .cut');
+        const out = {};
+        for (const on of [true, false]) {
+          const still = cut.getBoundingClientRect().left;
+          app.options.toggle(on);
+          while (sheet.classList.contains('up') !== on) await new Promise(requestAnimationFrame);
+          // Every animation is held and set by hand, so that a slow machine sees the same.
+          const all = document.getAnimations().filter((a) => a.effect.target === sheet || a.effect.target.closest?.('footer'));
+          all.forEach((a) => a.pause());
+          const from = app.shift.map(Math.abs);
+          const rows = [];
+          for (let t = 0; t <= 500; t += 20) {
+            all.forEach((a) => { a.currentTime = t; });
+            if (t) app.stepRoom(0.02);
+            rows.push([new DOMMatrix(getComputedStyle(sheet).transform).f, Math.hypot(...app.shift), cut.getBoundingClientRect().left]);
+          }
+          all.forEach((a) => a.finish());
+          const share = (k) => rows.map((v) => (v[k] - rows[0][k]) / (rows.at(-1)[k] - rows[0][k]));
+          const [a, b] = [share(0), share(1)];
+          out[on ? 'up' : 'down'] = {
+            apart: Math.max(...a.map((v, i) => Math.abs(v - b[i]))),
+            step: Math.max(...a.slice(1).map((v, i) => v - a[i])), first: a[1], last: 1 - a.at(-4), way: Math.abs(rows[0][0] - rows.at(-1)[0]),
+            jump: Math.abs(rows[0][2] - still), end: Math.hypot(...app.shift), from: Math.hypot(...from),
+          };
+        }
+        return { ...out, sized };
+      });
+      check(r.sized === 0, `drawn anew at another size: ${JSON.stringify(r)}`);
+      for (const w of [r.up, r.down]) check(w.apart < 0.02 && w.way > 300 && w.step < 0.2 && w.first < 0.1 && w.last < 0.01 && w.jump < 2, `not together, or not smooth: ${JSON.stringify(r)}`);
+      check(r.up.end > 30 && r.down.end === 0, `the detector: ${JSON.stringify(r)}`);
+      clean(page);
+    }
+  },
+
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
     const page = await open({ phone: true, query: '?lens' });
     const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far

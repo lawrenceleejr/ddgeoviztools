@@ -1,5 +1,6 @@
 // The page's own options, for a laptop or a phone: everything the in-headset
 // panel does, plus what only a flat screen needs. Text and hairlines.
+import { MOVE, CURVE } from './ease.js';
 import { canKnock } from './haptics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,6 +46,7 @@ export class Options {
     this.app = app;
     this.root = $('options');
     this.root.style.setProperty('--glass', matte());
+    this.root.style.setProperty('--move', `${MOVE}s ${CURVE}`);
     this.dragging(this.root.querySelector('.top'));
 
     $('cuts').append(...[0, 45, 90, 135, 180].map((d) => el('button', { textContent: `${d}°`, value: d, onclick: () => app.setCut(d) })));
@@ -101,17 +103,27 @@ export class Options {
   /** On a phone the sheet can be pulled down by its top. */
   dragging(top) {
     let from = null;
+    let [y, t, speed] = [0, 0, 0]; // px, ms, px/ms
     const by = (e) => Math.max(0, e.clientY - from);
     top.addEventListener('pointerdown', (e) => {
       if (e.target.closest('button') || !e.isPrimary || this.root.offsetWidth < innerWidth) return;
-      from = e.clientY;
+      const now = new DOMMatrix(getComputedStyle(this.root).transform).f; // it may be moving still
+      from = e.clientY - now;
+      [y, t, speed] = [e.clientY, e.timeStamp, 0];
       top.setPointerCapture(e.pointerId);
       this.root.style.transition = 'none';
+      this.root.style.transform = `translateY(${now}px)`;
     });
-    top.addEventListener('pointermove', (e) => { if (from !== null) this.root.style.transform = `translateY(${by(e)}px)`; });
+    top.addEventListener('pointermove', (e) => {
+      if (from === null) return;
+      if (e.timeStamp > t) speed += ((e.clientY - y) / (e.timeStamp - t) - speed) * 0.6;
+      [y, t] = [e.clientY, e.timeStamp];
+      this.root.style.transform = `translateY(${by(e)}px)`;
+    });
     const drop = (e) => {
       if (from === null) return;
-      const far = e.type === 'pointerup' && by(e) > 70;
+      // Far enough, or a flick.
+      const far = e.type === 'pointerup' && (by(e) > 70 ? speed > -0.4 : by(e) > 8 && speed > 0.5);
       from = null;
       this.root.style.transition = this.root.style.transform = '';
       if (far) this.toggle(false);
@@ -125,17 +137,33 @@ export class Options {
     this.isOpen = on;
     clearTimeout(this.leaving);
     this.root.inert = !on;
-    if (on) {
-      this.root.hidden = false;
-      this.root.offsetHeight; // laid out below the edge first, so that it has somewhere to rise from
-    } else this.leaving = setTimeout(() => { this.root.hidden = true; }, calm.matches ? 0 : 340);
-    this.root.classList.toggle('up', on);
-    document.body.classList.toggle('options', on);
+    const fresh = on && this.root.hidden;
+    if (on) this.root.hidden = false;
+    else this.leaving = setTimeout(() => { this.root.hidden = true; }, calm.matches ? 0 : MOVE * 1000 + 40);
+    // It is drawn once below the edge, which takes a moment, and then has only to move.
+    if (fresh && !calm.matches) requestAnimationFrame(() => requestAnimationFrame(() => this.move())); else this.move();
     $('open').setAttribute('aria-expanded', on);
     $('copied').textContent = '';
     (on ? $('close') : $('open')).focus({ preventScroll: true, focusVisible: false });
-    this.app.resize();
   }
+
+  /** The sheet, the row at the bottom and the detector go together. */
+  move() {
+    const row = [...document.querySelector('footer').children];
+    const from = row.map((e) => e.getBoundingClientRect());
+    this.root.classList.toggle('up', this.isOpen);
+    document.body.classList.toggle('options', this.isOpen);
+    this.app.makeRoom();
+    if (calm.matches) return;
+    for (const a of this.gliding) a.cancel();
+    this.gliding = row.flatMap((e, i) => {
+      const to = e.getBoundingClientRect();
+      const [x, y] = [from[i].left - to.left, from[i].top - to.top];
+      return x || y ? [e.animate({ transform: [`translate(${x}px, ${y}px)`, 'none'] }, { duration: MOVE * 1000, easing: CURVE })] : [];
+    });
+  }
+
+  gliding = [];
 
   /** Screen that words cover, so the detector can sit in the middle of the rest:
    *  pixels on the right (negative: on the left), at the bottom, and at the top. */

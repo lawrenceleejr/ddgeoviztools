@@ -10,6 +10,7 @@ import { EventView, parseEvent } from './event.js';
 import { Labels } from './labels.js';
 import { knock } from './haptics.js';
 import { slider, fill } from './slider.js';
+import { ease, MOVE } from './ease.js';
 import { Panel } from './panel.js';
 import { Guide } from './guide.js';
 import { Inside, NEAREST } from './inside.js';
@@ -763,15 +764,18 @@ class App {
   resize() {
     if (this.renderer.xr.isPresenting) return;
     document.body.style.setProperty('--foot', `${document.querySelector('footer').offsetHeight}px`); // the tour's words stand on it
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.renderer.setSize(innerWidth, innerHeight, false);
-    this.sizeLens();
+    // A new size means new memory for all that is drawn, which takes a moment.
+    const fine = Math.min(devicePixelRatio, 2);
+    const { width, height } = this.renderer.domElement;
+    if (width !== Math.floor(innerWidth * fine) || height !== Math.floor(innerHeight * fine)) {
+      this.renderer.setDrawingBufferSize(innerWidth, innerHeight, fine);
+      this.sizeLens();
+    }
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.fov = innerWidth < innerHeight ? 50 : 40;
     if (this.shift[0] || this.shift[1]) this.camera.setViewOffset(innerWidth, innerHeight, ...this.shift, innerWidth, innerHeight);
     this.makeRoom();
     if (this.tour.on) this.tour.look();
-    if (this.inside.on) this.inside.limits();
     // Open with the whole detector in view on a narrow screen; once someone has
     // moved the camera, turning the phone leaves it where they put it.
     if ((coarse.matches || embedded) && !this.held && !this.tour.on) this.camera.position.setLength(this.fitting());
@@ -781,14 +785,21 @@ class App {
   /** Keep the detector in the middle of what the words leave free. */
   makeRoom() {
     const [right, below, above] = this.options.covered;
-    this.room = [right / 2, (below - above) / 2];
-    if (calm.matches) this.stepRoom(1);
+    const room = [right / 2, (below - above) / 2];
+    if (this.inside.on) this.inside.limits();
+    if (room.join() === this.room.join()) return;
+    this.room = room;
+    this.moved = [...this.shift, 0];
+    if (calm.matches) this.stepRoom(MOVE);
   }
 
-  stepRoom(k) {
-    const { shift, room } = this;
+  /** Move over with the sheet, at its pace. */
+  stepRoom(dt) {
+    const { shift, room, moved } = this;
     if (shift[0] === room[0] && shift[1] === room[1]) return;
-    for (const c of [0, 1]) shift[c] = Math.abs(room[c] - shift[c]) < 0.5 ? room[c] : shift[c] + (room[c] - shift[c]) * k;
+    moved[2] += dt;
+    const k = ease(moved[2] / MOVE);
+    for (const c of [0, 1]) shift[c] = k === 1 ? room[c] : moved[c] + (room[c] - moved[c]) * k;
     if (shift[0] || shift[1]) this.camera.setViewOffset(innerWidth, innerHeight, ...shift, innerWidth, innerHeight);
     else this.camera.clearViewOffset();
   }
@@ -888,7 +899,7 @@ class App {
     } else if (this.orbit.enabled) {
       this.tour.step(dt);
       if (this.opening) this.stepOpening(dt);
-      this.stepRoom(1 - Math.exp(-dt * 5));
+      this.stepRoom(dt);
       if (this.tour.on) $('t-line').children[this.tour.i].firstChild.style.transform = `scaleX(${(this.tour.t / this.tour.stop.time).toFixed(4)})`;
       if (this.glide) this.stepGlide(dt);
       this.stepGuide(dt);
