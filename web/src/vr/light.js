@@ -212,7 +212,8 @@ vec3 tone(vec3 c) {
 vec3 expose(vec3 c) { return uPost > 0.5 ? c : tone(c); }
 
 /** Under one step of an 8-bit display: keeps dark gradients from banding. */
-float grain() { return (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
+// Hides the steps of 8-bit colour, so only the last pass adds it.
+float grain() { return (1.0 - uPost) * (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
 `;
 
 /** Draws the detector into the key light's shadow map. */

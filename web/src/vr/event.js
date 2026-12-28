@@ -18,7 +18,7 @@ const isPoint = (p) => Array.isArray(p) && p.length >= 3 && p.slice(0, 3).every(
 /** Check a file written by ColliderVis/Tools/edm4hep_to_json.py; mm → m. */
 export function parseEvent(json) {
   if (!json || typeof json !== 'object' || !['tracks', 'calo_hits', 'mc_particles'].some((k) => Array.isArray(json[k]))) {
-    throw new Error('Not an event file: expected tracks, calo_hits or mc_particles.');
+    throw new Error('Not an event file: it has no tracks, calo_hits or mc_particles.');
   }
   const list = (k) => (Array.isArray(json[k]) ? json[k] : []);
   const m = (p) => new Vector3(p[0] / 1000, p[1] / 1000, p[2] / 1000);

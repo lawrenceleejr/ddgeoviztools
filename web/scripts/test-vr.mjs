@@ -515,9 +515,11 @@ const tests = {
     const page = await open({ route: (p) => p.route('**/event_0001.json', (r) => r.abort()) });
     check(await page.evaluate(() => app.events.length === 9 && document.body.dataset.ready === 'true'), 'one missing sample stopped the page');
     const file = (name, text) => ({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
-    await page.setInputFiles('#file', [file('broken.json', '{'), file('other.json', '{"a":1}')]);
-    await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event/.test(document.getElementById('error').textContent));
+    await page.setInputFiles('#file', [file('broken.json', '{'), file('other.json', '{"a":1}'), file('run.root', 'root')]);
+    await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event.*run.root: ROOT files have to be converted/.test(document.getElementById('error').textContent));
     check(await page.evaluate(() => app.events.length === 9), 'bad files replaced the events');
+    const example = await page.evaluate(async () => (await fetch(document.querySelector('.about a[download]').href)).json());
+    check(example.tracks.length && example.calo_hits.length, 'no example event');
     const messy = { event_number: 7, tracks: [{ points: [[0, 0, 0]] }, null, { points: [[0, 0, 0], [0, 'x', 0], [0, 900, 0]], charge: 1 }, { points: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }], calo_hits: [{ position: [0, 2000, 0], energy_gev: 1 }, { position: null }, { position: [1, 2, 3], energy_gev: -1 }] };
     await page.setInputFiles('#file', [file('messy.json', JSON.stringify(messy)), file('empty.json', '{"tracks":[]}')]);
     await page.waitForFunction(() => app.eventName === 'messy.json');
@@ -883,7 +885,11 @@ const tests = {
       await press('#close');
       await page.waitForFunction(() => document.getElementById('options').hidden);
       check(await get(() => !app.options.isOpen && !app.camera.view?.enabled), 'close');
+      // Large and careful by default; smaller here, as there is no graphics card.
+      check(await get(() => app.stills.short >= 1440 && app.stills.long >= 2880 && app.stills.views === 24), 'size of a saved picture');
+      await get(() => { app.stills = { short: 1000, long: 2200, budget: 1, limit: 1e6, views: 3 }; window.stood = app.camera.position.toArray().join(); });
       const [download] = await Promise.all([page.waitForEvent('download'), press('#save')]);
+      check(await get(() => (!app.lensOn || app.exposures === 3) && !app.camera.view?.enabled && app.scene.background && app.camera.position.toArray().join() === window.stood), 'the view after a picture');
       check(/^MAIA event 3\.png$/.test(download.suggestedFilename()), 'saved picture');
       // The logo and the title are in its corner, and small.
       const file = `data:image/png;base64,${readFileSync(await download.path()).toString('base64')}`;
@@ -901,6 +907,7 @@ const tests = {
       }, file);
       check(signed.same && signed.short >= 1000 && signed.view === 160 && signed.n > 1000 && signed.left < 0.1 && signed.right < 0.6 && signed.top > 0.85, `logo and title: ${JSON.stringify(signed)}`);
       // With a share sheet, a phone uses it, and downloads only if it fails; a laptop always downloads.
+      await get(() => { Object.assign(app.stills, { short: 500, long: 500, limit: 4000 }); });
       const saves = [];
       page.on('download', (d) => saves.push(d.suggestedFilename()));
       await page.evaluate(() => {
@@ -914,7 +921,7 @@ const tests = {
       for (const [refuse, sheets, files] of phone ? [['', 1, 0], ['AbortError', 2, 0], ['NotAllowedError', 3, 1]] : [['', 0, 1]]) {
         await page.evaluate((r) => { window.refuse = r; }, refuse);
         await press('#save');
-        if (sheets) await page.waitForFunction((n) => shared.length === n, sheets);
+        if (sheets) await page.waitForFunction((n) => shared.length === n && !app.saving, sheets);
         if (files) for (let k = 0; k < 50 && saves.length < files; k++) await page.waitForTimeout(100); else await page.waitForTimeout(300);
         const sent = await page.evaluate(() => shared);
         check(sent.length === sheets && saves.length === files && sent.every((s) => s.join() === 'MAIA event 3.png,image/png,true,0'), `share sheet${refuse && `, ${refuse}`}: ${JSON.stringify([sent, saves])}`);

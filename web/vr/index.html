@@ -71,8 +71,9 @@
         </table>
         <p class="row">
           <button id="replay">Replay</button>
-          <label class="file">Open event files<input id="file" type="file" accept=".json,application/json" multiple /></label>
+          <label class="file">Open event files (.json)<input id="file" type="file" accept=".json,application/json" multiple /></label>
         </p>
+        <p class="dim about">Each JSON file holds one event: its tracks, calorimeter hits and particles, in mm and GeV. An EDM4hep ROOT file, simulated or reconstructed, has to be <a href="https://github.com/lawrenceleejr/ddgeoviztools#event-files" target="_blank" rel="noopener">converted to JSON</a> first. <a href="./events/event_0000.json" download="MAIA example event.json">Download an example</a>.</p>
       </section>
       <section><h3>Cutaway</h3><p class="row" id="cuts"></p></section>
       <section>
