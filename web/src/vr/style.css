@@ -134,7 +134,7 @@ textarea {
   #source .hits { display: none; }
   footer .cut { flex: 1 1 100%; }
   .cut input { flex: 1; min-width: 0; }
-  footer small { order: 0; text-align: left; }
+  footer small { order: 0; }
 }
 @media (max-width: 700px) and (orientation: portrait) {
   #options { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 56vh; height: 56dvh; border-radius: 20px 20px 0 0; }
