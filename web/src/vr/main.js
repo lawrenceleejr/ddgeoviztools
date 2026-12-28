@@ -10,6 +10,7 @@ import { EventView, parseEvent } from './event.js';
 import { Labels } from './labels.js';
 import { knock } from './haptics.js';
 import { slider, fill } from './slider.js';
+import { ease, MOVE } from './ease.js';
 import { Panel } from './panel.js';
 import { Guide } from './guide.js';
 import { Inside, NEAREST } from './inside.js';
@@ -36,6 +37,7 @@ const PULL = 1.3; // s, a long focus pull after a tap
 // To something about as far away as what is sharp already it takes much less, down
 // to a quarter of a second. From a third further or nearer it takes all its time.
 const pullTime = (from, to) => 0.25 + (PULL - 0.25) * Math.min(1, Math.abs(Math.log(to / from)) / 0.3) ** 0.7;
+const NEARLY = 0.1; // rad, how close to the beam counts as looking along it
 const HUNT = 0.5; // s more for a long pull, in which it makes sure of the focus
 const BLIND = 2; // s with nothing sharp in view, before the focus goes back to the collision
 const GIVE = 0.35; // how much the view turns with the hand that shows how, 1 being a real finger
@@ -154,7 +156,8 @@ class App {
     // The camera drifts until someone takes hold of it.
     this.orbit.autoRotate = !calm.matches;
     this.orbit.autoRotateSpeed = 0.25;
-    this.orbit.addEventListener('start', () => { this.hold(); });
+    this.orbit.addEventListener('start', () => { this.hold(); this.grip = true; });
+    this.orbit.addEventListener('end', () => { this.grip = false; });
     this.tapping(canvas);
     this.inside.listen(canvas);
     addEventListener('pointerdown', () => { this.touched = true; }, { capture: true, once: true });
@@ -523,14 +526,36 @@ class App {
 
   stepAxis(dt) {
     const { orbit } = this;
-    if (this.xy && !this.glide && Math.hypot(orbit.getAzimuthalAngle(), orbit.getPolarAngle() - Math.PI / 2) > 0.02) this.xy = false; // turned away
+    _v.copy(this.camera.position).sub(orbit.target);
+    const off = Math.atan2(Math.hypot(_v.x, _v.y), Math.abs(_v.z)); // from the beam, on either side
+    if (this.xy && !this.glide && off > 0.02) this.xy = false; // turned away
     if (this.inside.on || this.tour.on) this.xy = false;
+    this.lineUp(off, dt);
     const to = this.xy ? 1 : 0;
     if (!to && !this.apart) return;
     const step = calm.matches || this.inside.on || !dt ? 1 : dt / 0.9;
     this.apart += Math.min(step, Math.max(-step, to - this.apart));
     this.flatten(this.apart * this.apart * (3 - 2 * this.apart), orbit.getDistance());
     if (!this.apart) this.wedge = 0;
+  }
+
+  grip = false; // a hand is on the camera
+  lined = 0; // s for which the camera has been nearly along the beam
+  strayed = true; // it has been away from there since the last time
+
+  /** A camera left nearly along the beam goes all the way. Turned away from there it
+   *  is let go, and only tried again once it has been somewhere else. */
+  lineUp(off, dt) {
+    if (off > NEARLY) this.strayed = true;
+    if (this.xy) this.strayed = false;
+    const { orbit } = this;
+    const busy = this.xy || this.glide || this.opening || this.inside.on || this.tour.on || orbit.autoRotate;
+    this.lined = !busy && this.strayed && off < NEARLY && orbit.getDistance() > 3 ? this.lined + dt : 0;
+    if (this.lined < 1 || this.grip) return;
+    const { x, y } = orbit.target;
+    this.glideTo(new Spherical(orbit.getDistance(), Math.PI / 2, this.camera.position.z > orbit.target.z ? 0 : Math.PI), new Vector3(x, y, 0), 0.6);
+    this.xy = true;
+    if (!this.apart) this.wedge = this.cut;
   }
 
   /** Back to the solid detector at once. */
@@ -763,15 +788,18 @@ class App {
   resize() {
     if (this.renderer.xr.isPresenting) return;
     document.body.style.setProperty('--foot', `${document.querySelector('footer').offsetHeight}px`); // the tour's words stand on it
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.renderer.setSize(innerWidth, innerHeight, false);
-    this.sizeLens();
+    // A new size means new memory for all that is drawn, which takes a moment.
+    const fine = Math.min(devicePixelRatio, 2);
+    const { width, height } = this.renderer.domElement;
+    if (width !== Math.floor(innerWidth * fine) || height !== Math.floor(innerHeight * fine)) {
+      this.renderer.setDrawingBufferSize(innerWidth, innerHeight, fine);
+      this.sizeLens();
+    }
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.fov = innerWidth < innerHeight ? 50 : 40;
     if (this.shift[0] || this.shift[1]) this.camera.setViewOffset(innerWidth, innerHeight, ...this.shift, innerWidth, innerHeight);
     this.makeRoom();
     if (this.tour.on) this.tour.look();
-    if (this.inside.on) this.inside.limits();
     // Open with the whole detector in view on a narrow screen; once someone has
     // moved the camera, turning the phone leaves it where they put it.
     if ((coarse.matches || embedded) && !this.held && !this.tour.on) this.camera.position.setLength(this.fitting());
@@ -779,16 +807,23 @@ class App {
   }
 
   /** Keep the detector in the middle of what the words leave free. */
-  makeRoom() {
+  makeRoom(time = MOVE) {
     const [right, below, above] = this.options.covered;
-    this.room = [right / 2, (below - above) / 2];
-    if (calm.matches) this.stepRoom(1);
+    const room = [right / 2, (below - above) / 2];
+    if (this.inside.on) this.inside.limits();
+    if (room.join() === this.room.join()) return;
+    this.room = room;
+    this.moved = [...this.shift, 0, time];
+    if (calm.matches) this.stepRoom(time);
   }
 
-  stepRoom(k) {
-    const { shift, room } = this;
+  /** Move over with the sheet, at its pace. */
+  stepRoom(dt) {
+    const { shift, room, moved } = this;
     if (shift[0] === room[0] && shift[1] === room[1]) return;
-    for (const c of [0, 1]) shift[c] = Math.abs(room[c] - shift[c]) < 0.5 ? room[c] : shift[c] + (room[c] - shift[c]) * k;
+    moved[2] += dt;
+    const k = ease(moved[2] / moved[3]);
+    for (const c of [0, 1]) shift[c] = k === 1 ? room[c] : moved[c] + (room[c] - moved[c]) * k;
     if (shift[0] || shift[1]) this.camera.setViewOffset(innerWidth, innerHeight, ...shift, innerWidth, innerHeight);
     else this.camera.clearViewOffset();
   }
@@ -863,6 +898,8 @@ class App {
 
   frame(time, frame) {
     if (!frame && !this.onScreen) return; // scrolled out of the page around it
+    // The sheet stays under the finger only if it need not wait for a drawing.
+    if (!frame && this.options.held) { this.seen = null; return; }
     // After a pause (headset off, system menu) carry on without a jump.
     const passed = Math.max(0, (time - this.last) / 1000);
     const dt = Math.min(0.05, passed);
@@ -888,7 +925,7 @@ class App {
     } else if (this.orbit.enabled) {
       this.tour.step(dt);
       if (this.opening) this.stepOpening(dt);
-      this.stepRoom(1 - Math.exp(-dt * 5));
+      this.stepRoom(dt);
       if (this.tour.on) $('t-line').children[this.tour.i].firstChild.style.transform = `scaleX(${(this.tour.t / this.tour.stop.time).toFixed(4)})`;
       if (this.glide) this.stepGlide(dt);
       this.stepGuide(dt);

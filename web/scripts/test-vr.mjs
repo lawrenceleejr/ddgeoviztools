@@ -1107,10 +1107,11 @@ const tests = {
 
   async 'along the beam is a true x–y view, and everything comes back after it'() {
     const page = await open({ motion: 'no-preference', full: true, query: '?lens' });
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       app.renderer.setAnimationLoop(null);
       app.setCut(90);
       app.options.toggle(true);
+      while (!document.body.classList.contains('options')) await new Promise(requestAnimationFrame); // it sets out once it is drawn
       window.go = (s) => { for (let i = 0; i < Math.round(s / 0.05); i++) { app.lens.render = i % 8 ? () => {} : window.drawn; app.frame(app.last + 50); } };
       window.drawn = app.lens.render;
       const V = app.camera.position.constructor;
@@ -1153,6 +1154,35 @@ const tests = {
     clean(page);
   },
 
+  async 'a camera left nearly along the beam lines up with it'() {
+    const page = await open({ motion: 'no-preference' });
+    const r = await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      app.renderer.render = () => {};
+      app.lensOn = false;
+      app.setCut(90);
+      app.hold();
+      const go = (s) => { for (let i = 0; i < Math.round(s / 0.05); i++) app.frame(app.last + 50); };
+      const stand = (deg, side = 1) => { const a = (deg * Math.PI) / 180; app.camera.position.set(14 * Math.sin(a), 0, side * 14 * Math.cos(a)); };
+      const at = () => [app.xy, app.camera.flat, Math.round(app.camera.position.length()), Math.sign(app.camera.position.z)].join();
+      const out = {};
+      go(0.1);
+      stand(9); go(3); out.wide = at();
+      stand(4); go(0.8); out.early = at();
+      go(1.5); out.there = `${at()},${app.cut},${app.camera.position.x.toFixed(3)}`;
+      stand(3); go(3); out.left = `${at()},${app.cut}`; // turned a little: it stays there
+      stand(20); go(0.1); stand(4, -1); go(2.4); out.behind = at();
+      stand(20); go(1.5);
+      app.orbit.dispatchEvent({ type: 'start' }); stand(4); go(2); out.held = at();
+      app.orbit.dispatchEvent({ type: 'end' }); go(1.2); out.released = at();
+      stand(20); go(1.5); app.orbit.autoRotate = true; app.orbit.autoRotateSpeed = 0; stand(4); go(2); out.drifting = at();
+      return out;
+    });
+    const want = { wide: 'false,0,14,1', early: 'false,0,14,1', there: 'true,1,14,1,0,0.000', left: 'false,0,14,1,90', behind: 'true,1,14,-1', held: 'false,0,14,1', released: 'true,1,14,1', drifting: 'false,0,14,1' };
+    check(JSON.stringify(r) === JSON.stringify(want), JSON.stringify(r));
+    clean(page);
+  },
+
   async 'with nothing sharp in view the focus goes back to the collision, and hunts a little'() {
     const page = await open({ motion: 'no-preference', full: true, query: '?lens' });
     await page.setViewportSize({ width: 320, height: 220 });
@@ -1168,11 +1198,19 @@ const tests = {
       app.renderer.setAnimationLoop(null);
       app.setCut(90);
       app.hold();
-      const gl = app.renderer.getContext(); // each frame is waited for, or they would pile up
+      // Nothing moves but the focus, so a drawing now and then is enough to measure in.
+      // Each is waited for, or they would pile up.
+      const gl = app.renderer.getContext();
       const px = new Uint8Array(4);
+      const drawn = app.lens.render;
+      const { render } = app.renderer;
+      let count = 0;
+      app.lens.render = function (...a) { if (count++ % 10) return; app.renderer.render = render; drawn.apply(this, a); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); app.renderer.render = () => {}; };
+      const { sharpness } = app.lens;
+      app.lens.sharpness = function (...a) { app.renderer.render = render; const got = sharpness.apply(this, a); app.renderer.render = () => {}; return got; };
       const run = async (s, until = () => false) => {
         const seen = [];
-        for (let i = 0; i < s * 20 && !until(); i++) { app.frame(app.last + 50); seen.push(app.focus); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); await new Promise((f) => { setTimeout(f, 5); }); }
+        for (let i = 0; i < s * 20 && !until(); i++) { app.frame(app.last + 50); seen.push(app.focus); await new Promise((f) => { setTimeout(f, 5); }); }
         return seen;
       };
       await run(1.5);
@@ -1192,6 +1230,52 @@ const tests = {
     check(r.past > 0.05 && r.past < 0.2 && r.back < -0.01 && r.back > -0.15, `hunting: ${JSON.stringify(r)}`);
     clean(page);
     return `after ${r.wait.toFixed(1)} s, ${(100 * r.past).toFixed(0)} % too far and ${(-100 * r.back).toFixed(0)} % back`;
+  },
+
+  async 'the sheet, the detector and the row at the bottom move together, without a jump'() {
+    for (const phone of [false, true]) {
+      const page = await open({ motion: 'no-preference', phone });
+      const r = await page.evaluate(async () => {
+        app.setCut(90);
+        app.hold();
+        app.renderer.render = () => {}; // this is about the page, not about drawing in software
+        app.renderer.setAnimationLoop(null);
+        const canvas = app.renderer.domElement;
+        let sized = 0;
+        new MutationObserver((all) => { sized += all.length; }).observe(canvas, { attributes: true, attributeFilter: ['width', 'height'] });
+        const sheet = document.getElementById('options');
+        const cut = document.querySelector('footer .cut');
+        const out = {};
+        for (const on of [true, false]) {
+          const still = cut.getBoundingClientRect().left;
+          app.options.toggle(on);
+          while (sheet.classList.contains('up') !== on) await new Promise(requestAnimationFrame);
+          // Every animation is held and set by hand, so that a slow machine sees the same.
+          const all = document.getAnimations().filter((a) => a.effect.target === sheet || a.effect.target.closest?.('footer'));
+          all.forEach((a) => a.pause());
+          const from = app.shift.map(Math.abs);
+          const rows = [];
+          for (let t = 0; t <= 500; t += 20) {
+            all.forEach((a) => { a.currentTime = t; });
+            if (t) app.stepRoom(0.02);
+            rows.push([new DOMMatrix(getComputedStyle(sheet).transform).f, Math.hypot(...app.shift), cut.getBoundingClientRect().left]);
+          }
+          all.forEach((a) => a.finish());
+          const share = (k) => rows.map((v) => (v[k] - rows[0][k]) / (rows.at(-1)[k] - rows[0][k]));
+          const [a, b] = [share(0), share(1)];
+          out[on ? 'up' : 'down'] = {
+            apart: Math.max(...a.map((v, i) => Math.abs(v - b[i]))),
+            step: Math.max(...a.slice(1).map((v, i) => v - a[i])), first: a[1], last: 1 - a.at(-4), way: Math.abs(rows[0][0] - rows.at(-1)[0]),
+            jump: Math.abs(rows[0][2] - still), end: Math.hypot(...app.shift), from: Math.hypot(...from),
+          };
+        }
+        return { ...out, sized };
+      });
+      check(r.sized === 0, `drawn anew at another size: ${JSON.stringify(r)}`);
+      for (const w of [r.up, r.down]) check(w.apart < 0.02 && w.way > 300 && w.step < 0.2 && w.first < 0.12 && w.last < 0.01 && w.jump < 2, `not together, or not smooth: ${JSON.stringify(r)}`);
+      check(r.up.end > 30 && r.down.end === 0, `the detector: ${JSON.stringify(r)}`);
+      clean(page);
+    }
   },
 
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
@@ -1449,6 +1533,31 @@ const tests = {
         await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.getElementById('options')).transform).f > 100); // it follows the finger
         await touch('touchEnd');
         await page.waitForFunction(() => document.getElementById('options').hidden && !app.options.isOpen);
+        // It follows the finger to the pixel while nothing else is drawn. A short slow pull
+        // lets it back up, and a short quick one sends it down.
+        const pull = (ms) => page.evaluate(async (ms) => {
+          const sheet = document.getElementById('options');
+          app.options.toggle(true);
+          while (!sheet.classList.contains('up')) await new Promise(requestAnimationFrame);
+          for (const a of sheet.getAnimations()) a.finish();
+          const top = sheet.querySelector('.top');
+          top.setPointerCapture = () => {};
+          const at = (type, y, t) => { const e = new PointerEvent(type, { clientX: 195, clientY: y, isPrimary: true, bubbles: true }); Object.defineProperty(e, 'timeStamp', { value: t }); top.dispatchEvent(e); };
+          at('pointerdown', 400, 1000);
+          const off = [];
+          let drawn = 0;
+          const { render } = app.renderer;
+          app.renderer.render = () => { drawn++; };
+          for (let k = 1; k <= 5; k++) { at('pointermove', 400 + 10 * k, 1000 + ms * k); off.push(new DOMMatrix(getComputedStyle(sheet).transform).f - 10 * k); app.frame(app.last + 16); }
+          app.renderer.render = render;
+          at('pointerup', 450, 1000 + ms * 5);
+          return { off: Math.max(...off.map(Math.abs)), drawn, open: app.options.isOpen, held: app.options.held };
+        }, ms);
+        const slow = await pull(100);
+        check(slow.off < 0.01 && slow.drawn === 0 && slow.open && !slow.held, `a slow pull: ${JSON.stringify(slow)}`);
+        const flick = await pull(8);
+        check(flick.off < 0.01 && !flick.open, `a flick: ${JSON.stringify(flick)}`);
+        await page.waitForFunction(() => document.getElementById('options').hidden);
       }
       clean(page);
     }
@@ -1580,7 +1689,7 @@ const tests = {
     await page.waitForFunction(() => document.body.dataset.offline);
     await page.context().setOffline(true);
     await page.reload();
-    await page.waitForFunction(() => document.body.dataset.ready);
+    await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 }); // as for any page here
     check(await page.evaluate(() => app.events.length === 10 && document.fonts.check('500 21px Inter')), 'incomplete offline copy');
   },
 

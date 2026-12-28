@@ -88,10 +88,11 @@ output { font: 400 15px 'IBM Plex Mono', monospace; min-width: 4ch; }
   background: var(--glass), linear-gradient(rgba(74, 66, 59, 0.42), rgba(26, 23, 21, 0.58)); background-size: 128px, auto;
   -webkit-backdrop-filter: blur(30px) saturate(1.5) brightness(0.8); backdrop-filter: blur(30px) saturate(1.5) brightness(0.8);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 16px 60px rgba(0, 0, 0, 0.45);
-  transform: translateY(calc(100% + 24px)); transition: transform 0.32s cubic-bezier(0.3, 0, 0.8, 0.4);
+  transform: translateY(calc(100% + 24px)); transition: transform var(--move); will-change: transform; contain: layout style;
 }
-#options.up { transform: none; transition: transform 0.46s cubic-bezier(0.2, 0.9, 0.25, 1); }
-@media (prefers-reduced-motion: reduce) { #options, #options.up { transition: none; } }
+html:not(.embed) #options[hidden] { display: flex !important; visibility: hidden; will-change: auto; } /* laid out already when it is called for */
+#options.up { transform: none; }
+@media (prefers-reduced-motion: reduce) { #options { transition: none; } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { #options { background-color: rgba(10, 10, 11, 0.9); } }
 #options .scroll {
   position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 24px max(24px, env(safe-area-inset-bottom));
@@ -142,7 +143,8 @@ textarea {
   #options { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 56vh; height: 56dvh; border-radius: 20px 20px 0 0; }
   #options .top { position: relative; padding-top: 20px; touch-action: none; }
   #options .top::before { content: ''; position: absolute; top: 8px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: rgba(255, 255, 255, 0.45); }
-  body.options footer, body.options .enter, body.options #noxr, body.options #session { display: none; }
+  footer, .enter, #noxr, #session { transition: opacity 0.2s, visibility 0.2s; }
+  body.options footer, body.options .enter, body.options #noxr, body.options #session { opacity: 0; visibility: hidden; }
 }
 
 @media (max-height: 640px) { #noxr { display: none; } }
