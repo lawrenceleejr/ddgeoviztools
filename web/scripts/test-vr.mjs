@@ -1107,10 +1107,11 @@ const tests = {
 
   async 'along the beam is a true x–y view, and everything comes back after it'() {
     const page = await open({ motion: 'no-preference', full: true, query: '?lens' });
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       app.renderer.setAnimationLoop(null);
       app.setCut(90);
       app.options.toggle(true);
+      while (!document.body.classList.contains('options')) await new Promise(requestAnimationFrame); // it sets out once it is drawn
       window.go = (s) => { for (let i = 0; i < Math.round(s / 0.05); i++) { app.lens.render = i % 8 ? () => {} : window.drawn; app.frame(app.last + 50); } };
       window.drawn = app.lens.render;
       const V = app.camera.position.constructor;
