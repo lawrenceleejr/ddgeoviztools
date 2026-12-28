@@ -801,6 +801,7 @@ class App {
     }
     if (session) _v.copy(this.head).applyMatrix4(this.rig.matrixWorld); else _v.copy(this.camera.position);
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
+    light.uNear.value = Math.min(1, _v.length() / 16);
     if (!calm.matches) light.uTime.value += dt;
     const met = this.events[this.eventIndex]?.view.update(dt);
     if (met && this.colliding) this.collide();

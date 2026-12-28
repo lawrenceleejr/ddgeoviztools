@@ -381,6 +381,36 @@ const tests = {
     clean(page);
   },
 
+  async 'the flash never blinds, however close one is'() {
+    const page = await open({ full: true, motion: 'no-preference' });
+    const seen = await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      app.setCut(90);
+      app.orbit.autoRotate = false;
+      app.renderer.setPixelRatio(1);
+      app.renderer.setSize(160, 100, false);
+      const gl = app.renderer.getContext();
+      let T = app.last;
+      return [0, 5, 2, 0.8, 0.3].flatMap((d) => {
+        if (d) app.camera.position.setLength(d);
+        app.showCurrent();
+        const front = app.lattice.material.uniforms.uFront;
+        while (front.value < 0) app.frame((T += 20)); // the brightest moment
+        return [false, true].map((lens) => {
+          app.draw(lens);
+          const px = new Uint8Array(4 * 160 * 100);
+          gl.readPixels(0, 0, 160, 100, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          let white = 0; let sum = 0;
+          for (let i = 0; i < px.length; i += 4) { const l = Math.min(px[i], px[i + 1], px[i + 2]); sum += l; if (l > 225) white++; }
+          return { d, lens, white: white / 16000, mean: sum / 16000 };
+        });
+      });
+    });
+    for (const s of seen) check(s.white > 0 && s.white < 0.02 && s.mean < 130, `white-out: ${JSON.stringify(s)}`);
+    clean(page);
+    return `at most ${(100 * Math.max(...seen.map((s) => s.white))).toFixed(1)} % of the picture is white`;
+  },
+
   async 'the options end with the credits'() {
     for (const phone of [false, true]) {
       const page = await open({ phone });
