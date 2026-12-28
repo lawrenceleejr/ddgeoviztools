@@ -1052,7 +1052,9 @@ const tests = {
       const r = await page.evaluate(() => ({ focus: app.focus, steps: app.pulled }));
       near(r.focus, at.z, 0.35, `focus after a tap at ${p}`);
       const between = r.steps.filter((f) => Math.abs(f - before) > 0.05 && Math.abs(f - r.focus) > 0.05);
-      check(between.length >= 3, `the focus jumped: ${r.steps.map((f) => f.toFixed(1))}`);
+      // A slow machine shows few steps of a short pull, but none of them is most of the way.
+      const leap = Math.max(...r.steps.map((f, i) => Math.abs(f - (r.steps[i - 1] ?? before)))) / Math.abs(r.focus - before);
+      check(between.length >= 2 && leap < 0.7, `the focus jumped: ${r.steps.map((f) => f.toFixed(1))}`);
     }
     // A tap next to what is sharp already: a short pull, a short square, and no louder.
     const pulls = await page.evaluate(async () => {
