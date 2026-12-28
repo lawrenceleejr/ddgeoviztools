@@ -13,7 +13,7 @@ const el = (tag, props = {}, ...kids) => {
 const VIEWS = {
   Overview: [13.6, 7.2, 10.2],
   Side: [18.4, 0.6, 0],
-  'Along the beam': [2.4, 1.6, 18],
+  'Along the beam (x–y)': [0, 0, 18.4],
   Above: [0.6, 18.4, 0],
   Collision: [2.3, 1.7, 1.5],
   'The tunnel': [7.5, 3.4, 27],

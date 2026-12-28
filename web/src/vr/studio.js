@@ -72,7 +72,10 @@ varying vec3 vP, vEye;
 void main() {
   vP = (uToDetector * vec4(cameraPosition + position, 1.0)).xyz;
   vEye = (uToDetector * vec4(cameraPosition, 1.0)).xyz;
-  gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + position, 1.0);
+  // It is infinitely far away, so it is always seen in perspective, even in a parallel view.
+  vec3 e = mat3(viewMatrix) * position;
+  mat4 m = projectionMatrix;
+  gl_Position = vec4(m[0][0] * e.x + m[2][0] * e.z, m[1][1] * e.y + m[2][1] * e.z, 0.0, -e.z);
   gl_Position.z = gl_Position.w * 0.99999; // behind everything, so it only fills what is left
 }`,
   fragmentShader: /* glsl */ `

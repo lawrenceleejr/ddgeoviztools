@@ -125,6 +125,7 @@ export class Tour {
     app.inside.leave(true);
     app.options.toggle(false);
     if (app.opening) app.setCut(90);
+    app.leaveAxis();
     this.saved = { cut: app.cut, event: app.showEvent, spin: app.orbit.autoRotate, speed: app.orbit.autoRotateSpeed, scale: app.scaleName };
     this.on = true;
     this.i = 0;

@@ -84,15 +84,18 @@ export class Lattice extends Mesh {
       vertexShader: /* glsl */ `
 attribute vec3 aColor;
 uniform mat4 uToLight;
+uniform highp float uEnds;
 varying vec3 vP, vEye, vN, vS, vColor;
 ${CAMERA_LOCAL}
 void main() {
   vP = position;
+  if (uEnds >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vP.xy *= 1.0 - uEnds; // out of the way of a view along the beam
   vN = normal;
   vColor = aColor;
   vEye = cameraLocal();
-  vS = (uToLight * vec4(position + normal * 0.03, 1.0)).xyz;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vS = (uToLight * vec4(vP + normal * 0.03, 1.0)).xyz;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT}

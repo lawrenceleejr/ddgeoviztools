@@ -54,6 +54,7 @@ export const light = {
   uFront: { value: 1e9 }, // how far the event has spread, m; before it, how far the beams have to go, negative
   uKick: { value: 1 }, // 0 for people who asked for less motion: no flash
   uNear: { value: 1 }, // the flash is for the eye at home; less of it for one close by, down to 0
+  uEnds: { value: 0 }, // 1 when both ends of the detector are out of the way, for the view along the beam
   uTime: { value: 0 },
 };
 
@@ -76,7 +77,7 @@ const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})
 
 export const LIGHT = /* glsl */ `
 uniform highp sampler2DShadow uShadow;
-uniform float uWedge, uOuter, uHaze, uFine, uPost, uFront, uKick, uNear, uTime;
+uniform float uWedge, uOuter, uHaze, uFine, uPost, uFront, uKick, uNear, uEnds, uTime;
 
 const vec3 KEY = ${v3(KEY)};
 const vec3 FILL = ${v3(FILL)};
@@ -91,10 +92,11 @@ const vec3 SKY = vec3(0.092, 0.096, 0.106);
 const vec3 GROUND = vec3(0.040, 0.035, 0.032);
 
 float shadow(vec3 s, float spread) {
-  if (uFine < 0.5) return texture(uShadow, s);
+  if (uEnds >= 1.0) return 1.0; // a section is lit from in front
+  if (uFine < 0.5) return mix(texture(uShadow, s), 1.0, uEnds);
   vec4 o = vec4(0.38, 0.92, -0.92, 0.38) * spread;
-  return 0.25 * (texture(uShadow, vec3(s.xy + o.xy, s.z)) + texture(uShadow, vec3(s.xy + o.zw, s.z))
-               + texture(uShadow, vec3(s.xy - o.xy, s.z)) + texture(uShadow, vec3(s.xy - o.zw, s.z)));
+  return mix(0.25, 0.0, uEnds) * (texture(uShadow, vec3(s.xy + o.xy, s.z)) + texture(uShadow, vec3(s.xy + o.zw, s.z))
+               + texture(uShadow, vec3(s.xy - o.xy, s.z)) + texture(uShadow, vec3(s.xy - o.zw, s.z))) + uEnds;
 }
 
 /** A soft box as seen in a reflection; blur widens it and keeps its energy. */
@@ -125,7 +127,7 @@ float open(vec3 p, vec3 n) {
   float inside = smoothstep(uOuter + 0.05, uOuter - 0.35, r) * smoothstep(6.0, 5.6, abs(p.z));
   vec2 c = vec2(cos(0.5 * uWedge), sin(0.5 * uWedge));
   float see = (0.28 + 0.72 * smoothstep(-0.5, 0.75, dot(n.xy, c))) * mix(0.7, 1.0, smoothstep(0.0, 2.5, r));
-  return mix(1.0, see, inside);
+  return mix(1.0, see, inside * (1.0 - uEnds));
 }
 
 /** The flash of the collision: there at once, gone in half a second. */
