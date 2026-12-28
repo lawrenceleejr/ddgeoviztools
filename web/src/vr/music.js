@@ -217,7 +217,8 @@ export class Music {
     this.changed = changed;
     this.on = true; // wanted; a browser allows sound only after a first touch
     this.volume = 0.6;
-    this.camera = true; // the sounds of the camera, too
+    this.effects = true; // the camera and collisions are heard, too
+    this.knocks = true; // and collisions felt, where that is possible
     this.hushed = false; // a view inside another page keeps quiet
     try { Object.assign(this, JSON.parse(localStorage.getItem(KEY))); } catch { /* private window */ }
     const first = (e) => {
@@ -232,7 +233,7 @@ export class Music {
 
   set(state) {
     Object.assign(this, state);
-    try { localStorage.setItem(KEY, JSON.stringify({ on: this.on, volume: this.volume, camera: this.camera })); } catch { /* private window */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ on: this.on, volume: this.volume, effects: this.effects, knocks: this.knocks })); } catch { /* private window */ }
     this.sound();
     this.changed();
   }
@@ -260,7 +261,7 @@ export class Music {
     // Slider steps should sound even, so loudness follows the square.
     band.out.gain.cancelScheduledValues(ctx.currentTime);
     band.out.gain.setTargetAtTime(want ? this.volume ** 2 * FULL : 0, ctx.currentTime, want ? 0.5 : 0.25);
-    this.foley.out.gain.setTargetAtTime(want && this.camera ? this.volume ** 2 * FULL : 0, this.quick.currentTime, 0.1);
+    this.foley.out.gain.setTargetAtTime(want && this.effects ? this.volume ** 2 * FULL : 0, this.quick.currentTime, 0.02);
     if (want) {
       ctx.resume().catch(() => {});
       this.quick.resume().catch(() => {});

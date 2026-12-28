@@ -558,7 +558,7 @@ detector changes size in front of you and you stay where you are. A link to
 `vr/?tour` starts it directly.
 
 On a laptop or a phone, **Options** has the event list, cutaway, detector parts,
-viewpoints, volume, camera sounds, picture settings and *Save picture*. A tap sets the focus.
+viewpoints, volume, sounds, picture settings and *Save picture*. A tap sets the focus.
 
 The ten events are illustrations from a small generator (`npm run vr:events`),
 not simulation. To see your own, convert them with

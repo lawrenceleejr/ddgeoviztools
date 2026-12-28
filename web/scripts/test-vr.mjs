@@ -698,8 +698,10 @@ const tests = {
     const sizes = (ids) => page.evaluate((list) => list.map((i) => { const b = document.getElementById(i).getBoundingClientRect(); return [i, b.width, b.height, b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight]; }), ids);
     for (const [i, w, h, inside] of await sizes(['prev', 'next', 'music', 'open', 'reset', 'full'])) check(w >= 44 && h >= 44 && inside, `${i} is ${w} × ${h}`);
     check(await page.evaluate(() => document.querySelector('footer').offsetHeight < 140), 'the controls are not compact');
+    await page.evaluate(() => { window.knocks = []; Object.defineProperty(navigator, 'vibrate', { value: (p) => knocks.push(p) }); });
     await page.tap('#next');
     check(await page.evaluate(() => app.eventIndex === 1), 'next event');
+    check(await page.evaluate(() => { app.music.set({ knocks: false }); app.stepEvent(1); app.stepEvent(-1); app.music.set({ knocks: true }); return knocks.length === 1; }), 'a collision is felt once, and not when that is turned off');
     await page.tap('#explore');
     for (const [i, w, h, inside] of await sizes(['t-back', 't-play', 't-next', 't-end'])) check(w > 55 && h >= 44 && inside, `${i} is ${w} × ${h}`);
     await page.tap('#t-next');
@@ -791,6 +793,26 @@ const tests = {
     });
     check(wave.rest < -80 && wave.between < -65 && wave.after < -65, `not quiet at rest: ${JSON.stringify(wave)}`);
     check(wave.ring > -50 && wave.servo > -50 && wave.ring < -28 && wave.servo < -28 && wave.peak < 0.15, `level: ${JSON.stringify(wave)}`);
+    // A collision: one deep thud for each event shown, and none while the event is hidden.
+    const thuds = await page.evaluate(() => {
+      const f = app.music.foley; let n = 0; const out = [];
+      f.thud = function (...a) { n++; return Object.getPrototypeOf(f).thud.apply(this, a); };
+      app.stepEvent(1); out.push(n); app.toggleEvent(); app.stepEvent(1); out.push(n); app.toggleEvent(); out.push(n);
+      return out.join();
+    });
+    check(thuds === '1,1,2', `thuds: ${thuds}`);
+    const thud = await page.evaluate(async () => {
+      const rate = 24000;
+      const ctx = new OfflineAudioContext(1, rate * 2, rate);
+      const f = new (Object.getPrototypeOf(app.music.foley).constructor)(ctx);
+      f.out.gain.value = 1;
+      for (let k = 0; k < 4; k++) f.thud(0.1 + 0.05 * k);
+      const d = (await ctx.startRendering()).getChannelData(0);
+      let low = 0; let deep = 0; let all = 0; let peak = 0; let end = 0; // energy under about 120 Hz
+      d.forEach((x, i) => { low += (x - low) * 0.031; all += x * x; deep += low * low; peak = Math.max(peak, Math.abs(x)); if (i > 1.7 * rate) end = Math.max(end, Math.abs(x)); });
+      return { deep: deep / all, peak, end };
+    });
+    check(thud.deep > 0.7 && thud.peak > 0.15 && thud.peak < 0.5 && thud.end < 0.001, `thud: ${JSON.stringify(thud)}`);
     await page.click('#music');
     await page.waitForFunction(() => app.music.quick.state === 'suspended');
     clean(page);

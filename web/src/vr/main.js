@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadDetector, Detector } from './detector.js';
 import { EventView, parseEvent } from './event.js';
 import { Labels } from './labels.js';
+import { knock } from './haptics.js';
 import { slider, fill } from './slider.js';
 import { Panel } from './panel.js';
 import { Input } from './input.js';
@@ -763,11 +764,18 @@ class App {
   showCurrent() {
     this.events.forEach((e, i) => { e.view.visible = this.showEvent && i === this.eventIndex; });
     this.events[this.eventIndex]?.view.play();
+    if (this.showEvent && this.event) this.collide();
     const ev = this.event;
     $('event').textContent = ev ? ev.title || this.eventName : 'No event loaded';
     $('source').replaceChildren(...(ev ? [`${ev.title ? this.eventName : 'event'} ${this.eventIndex + 1} of ${this.events.length} · ${ev.tracks} tracks`,
       Object.assign(document.createElement('span'), { className: 'hits', textContent: ` · ${ev.hits.length} hits` }), ` · ${ev.energy.toFixed(0)} GeV`] : []));
     this.changed();
+  }
+
+  /** The moment of the collision, heard and felt. */
+  collide() {
+    if (this.music.playing) this.music.foley?.thud();
+    if (this.music.knocks && !embedded) knock(this.renderer.xr.getSession());
   }
 
   toggleEvent() { this.showEvent = !this.showEvent; this.showCurrent(); }

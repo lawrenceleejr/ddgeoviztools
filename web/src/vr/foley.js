@@ -1,7 +1,8 @@
 // The sounds of a camera, very quiet and driven by what the camera does: the
 // rub and faint clicks of a lens ring when the focus or the zoom turns, and a
 // small servo when the page moves the camera. Speed sets loudness and pitch,
-// so sound and picture start, swell and stop together.
+// so sound and picture start, swell and stop together. And one deep thud for a
+// collision, so low that it takes headphones to hear it well.
 const STEP = 0.075; // how far the ring turns from one click to the next
 
 export class Foley {
@@ -46,6 +47,25 @@ export class Foley {
     const s = new AudioBufferSourceNode(this.ctx, { buffer: this.tooth, playbackRate: speed * (0.94 + 0.12 * Math.random()) });
     s.connect(new GainNode(this.ctx, { gain: gain * (0.7 + 0.6 * Math.random()) })).connect(this.out);
     s.start(t);
+  }
+
+  /** A collision: a drum's falling note, with the knock that starts it. */
+  thud(t = this.ctx.currentTime + 0.005) {
+    const { ctx } = this;
+    this.last?.gain.setTargetAtTime(0, t, 0.012); // stepping quickly must not pile them up
+    const body = new GainNode(ctx, { gain: 0 });
+    body.gain.setValueAtTime(0, t);
+    body.gain.linearRampToValueAtTime(0.3, t + 0.006);
+    body.gain.setTargetAtTime(0, t + 0.03, 0.15);
+    const drum = new OscillatorNode(ctx, { type: 'sine', frequency: 105 });
+    drum.frequency.setValueAtTime(105, t);
+    drum.frequency.exponentialRampToValueAtTime(44, t + 0.09);
+    drum.frequency.exponentialRampToValueAtTime(36, t + 0.7);
+    drum.connect(body).connect(this.out);
+    const beater = new AudioBufferSourceNode(ctx, { buffer: this.tooth, playbackRate: 0.07 });
+    beater.connect(new GainNode(ctx, { gain: 0.12 })).connect(body);
+    for (const s of [drum, beater]) { s.start(t); s.stop(t + 1.2); }
+    this.last = body;
   }
 
   /** How fast the ring and the servo turn now, about 0..1; call once a frame. */

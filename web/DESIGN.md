@@ -205,7 +205,8 @@ the palette and typefaces and nothing else: the exploded view's materials and
   last picture, in 1.3 s of even steps in 1 / distance. It then stays on that spot.
 - **The camera is heard, barely** (`src/vr/foley.js`): the rub and clicks of a lens
   ring for focus and zoom, a small servo when the page moves the camera. Both are
-  synthesised, and follow the speed of the movement frame by frame.
+  synthesised, and follow the speed of the movement frame by frame. A collision is
+  a deep thud and, on a phone or a controller, a knock (`haptics.js`).
 - **Depth of field is for the page only** (`src/vr/lens.js`), with bloom and a
   vignette. In a headset the eye does the focusing, and a blur it did not ask
   for is uncomfortable. The page drops the lens by itself if frames take longer
