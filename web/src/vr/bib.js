@@ -1,5 +1,5 @@
 // Beam-induced background. Muons in the beams decay on their way in; what comes of
-// that showers in the nozzles, and what leaks out of them sprays the detector with
+// that showers in the nozzles, which take nearly all of it, and what leaks out sprays the detector with
 // soft hits: most in the electromagnetic calorimeter, fewer the further out. They
 // come with the beams, a little before the products of the collision, and fizzle out
 // over the next seconds, as reconstruction leaves the background behind. What stays
@@ -8,12 +8,12 @@
 // One pool of hits, made once. Each collision turns it, mirrors it and leaves a
 // third of it out, so that no two look the same and nothing is uploaded.
 import {
-  AddEquation, BufferAttribute, CustomBlending, GreaterDepth, Group, InstancedBufferAttribute, InstancedBufferGeometry,
+  AddEquation, AlwaysDepth, BufferAttribute, CustomBlending, GreaterDepth, Group, InstancedBufferAttribute, InstancedBufferGeometry,
   LessEqualDepth, Mesh, OneFactor, ShaderMaterial, ZeroFactor,
 } from 'three';
 import { light, LIGHT, CAMERA_LOCAL } from './light.js';
 
-const N = { nozzle: 3000, barrel: 7600, endcap: 3600, tracker: 1300, hcal: 260 };
+const N = { nozzle: 20000, barrel: 7600, endcap: 3600, tracker: 1300, hcal: 260 };
 export const LASTS = 4.2; // s after the collision, when the last one is gone
 
 // Where the silicon is, m: [radius, half length] and [z, inner radius, outer radius].
@@ -40,7 +40,7 @@ export function shower(random = Math.random) {
   for (let i = 0; i < N.nozzle; i++) {
     // Densest around the bore and towards the tip, where the walls are thin.
     const z = 0.08 + 5.8 * random() ** 1.5;
-    around(Math.min(0.97 * nozzle(z), 0.004 + fall(0.4 * nozzle(z), nozzle(z))), side() * z, 1);
+    around(Math.min(0.97 * nozzle(z), 0.004 + fall(0.5 * nozzle(z), 0.95 * nozzle(z))), side() * z, 1);
   }
   for (let i = 0; i < N.barrel; i++) {
     // Twelve flat staves, most of it in their first layers.
@@ -65,25 +65,30 @@ export function shower(random = Math.random) {
 export class Bib extends Group {
   constructor() {
     super();
+    const specks = (hits) => {
+      const g = new InstancedBufferGeometry();
+      g.setAttribute('position', new BufferAttribute(new Float32Array([-1.7321, -1, 0, 1.7321, -1, 0, 0, 2, 0]), 3)); // around a disc
+      g.setIndex([0, 1, 2]);
+      const where = new Float32Array(hits.length * 4);
+      const when = new Float32Array(hits.length * 3);
+      hits.forEach(([x, y, z, size, at, inside], i) => { where.set([x, y, z, size], i * 4); when.set([at, inside, Math.random()], i * 3); });
+      g.setAttribute('aHit', new InstancedBufferAttribute(where, 4));
+      g.setAttribute('aWhen', new InstancedBufferAttribute(when, 3));
+      g.instanceCount = hits.length;
+      return g;
+    };
     const hits = shower();
-    const g = new InstancedBufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array([-1.7321, -1, 0, 1.7321, -1, 0, 0, 2, 0]), 3)); // around a disc
-    g.setIndex([0, 1, 2]);
-    const where = new Float32Array(hits.length * 4);
-    const when = new Float32Array(hits.length * 3);
-    hits.forEach(([x, y, z, size, at, inside], i) => { where.set([x, y, z, size], i * 4); when.set([at, inside, Math.random()], i * 3); });
-    g.setAttribute('aHit', new InstancedBufferAttribute(where, 4));
-    g.setAttribute('aWhen', new InstancedBufferAttribute(when, 3));
-    g.instanceCount = hits.length;
+    const inside = specks(hits.filter((h) => h[5]));
+    const outside = specks(hits.filter((h) => !h[5]));
     this.uniforms = { ...light, uAge: { value: 0 }, uTurn: { value: 0 }, uFlip: { value: 1 }, uSeed: { value: 0 } };
-    const material = (depthFunc, shares) => new ShaderMaterial({
-      uniforms: { ...this.uniforms, uShare: { value: shares } },
+    const material = (depthFunc, share) => new ShaderMaterial({
+      uniforms: { ...this.uniforms, uShare: { value: share } },
       depthFunc,
       vertexShader: /* glsl */ `
 attribute vec4 aHit;  // where, m; half its size
 attribute vec3 aWhen; // when it comes, 1 inside a nozzle, a random number
 uniform float uFront, uAge, uTurn, uFlip, uSeed, uKick;
-uniform vec2 uShare;
+uniform float uShare;
 varying vec2 vQ;
 varying vec3 vC;
 ${CAMERA_LOCAL}
@@ -108,7 +113,9 @@ void main() {
   float hot = 1.0 + 2.5 * exp(-max(since, 0.0) * 1.6);
   float gutter = 1.0 - 0.6 * uKick * (1.0 - left) * step(0.5, fract(uAge * 7.0 + aWhen.z * 13.0));
   vec3 tint = mix(vec3(0.52, 0.76, 1.0), vec3(0.78, 0.86, 1.0), fract(aWhen.z * 7.7));
-  vC = tint * hot * left * gutter * mix(uShare.x, uShare.y, aWhen.y);
+  vC = tint * hot * left * gutter * uShare;
+  // Many in a small space: most are faint, a few are bright.
+  if (aWhen.y > 0.5) vC *= 0.35 + 1.6 * pow(fract(aWhen.z * 53.9), 6.0);
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT}
@@ -129,8 +136,9 @@ void main() {
       blendSrcAlpha: ZeroFactor,
       blendDstAlpha: OneFactor,
     });
-    // In full where nothing is in front; through metal faintly, but well inside a nozzle.
-    for (const m of [new Mesh(g, material(LessEqualDepth, [0.9, 1])), new Mesh(g, material(GreaterDepth, [0.11, 0.55]))]) {
+    // In full where nothing is in front, and faintly through metal. Those in a nozzle are
+    // always in metal, so they are drawn once, whatever is in front.
+    for (const m of [new Mesh(outside, material(LessEqualDepth, 0.9)), new Mesh(outside, material(GreaterDepth, 0.11)), new Mesh(inside, material(AlwaysDepth, 0.55))]) {
       m.frustumCulled = false;
       m.renderOrder = 0.65;
       this.add(m);
