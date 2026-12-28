@@ -37,6 +37,7 @@ const PULL = 1.3; // s, a long focus pull after a tap
 // To something about as far away as what is sharp already it takes much less, down
 // to a quarter of a second. From a third further or nearer it takes all its time.
 const pullTime = (from, to) => 0.25 + (PULL - 0.25) * Math.min(1, Math.abs(Math.log(to / from)) / 0.3) ** 0.7;
+const NEARLY = 0.1; // rad, how close to the beam counts as looking along it
 const HUNT = 0.5; // s more for a long pull, in which it makes sure of the focus
 const BLIND = 2; // s with nothing sharp in view, before the focus goes back to the collision
 const GIVE = 0.35; // how much the view turns with the hand that shows how, 1 being a real finger
@@ -155,7 +156,8 @@ class App {
     // The camera drifts until someone takes hold of it.
     this.orbit.autoRotate = !calm.matches;
     this.orbit.autoRotateSpeed = 0.25;
-    this.orbit.addEventListener('start', () => { this.hold(); });
+    this.orbit.addEventListener('start', () => { this.hold(); this.grip = true; });
+    this.orbit.addEventListener('end', () => { this.grip = false; });
     this.tapping(canvas);
     this.inside.listen(canvas);
     addEventListener('pointerdown', () => { this.touched = true; }, { capture: true, once: true });
@@ -524,14 +526,36 @@ class App {
 
   stepAxis(dt) {
     const { orbit } = this;
-    if (this.xy && !this.glide && Math.hypot(orbit.getAzimuthalAngle(), orbit.getPolarAngle() - Math.PI / 2) > 0.02) this.xy = false; // turned away
+    _v.copy(this.camera.position).sub(orbit.target);
+    const off = Math.atan2(Math.hypot(_v.x, _v.y), Math.abs(_v.z)); // from the beam, on either side
+    if (this.xy && !this.glide && off > 0.02) this.xy = false; // turned away
     if (this.inside.on || this.tour.on) this.xy = false;
+    this.lineUp(off, dt);
     const to = this.xy ? 1 : 0;
     if (!to && !this.apart) return;
     const step = calm.matches || this.inside.on || !dt ? 1 : dt / 0.9;
     this.apart += Math.min(step, Math.max(-step, to - this.apart));
     this.flatten(this.apart * this.apart * (3 - 2 * this.apart), orbit.getDistance());
     if (!this.apart) this.wedge = 0;
+  }
+
+  grip = false; // a hand is on the camera
+  lined = 0; // s for which the camera has been nearly along the beam
+  strayed = true; // it has been away from there since the last time
+
+  /** A camera left nearly along the beam goes all the way. Turned away from there it
+   *  is let go, and only tried again once it has been somewhere else. */
+  lineUp(off, dt) {
+    if (off > NEARLY) this.strayed = true;
+    if (this.xy) this.strayed = false;
+    const { orbit } = this;
+    const busy = this.xy || this.glide || this.opening || this.inside.on || this.tour.on || orbit.autoRotate;
+    this.lined = !busy && this.strayed && off < NEARLY && orbit.getDistance() > 3 ? this.lined + dt : 0;
+    if (this.lined < 1 || this.grip) return;
+    const { x, y } = orbit.target;
+    this.glideTo(new Spherical(orbit.getDistance(), Math.PI / 2, this.camera.position.z > orbit.target.z ? 0 : Math.PI), new Vector3(x, y, 0), 0.6);
+    this.xy = true;
+    if (!this.apart) this.wedge = this.cut;
   }
 
   /** Back to the solid detector at once. */

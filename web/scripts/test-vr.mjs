@@ -1154,6 +1154,35 @@ const tests = {
     clean(page);
   },
 
+  async 'a camera left nearly along the beam lines up with it'() {
+    const page = await open({ motion: 'no-preference' });
+    const r = await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      app.renderer.render = () => {};
+      app.lensOn = false;
+      app.setCut(90);
+      app.hold();
+      const go = (s) => { for (let i = 0; i < Math.round(s / 0.05); i++) app.frame(app.last + 50); };
+      const stand = (deg, side = 1) => { const a = (deg * Math.PI) / 180; app.camera.position.set(14 * Math.sin(a), 0, side * 14 * Math.cos(a)); };
+      const at = () => [app.xy, app.camera.flat, Math.round(app.camera.position.length()), Math.sign(app.camera.position.z)].join();
+      const out = {};
+      go(0.1);
+      stand(9); go(3); out.wide = at();
+      stand(4); go(0.8); out.early = at();
+      go(1.5); out.there = `${at()},${app.cut},${app.camera.position.x.toFixed(3)}`;
+      stand(3); go(3); out.left = `${at()},${app.cut}`; // turned a little: it stays there
+      stand(20); go(0.1); stand(4, -1); go(2.4); out.behind = at();
+      stand(20); go(1.5);
+      app.orbit.dispatchEvent({ type: 'start' }); stand(4); go(2); out.held = at();
+      app.orbit.dispatchEvent({ type: 'end' }); go(1.2); out.released = at();
+      stand(20); go(1.5); app.orbit.autoRotate = true; app.orbit.autoRotateSpeed = 0; stand(4); go(2); out.drifting = at();
+      return out;
+    });
+    const want = { wide: 'false,0,14,1', early: 'false,0,14,1', there: 'true,1,14,1,0,0.000', left: 'false,0,14,1,90', behind: 'true,1,14,-1', held: 'false,0,14,1', released: 'true,1,14,1', drifting: 'false,0,14,1' };
+    check(JSON.stringify(r) === JSON.stringify(want), JSON.stringify(r));
+    clean(page);
+  },
+
   async 'with nothing sharp in view the focus goes back to the collision, and hunts a little'() {
     const page = await open({ motion: 'no-preference', full: true, query: '?lens' });
     await page.setViewportSize({ width: 320, height: 220 });
