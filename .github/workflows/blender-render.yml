@@ -1,9 +1,14 @@
 name: Blender render
 
 # Build the Blender scene and render every stationary camera headlessly,
-# then publish the resulting images as build artifacts. Runs on every push.
+# then publish the resulting images as build artifacts. Runs on every push,
+# except those that only touch the web page, which shares nothing with it.
 on:
   push:
+    paths-ignore:
+      - 'web/**'
+      - '.github/workflows/vr-test.yml'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 jobs:
