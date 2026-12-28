@@ -7,7 +7,7 @@
 // it takes headphones to hear it well.
 
 // The parts of a motor: turns for each turn of its shaft, and loudness.
-const PARTS = [[1, 1], [2, 0.55], [3.01, 0.4], [5.02, 0.16]];
+const PARTS = [[1, 0.8], [2, 0.6], [3.01, 0.5], [5.02, 0.2]];
 const MARK = 0.085; // how far the ring turns from one tick to the next
 const LAG = 0.022; // seconds; enough to smooth the steps between frames
 
@@ -32,8 +32,8 @@ class Motor {
   run(speed, t) {
     const pitch = this.slow + (this.fast - this.slow) * speed;
     for (const [f, ratio] of this.parts) f.setTargetAtTime(pitch * ratio, t, LAG);
-    this.housing.frequency.setTargetAtTime(pitch * 3.2, t, LAG);
-    this.level.gain.setTargetAtTime(this.gain * speed ** 0.75, t, LAG);
+    this.housing.frequency.setTargetAtTime(pitch * 4, t, LAG);
+    this.level.gain.setTargetAtTime(this.gain * speed ** 0.6, t, LAG);
   }
 }
 
@@ -42,8 +42,8 @@ export class Foley {
     this.ctx = ctx;
     this.out = new GainNode(ctx, { gain: 0 });
     this.out.connect(ctx.destination);
-    this.lens = new Motor(ctx, this.out, { slow: 260, fast: 820, gain: 0.05 });
-    this.servo = new Motor(ctx, this.out, { slow: 150, fast: 560, gain: 0.06 });
+    this.lens = new Motor(ctx, this.out, { slow: 300, fast: 860, gain: 0.075 });
+    this.servo = new Motor(ctx, this.out, { slow: 210, fast: 620, gain: 0.075 });
     // A part coming to rest against its stop: a dull tap.
     const rate = ctx.sampleRate;
     this.tap = new AudioBuffer({ length: Math.round(0.05 * rate), sampleRate: rate });
@@ -90,11 +90,11 @@ export class Foley {
     [this.lens, this.servo].forEach((motor, i) => {
       const was = this.moving[i];
       if (now[i] || was) motor.run(now[i], t);
-      if (was && !now[i]) this.hit(this.tap, t + 0.02, 0.09, 1 - 0.3 * i);
+      if (was && !now[i]) this.hit(this.tap, t + 0.02, 0.16, 1 - 0.3 * i);
     });
     this.turned += now[0] * Math.min(0.1, Math.max(0, t - this.before));
     this.before = t;
-    if (this.turned > MARK) { this.turned %= MARK; this.hit(this.tick, t, 0.11, 0.96 + 0.08 * Math.random()); }
+    if (this.turned > MARK) { this.turned %= MARK; this.hit(this.tick, t, 0.2, 0.96 + 0.08 * Math.random()); }
     this.moving = now;
   }
 }
