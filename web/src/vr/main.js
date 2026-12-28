@@ -85,7 +85,6 @@ class App {
       loadDetector(BASE, (f) => { $('status').textContent = `Loading ${Math.round(f * 100)} %`; }),
       document.fonts.load('500 21px Inter'),
       document.fonts.load('400 19px "IBM Plex Mono"'),
-      document.fonts.load('400 34px Inter'),
       document.fonts.load('400 64px "STIX Two Math"', '𝜇'),
     ]);
     // The collaboration's mark, for the panel. Nothing depends on it.
@@ -173,7 +172,6 @@ class App {
     this.lens.prepare(this.renderer);
     this.inside.on = true;
     this.inside.update(0);
-    this.draw(false);
     this.draw(this.lensOn);
     this.inside.on = false;
     this.focus = calm.matches ? 0 : 4;
@@ -202,6 +200,7 @@ class App {
     $('file').onchange = (e) => this.openFiles([...e.target.files]).finally(() => { e.target.value = ''; });
     $('explore').onclick = () => this.tour.start();
     $('i-end').onclick = () => this.inside.leave();
+    $('i-more').onclick = () => this.inside.more();
     $('t-back').onclick = () => this.tour.go(this.tour.i - 1);
     $('t-play').onclick = () => this.tour.play();
     $('t-next').onclick = () => this.tour.go(this.tour.i + 1);
