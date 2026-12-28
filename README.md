@@ -553,8 +553,8 @@ interaction point with a flash, and the particles they made fly out. Where the d
 asks for less motion, the collision is there at once, without beams or flash.
 
 Pale specks come with the beams: beam-induced background, drawn at random for each
-collision (`web/src/vr/bib.js`). It showers in the nozzles and leaves soft hits in the
-detector, most of them in the electromagnetic calorimeter and fewer further out. It
+collision (`web/src/vr/bib.js`). Most of it showers in the nozzles. What leaks out leaves
+soft hits in the detector, most of them in the electromagnetic calorimeter and fewer further out. It
 fades within four seconds and the reconstructed event stays. It is an illustration and
 not a simulation.
 

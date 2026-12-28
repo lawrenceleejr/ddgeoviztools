@@ -118,7 +118,7 @@ const tests = {
     const page = await open({ full: true });
     // For the seconds that the background shows there is a little more to draw.
     const busy = await page.evaluate(() => { app.renderer.setAnimationLoop(null); app.showCurrent(); for (let k = 1; k < 9; k++) app.frame(app.last + 50); return { ...app.renderer.info.render, bib: app.bib.visible }; });
-    check(busy.bib && busy.calls >= 10 && busy.calls <= 11 && busy.triangles < 220000, `with background: ${JSON.stringify(busy)}`);
+    check(busy.bib && busy.calls >= 10 && busy.calls <= 12 && busy.triangles < 220000, `with background: ${JSON.stringify(busy)}`);
     await page.evaluate(() => { for (let k = 0; k < 100; k++) { app.last += 50; app.event && app.events[app.eventIndex].view.update(0.05); } app.frame(app.last + 50); });
     const r = await page.evaluate(() => ({ ...app.renderer.info.render, err: document.getElementById('error').textContent }));
     check(r.calls <= 9, `${r.calls} draw calls`);
@@ -392,14 +392,14 @@ const tests = {
     const r = await page.evaluate(() => {
       app.renderer.setAnimationLoop(null);
       app.setCut(90);
-      const { aHit, aWhen } = app.bib.children[0].geometry.attributes;
-      const hits = Array.from({ length: aHit.count }, (_, i) => ({ r: Math.hypot(aHit.getX(i), aHit.getY(i)), z: Math.abs(aHit.getZ(i)), at: aWhen.getX(i), nozzle: aWhen.getY(i) }));
+      const hits = [...new Set(app.bib.children.map((m) => m.geometry))].flatMap(({ attributes: { aHit, aWhen } }) => Array.from({ length: aHit.count }, (_, i) => ({ r: Math.hypot(aHit.getX(i), aHit.getY(i)), z: Math.abs(aHit.getZ(i)), at: aWhen.getX(i), nozzle: aWhen.getY(i) })));
       const [inside, out] = [hits.filter((h) => h.nozzle), hits.filter((h) => !h.nozzle)];
       const barrel = out.filter((h) => h.r > 1.85 && h.r < 2.13 && h.z < 2.31);
       const endcap = out.filter((h) => h.z > 2.31 && h.z < 2.58 && h.r < 2.1);
       const ring = (a, b) => endcap.filter((h) => h.r >= a && h.r < b).length / (b * b - a * a); // per area
       const all = {
         nozzle: inside.length,
+        others: out.length,
         stray: inside.filter((h) => h.z > 5.95 || h.r > (h.z < 1 ? 0.01 + 0.177 * (h.z - 0.06) : 0.176 + 0.0756 * (h.z - 1))).length,
         ecal: (barrel.length + endcap.length) / out.length,
         depth: [barrel.filter((h) => h.r < 1.95).length, barrel.filter((h) => h.r > 2.03).length],
@@ -420,7 +420,7 @@ const tests = {
       return { all, seen, again, off: go(0.3).bib };
     });
     const { all, seen } = r;
-    check(all.nozzle > 2000 && !all.stray && all.before > 0.9, `nozzles: ${JSON.stringify(all)}`);
+    check(all.nozzle > all.others && !all.stray && all.before > 0.9, `nozzles: ${JSON.stringify(all)}`);
     check(all.ecal > 0.8 && all.depth[0] > 8 * all.depth[1] && all.area[0] > 3 * all.area[1] && all.area[1] > 3 * all.area[2], `where it lands: ${JSON.stringify(all)}`);
     check(all.early > 0.95, `later than the products of the collision: ${JSON.stringify(all)}`);
     check(seen[0].t < 0 && seen[0].bib && seen[1].bib && !seen[2].bib && seen[2].event && seen[2].t < 5, `when: ${JSON.stringify(seen)}`);
