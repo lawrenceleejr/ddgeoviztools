@@ -1,8 +1,8 @@
-// A collision event: tracks and neutral particles as thin tubes, calorimeter
+// A collision event: tracks and neutral particles as thin wires, calorimeter
 // hits as cubes whose volume is proportional to energy. Three draw calls.
 import {
   BufferGeometry, BufferAttribute, InstancedBufferGeometry, InstancedBufferAttribute,
-  BoxGeometry, Mesh, ShaderMaterial, Group, Vector3, GreaterDepth,
+  BoxGeometry, Mesh, ShaderMaterial, Group, Vector3, GreaterDepth, DoubleSide,
 } from 'three';
 import { light, LIGHT, CAMERA_LOCAL } from './light.js';
 
@@ -12,7 +12,7 @@ const SPEED = 6; // m/s of the front that draws the event outward from the colli
 const LEAD = 0.6; // s that the beams take to arrive, from 9 m away
 // Time itself slows down towards the collision, so all that moves stays in step.
 const front = (t) => (t < 0 ? SPEED * t - 15 * t * t : SPEED * t);
-const SIDES = 6;
+const BEND = 0.045; // rad, the most that a track turns from one point to the next
 const CUBE_1GEV = 0.055; // edge of a 1 GeV hit, m
 
 const rgb = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
@@ -32,13 +32,13 @@ export function parseEvent(json) {
     if (pts.length < 2) continue;
     tracks++;
     const c = t.charge > 0 ? COLORS.positive : t.charge < 0 ? COLORS.negative : COLORS.neutral;
-    lines.push({ pts: thin(pts), color: rgb(c), radius: 0.003 });
+    lines.push({ ...smooth(pts), color: rgb(c), radius: 0.003 });
   }
   for (const p of list('mc_particles')) {
     // Charged truth particles already appear as tracks.
     if (p?.charge || !isPoint(p?.vertex) || !isPoint(p?.end_vertex)) continue;
     const pts = [m(p.vertex), m(p.end_vertex)];
-    if (pts[0].distanceTo(pts[1]) > 1e-4) lines.push({ pts, color: rgb(COLORS.neutral), radius: 0.0018 });
+    if (pts[0].distanceTo(pts[1]) > 1e-4) lines.push({ ...smooth(pts), color: rgb(COLORS.neutral), radius: 0.0018 });
   }
   const hits = list('calo_hits')
     .filter((h) => isPoint(h?.position) && h.energy_gev > 0)
@@ -55,19 +55,42 @@ export function parseEvent(json) {
   };
 }
 
-/** Drop points until the line would bend more than ~6° or move 0.5 mm. */
-function thin(pts) {
-  const out = [pts[0]];
-  const a = new Vector3();
-  const b = new Vector3();
-  for (let i = 1; i < pts.length - 1; i++) {
-    a.subVectors(pts[i], out.at(-1));
-    b.subVectors(pts[i + 1], pts[i]);
-    if (a.lengthSq() < 1e-10) continue;
-    if (a.angleTo(b) > 0.1 || a.length() > 0.25) out.push(pts[i]);
+/** A file has a point every few centimetres, up to 7° apart where a track curls. Lead a
+ *  curve through them, with more points where it bends and fewer where it is straight.
+ *  Returns the points and the direction at each. */
+function smooth(from) {
+  const p = from.filter((q, i) => !i || q.distanceToSquared(from[i - 1]) > 1e-10);
+  if (p.length < 2) return { pts: from.slice(0, 2), dirs: [new Vector3(0, 0, 1), new Vector3(0, 0, 1)] };
+  const last = p.length - 1;
+  const chord = p.slice(1).map((q, i) => new Vector3().subVectors(q, p[i]));
+  const size = chord.map((c) => c.length());
+  chord.forEach((c, i) => c.divideScalar(size[i]));
+  // The direction at a point is that of the circle through it and its neighbours.
+  const dir = p.map((_, i) => {
+    if (i === 0 || i === last) return null;
+    return new Vector3().addScaledVector(chord[i - 1], size[i]).addScaledVector(chord[i], size[i - 1]).normalize();
+  });
+  const end = (c, d) => (d ? c.clone().multiplyScalar(2 * c.dot(d)).sub(d) : c.clone()); // that circle again
+  dir[0] = end(chord[0], dir[1]);
+  dir[last] = end(chord[last - 1], last > 1 ? dir[last - 1] : null);
+  const pts = [p[0]];
+  const dirs = [dir[0]];
+  for (let i = 0; i < last; i++) {
+    const [a, b, u, v, l] = [p[i], p[i + 1], dir[i], dir[i + 1], size[i]];
+    const n = Math.min(24, Math.ceil(u.angleTo(v) / BEND)) || 1;
+    for (let k = 1; k <= n; k++) {
+      const t = k / n;
+      const w = 1 - t;
+      const at = k === n ? b : new Vector3().addScaledVector(a, w * w * (1 + 2 * t)).addScaledVector(b, t * t * (3 - 2 * t))
+        .addScaledVector(u, l * t * w * w).addScaledVector(v, -l * t * t * w);
+      const d = k === n ? v : new Vector3().addScaledVector(b, 6 * t * w / l).addScaledVector(a, -6 * t * w / l)
+        .addScaledVector(u, w * (1 - 3 * t)).addScaledVector(v, t * (3 * t - 2)).normalize();
+      // Straight on: the point before this one is not needed.
+      const m = pts.length - 1;
+      if (m > 0 && dirs[m - 1].angleTo(d) < BEND && pts[m - 1].distanceTo(at) < 0.25) { pts[m] = at; dirs[m] = d; } else { pts.push(at); dirs.push(d); }
+    }
   }
-  out.push(pts.at(-1));
-  return out;
+  return { pts, dirs };
 }
 
 // Polished metal that mirrors where it is. A reflection either leaves through
@@ -103,15 +126,16 @@ vec3 metal(vec3 p, vec3 n, vec3 v, vec3 tint, float rough, float sh) {
   return c;
 }`;
 
-const TUBE_VERT = /* glsl */ `
-attribute vec3 aSide;
+// A wire is a strip that faces the eye, shaded across as if it were round: a sixth of
+// the triangles of a tube, so there can be enough of them for a smooth curve.
+const WIRE_VERT = /* glsl */ `
 attribute vec3 aAxis;
 attribute vec3 aColor;
-attribute vec2 aArc; // path length from the collision, radius
+attribute vec3 aArc; // path length from the collision, radius, which edge
 uniform mat4 uToLight;
 uniform highp sampler2DShadow uShadow;
-varying vec3 vP, vEye, vN, vColor;
-varying float vArc, vSh, vThin;
+varying vec3 vP, vEye, vSide, vAxis, vGlint, vColor;
+varying float vArc, vAcross, vSh, vThin;
 ${CAMERA_LOCAL}
 const vec3 LAMP = vec3(0.56036, 0.66042, 0.50032);
 void main() {
@@ -120,54 +144,69 @@ void main() {
   float far = -(modelViewMatrix * vec4(position, 1.0)).z / length(modelMatrix[0].xyz);
   // Fine as a hair at the collision, where they crowd, and full by 1.4 m out.
   float taper = mix(0.28, 1.0, min(length(position) / 1.4, 1.0));
-  vP = position + aSide * max(aArc.y, far * 0.0012) * taper;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
   vEye = cameraLocal();
+  vec3 v = normalize(vEye - position);
+  vec3 side = cross(aAxis, v);
+  float across = length(side);
+  // Seen exactly end on, any side will do.
+  vSide = across > 1e-4 ? side / across : normalize(cross(aAxis, abs(aAxis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  vAcross = aArc.z;
+  vAxis = aAxis;
+  vP = position + vSide * aArc.z * max(aArc.y, far * 0.0012) * taper;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
   // A wire two pixels wide has no room for a highlight: it would break into
   // beads. Shade it as a whole, with the normal that carries the highlight.
   vThin = smoothstep(3.0, 1.4, aArc.y / (far * 0.0012));
-  vec3 h = normalize(vEye - position) + LAMP;
-  h = normalize(h - aAxis * dot(h, aAxis) + 1e-5);
-  vN = mix(aSide, h, vThin);
+  vec3 h = v + LAMP;
+  vGlint = normalize(h - aAxis * dot(h, aAxis) + 1e-5);
   vColor = aColor;
   vArc = aArc.x;
   vSh = texture(uShadow, (uToLight * vec4(position, 1.0)).xyz - vec3(0.0, 0.0, 0.0015));
 }`;
+const ROUND = /* glsl */ `
+varying vec3 vP, vEye, vSide, vAxis, vGlint, vColor;
+varying float vArc, vAcross, vSh, vThin;
+vec3 round_(vec3 v) {
+  vec3 front = normalize(v - vAxis * dot(v, vAxis) / dot(vAxis, vAxis) + 1e-5);
+  float x = clamp(vAcross, -1.0, 1.0) * 0.96;
+  return normalize(normalize(vSide) * x + front * sqrt(1.0 - x * x));
+}`;
 
-const TUBE = new ShaderMaterial({
+const WIRE = new ShaderMaterial({
   uniforms: light,
-  vertexShader: TUBE_VERT,
+  vertexShader: WIRE_VERT,
   fragmentShader: /* glsl */ `
 ${METAL}
-varying vec3 vP, vEye, vN, vColor;
-varying float vArc, vSh, vThin;
+${ROUND}
 void main() {
   if (vArc > uFront) discard;
   vec3 v = normalize(vEye - vP);
-  vec3 c = metal(vP, normalize(vN), v, vColor, mix(0.24, 0.45, vThin), vSh) * mix(1.0, 0.62, vThin);
+  vec3 n = normalize(mix(round_(v), vGlint, vThin));
+  vec3 c = metal(vP, n, v, vColor, mix(0.24, 0.45, vThin), vSh) * mix(1.0, 0.62, vThin);
   // The growing tip is still hot.
   c += vec3(1.0, 0.82, 0.60) * 1.6 * exp((vArc - uFront) * 3.5);
   gl_FragColor = vec4(expose(c + haze(vEye, vP)), 1.0);
 }`,
+  side: DoubleSide, // where a wire turns towards the eye the strip crosses over
 });
 
 // Where a tracker module hides a track, a faint line carries on: a gap would
 // read as a broken track.
 const HIDDEN = new ShaderMaterial({
   uniforms: light,
-  vertexShader: TUBE_VERT,
+  vertexShader: WIRE_VERT,
   fragmentShader: /* glsl */ `
 uniform float uFront, uPost;
-varying vec3 vN, vColor;
-varying float vArc;
+${ROUND}
 void main() {
   if (vArc > uFront) discard;
-  gl_FragColor = vec4(vColor * (0.50 + 0.2 * vN.y), 0.24);
+  gl_FragColor = vec4(vColor * (0.50 + 0.2 * mix(round_(normalize(vEye - vP)), vGlint, vThin).y), 0.24);
   #include <colorspace_fragment>
 }`,
   transparent: true,
   depthWrite: false,
   depthFunc: GreaterDepth,
+  side: DoubleSide,
 });
 
 const CUBE = new ShaderMaterial({
@@ -218,65 +257,45 @@ export class EventView extends Group {
     this.event = event;
     this.reach = 0;
     if (event.lines.length) {
-      const tubes = this.tubes(event.lines);
-      this.add(tubes, new Mesh(tubes.geometry, HIDDEN));
+      const wires = this.wires(event.lines);
+      this.add(wires, new Mesh(wires.geometry, HIDDEN));
     }
     if (event.hits.length) this.add(this.cubes(event.hits));
     for (const c of this.children) c.frustumCulled = false;
   }
 
-  tubes(lines) {
-    const pos = [];
-    const side = [];
-    const axis = [];
-    const color = [];
-    const arc = [];
+  wires(lines) {
+    const n = lines.reduce((sum, l) => sum + l.pts.length, 0);
+    const pos = new Float32Array(n * 6);
+    const axis = new Float32Array(n * 6);
+    const color = new Float32Array(n * 6);
+    const arc = new Float32Array(n * 6);
     const index = [];
-    const t = new Vector3();
-    const prev = new Vector3();
-    const nrm = new Vector3();
-    const bin = new Vector3();
-    const v = new Vector3();
-    for (const { pts, color: c, radius } of lines) {
-      const first = pos.length / 3;
+    let at = 0; // vertices so far
+    for (const { pts, dirs, color: c, radius } of lines) {
       let s = 0;
       for (let i = 0; i < pts.length; i++) {
-        t.subVectors(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)]).normalize();
-        if (i === 0) nrm.set(Math.abs(t.y) < 0.9 ? 0 : 1, Math.abs(t.y) < 0.9 ? 1 : 0, 0);
-        else { s += pts[i].distanceTo(pts[i - 1]); }
-        // Carry the frame along by projecting it off the new tangent.
-        nrm.addScaledVector(t, -nrm.dot(t));
-        if (nrm.lengthSq() < 1e-8) nrm.crossVectors(t, prev);
-        nrm.normalize();
-        bin.crossVectors(t, nrm);
-        for (let k = 0; k < SIDES; k++) {
-          const a = (k / SIDES) * Math.PI * 2;
-          v.copy(nrm).multiplyScalar(Math.cos(a)).addScaledVector(bin, Math.sin(a));
-          pos.push(pts[i].x, pts[i].y, pts[i].z);
-          side.push(v.x, v.y, v.z);
-          axis.push(t.x, t.y, t.z);
-          color.push(c[0], c[1], c[2]);
-          arc.push(s, radius);
-        }
-        prev.copy(t);
         if (i) {
-          const q = first + i * SIDES;
-          for (let k = 0; k < SIDES; k++) {
-            const k1 = (k + 1) % SIDES;
-            index.push(q - SIDES + k, q - SIDES + k1, q + k, q + k, q - SIDES + k1, q + k1);
-          }
+          s += pts[i].distanceTo(pts[i - 1]);
+          index.push(at - 2, at - 1, at, at, at - 1, at + 1);
+        }
+        for (const edge of [-1, 1]) {
+          pts[i].toArray(pos, at * 3);
+          dirs[i].toArray(axis, at * 3);
+          color.set(c, at * 3);
+          arc.set([s, radius, edge], at * 3);
+          at++;
         }
       }
       this.reach = Math.max(this.reach, s);
     }
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-    g.setAttribute('aSide', new BufferAttribute(new Float32Array(side), 3));
-    g.setAttribute('aAxis', new BufferAttribute(new Float32Array(axis), 3));
-    g.setAttribute('aColor', new BufferAttribute(new Float32Array(color), 3));
-    g.setAttribute('aArc', new BufferAttribute(new Float32Array(arc), 2));
+    g.setAttribute('position', new BufferAttribute(pos, 3));
+    g.setAttribute('aAxis', new BufferAttribute(axis, 3));
+    g.setAttribute('aColor', new BufferAttribute(color, 3));
+    g.setAttribute('aArc', new BufferAttribute(arc, 3));
     g.setIndex(index);
-    return new Mesh(g, TUBE);
+    return new Mesh(g, WIRE);
   }
 
   cubes(hits) {
