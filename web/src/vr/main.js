@@ -613,7 +613,7 @@ class App {
     if (dt) this.sounds(dt, !!session);
   }
 
-  /** Let the camera be heard: the ring for focus and zoom, the servo for a move of its own. */
+  /** Let the camera be heard: the motor in the lens for focus and zoom, the servo for a move of its own. */
   sounds(dt, away) {
     const now = [Math.log(this.orbit.getDistance()), this.orbit.getAzimuthalAngle(), this.orbit.getPolarAngle()];
     const [zoom, turn, tilt] = now.map((v, i) => Math.abs(v - (this.stood?.[i] ?? v)));
@@ -623,7 +623,7 @@ class App {
     const own = !!this.glide || this.gliding; // its last step counts
     this.gliding = !!this.glide;
     const servo = own && !calm.matches ? (zoom + Math.min(turn, 2 * Math.PI - turn) + tilt) / dt : 0;
-    if (away) foley.move(0, 0, dt); else foley.move(this.ring + (own ? 0 : (0.8 * zoom) / dt), servo, dt);
+    if (away) foley.move(0, 0); else foley.move(this.ring + (own ? 0 : (0.8 * zoom) / dt), servo);
   }
 
   draw(lens, dt = 0) {
