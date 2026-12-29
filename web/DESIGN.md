@@ -28,8 +28,9 @@ draw twice, 90 times a second.
   rose gold for positive, platinum for negative, silver for neutral, champagne
   for hits (volume ∝ energy). A hidden stretch of track is drawn faint, because
   a gap would read as a break. Labels are one size of type in one column, with a
-  hairline to each part; vertex and beam pipe appear only up close. The panel is text;
-  only the buttons pressed repeatedly (previous, next, pause) have an outline.
+  hairline to each part; vertex and beam pipe appear only up close. The panel is text
+  on one slab with round corners and a lit upper edge; a button has a faint ground, the
+  choice in force a brighter one, and what is pointed at lights up.
 - **The USMCC mark** (`public/vr/usmcc.png`) is the collaboration's own white
   logo from muoncollider.us/resources, with its empty margin trimmed. It is on the
   page and the panel.
@@ -116,7 +117,8 @@ draw twice, 90 times a second.
   the trigger, the grip or a pinch. By itself it stands clear of a table-top model.
   Over passthrough there is only the table-top scale. It opens with the upper half off
   and the cut 0.305 m under the user's eyes, measured when the session starts and again
-  by **Recentre**, so it is right for someone sitting, too.
+  by **Recenter**, so it is right for someone sitting, too. The model is 0.8 m away, within
+  reach without a step out of the headset's boundary.
 
 Budgets, checked by `npm run vr:test`: at most 9 draw calls and 200 k triangles
 a view, and under 2 ms of script a frame. The emulator (Meta's IWER) covers

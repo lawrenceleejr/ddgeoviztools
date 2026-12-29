@@ -165,7 +165,7 @@ const tests = {
     near(start.x, 9.5, 0.1, 'x'); near(start.z, 4, 0.1, 'z'); near(start.y, 1.7, 0.1, 'eye height');
     check((start.fx * -9.5 + start.fz * -4) / Math.hypot(9.5, 4) > 0.98, 'not facing the detector');
     if (shots) await page.screenshot({ path: `${shots}/life.png` });
-    // The headset's own recentre gesture.
+    // The headset's own recenter gesture.
     const again = await page.evaluate(async () => {
       xrd.position.set(-0.5, 1.6, 0.9); xrd.quaternion.set(0, 0, 0, 1);
       await t.frames();
@@ -173,7 +173,7 @@ const tests = {
       await t.frames();
       return t.eye();
     });
-    near(again.x, 9.5, 0.1, 'x after recentre'); near(again.z, 4, 0.1, 'z after recentre');
+    near(again.x, 9.5, 0.1, 'x after recenter'); near(again.z, 4, 0.1, 'z after recenter');
     clean(page);
   },
 
@@ -804,7 +804,7 @@ const tests = {
         R.position.set(0.2, 1.5, -0.1); await t.frames();
         R.updateButtonValue('squeeze', 0); await t.frames();
         out.lift = at()[13] - a[13];
-        // Recentre brings it back in front.
+        // Recenter brings it back in front.
         app.place(app.scaleName);
         out.again = Math.abs(at()[13] - a[13]);
         xrd.controllers.left.updateAxes('thumbstick', 0, -1); await t.frames(6); xrd.controllers.left.updateAxes('thumbstick', 0, 0); await t.frames();

@@ -1,9 +1,9 @@
 // The in-headset panel: text only, one canvas texture that is redrawn when
-// something changes and never otherwise. Hover moves a separate thin rule, so
-// pointing around costs no texture upload.
+// something changes and never otherwise. What is pointed at lights up by a shape of
+// its own, so pointing around costs no texture upload.
 import {
   CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Raycaster, Vector3, Matrix4,
-  LinearMipmapLinearFilter, DoubleSide, Shape, ShapeGeometry,
+  LinearMipmapLinearFilter, DoubleSide, Shape, ShapeGeometry, BufferGeometry, BufferAttribute,
 } from 'three';
 import { COLORS } from './event.js';
 import { SPEAKER } from './music.js';
@@ -12,7 +12,10 @@ import { drawFormula } from './quanta.js';
 
 const TOTAL = STOPS.length;
 const W = 560;
-const H = 688;
+const H = 744;
+const L = 36; // margin
+const ROUND = 34; // corners of the panel
+const FOOT = H - 54; // where the words of the last row of buttons stand
 const DPR = 2;
 const M = 0.001; // metres per canvas unit
 const INK = '#f5eee6';
@@ -25,6 +28,30 @@ const REST = 0.4; // opacity of the bar when nobody points at it
 function pill(w, h) {
   const r = h / 2;
   return new Shape().moveTo(-w / 2 + r, -r).lineTo(w / 2 - r, -r).absarc(w / 2 - r, 0, r, -Math.PI / 2, Math.PI / 2).lineTo(-w / 2 + r, r).absarc(-w / 2 + r, 0, r, Math.PI / 2, 1.5 * Math.PI);
+}
+
+const CORNER = 8; // steps in a rounded corner
+
+/** A rectangle with rounded corners whose size can change without new buffers. */
+class Rounded extends BufferGeometry {
+  constructor() {
+    super();
+    const n = 4 * (CORNER + 1);
+    this.setAttribute('position', new BufferAttribute(new Float32Array((n + 1) * 3), 3));
+    this.setIndex(Array.from({ length: n }, (_, i) => [0, i + 1, ((i + 1) % n) + 1]).flat());
+  }
+
+  size(w, h, r) {
+    const { position } = this.attributes;
+    for (let k = 0, i = 1; k < 4; k++) {
+      const [x, y] = [[1, 1], [-1, 1], [-1, -1], [1, -1]][k];
+      for (let j = 0; j <= CORNER; j++, i++) {
+        const a = ((k + j / CORNER) * Math.PI) / 2;
+        position.setXY(i, x * (w / 2 - r) + r * Math.cos(a), y * (h / 2 - r) + r * Math.sin(a));
+      }
+    }
+    position.needsUpdate = true;
+  }
 }
 
 export class Panel extends Group {
@@ -40,9 +67,10 @@ export class Panel extends Group {
     this.tex.colorSpace = 'srgb';
     this.tex.minFilter = LinearMipmapLinearFilter;
     this.tex.anisotropy = 4;
-    this.face = new Mesh(new PlaneGeometry(W * M, H * M), new MeshBasicMaterial({ map: this.tex, side: DoubleSide }));
-    this.rule = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: 0xffffff }));
-    this.rule.visible = false;
+    this.face = new Mesh(new PlaneGeometry(W * M, H * M), new MeshBasicMaterial({ map: this.tex, side: DoubleSide, alphaTest: 0.02 }));
+    this.glow = new Mesh(new Rounded(), new MeshBasicMaterial({ color: 0xffffff, opacity: 0.13, depthWrite: false }));
+    this.glow.frustumCulled = false;
+    this.glow.visible = false;
 
     // Frame rate has its own tiny texture; it changes once a second.
     this.fpsCanvas = document.createElement('canvas');
@@ -51,8 +79,8 @@ export class Panel extends Group {
     this.fpsTex = new CanvasTexture(this.fpsCanvas);
     this.fpsTex.colorSpace = 'srgb';
     this.fps = new Mesh(new PlaneGeometry(128 * M, 24 * M), new MeshBasicMaterial({ map: this.fpsTex }));
-    this.fps.position.set((W / 2 - 96) * M, (-H / 2 + 28) * M, 0.0008);
-    this.add(this.face, this.rule, this.fps);
+    this.fps.position.set((W / 2 - L - 61) * M, (H / 2 - FOOT + 5) * M, 0.0008);
+    this.add(this.face, this.glow, this.fps);
     // The bar under it is a handle, as windows have in a headset.
     this.bar = new Mesh(new ShapeGeometry(pill(0.15, 0.011), 8), new MeshBasicMaterial({ color: 0xf5eee6, opacity: REST, side: DoubleSide }));
     this.bar.position.set(0, (-H / 2 - 26) * M, 0);
@@ -70,10 +98,19 @@ export class Panel extends Group {
     const { app } = this;
     const c = this.canvas.getContext('2d');
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
-    c.fillStyle = '#101011';
-    c.fillRect(0, 0, W, H);
+    c.clearRect(0, 0, W, H);
+    // A slab of matte glass: a little lighter towards the top, with a bright upper edge.
+    const down = (stops) => { const g = c.createLinearGradient(0, 0, 0, H); stops.forEach((v, k) => g.addColorStop(k / (stops.length - 1), v)); return g; };
+    c.beginPath();
+    c.roundRect(1, 1, W - 2, H - 2, ROUND);
+    c.fillStyle = down(['#1d1c1c', '#141414', '#101011']);
+    c.fill();
+    c.beginPath();
+    c.roundRect(1.75, 1.75, W - 3.5, H - 3.5, ROUND - 0.75);
+    c.lineWidth = 1.5;
+    c.strokeStyle = down(['rgba(255,244,230,0.42)', 'rgba(255,244,230,0.14)', 'rgba(255,244,230,0.10)']);
+    c.stroke();
     this.targets = [];
-    const L = 32;
     const text = (s, x, y, { size = 20, color = INK, font = SANS, weight = 400, align = 'left' } = {}) => {
       c.font = `${weight} ${size}px ${font}`;
       c.fillStyle = color;
@@ -82,82 +119,93 @@ export class Panel extends Group {
       c.fillText(s, x, y);
       return c.measureText(s).width;
     };
-    const button = (id, s, x, y, run, { on = true, w = 0, box = false } = {}) => {
-      // An outlined button starts at x and has its words in the middle.
+    /** Words to press. `x`: where they start, or for a `box`, of width `w`, where that does.
+     *  `lit`: the choice that is in force. `swatch`: a colour in front of them. */
+    const button = (id, s, x, y, run, { on = true, w = 0, box = false, lit = false, swatch = null } = {}) => {
       c.font = `500 21px ${SANS}`;
-      if (box) { const edge = x; x += (w - c.measureText(s).width) / 2; box = [edge, w]; }
-      const tw = text(s, x, y, { color: on ? INK : DIM, size: 21, weight: 500 });
-      if (box) {
-        this.targets.push({ id, x: box[0], y: y - 32, w: box[1], h: 46, run, line: [x, y + 8, tw] });
-        c.strokeStyle = on ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.16)';
-        c.lineWidth = 1;
+      const tw = c.measureText(s).width;
+      const pad = 13;
+      const wide = box ? w : (w || tw) + 2 * pad;
+      const left = box ? x : x - pad;
+      const mark = [left, y - 27, wide, 40, 13]; // what lights up
+      if (box || lit) {
         c.beginPath();
-        c.roundRect(box[0] + 0.5, y - 30.5, box[1] - 1, 45, 8);
-        c.stroke();
-        return;
+        c.roundRect(...mark);
+        c.fillStyle = lit ? 'rgba(255,244,230,0.17)' : `rgba(255,244,230,${on ? 0.09 : 0.03})`;
+        c.fill();
       }
-      const width = w || tw;
-      this.targets.push({ id, x: x - 10, y: y - 32, w: width + 20, h: 46, run, line: [x, y + 8, tw] });
+      if (swatch) {
+        c.beginPath();
+        c.roundRect(x + 0.75, y - 14.25, 13.5, 13.5, 4);
+        c.fillStyle = c.strokeStyle = swatch;
+        c.lineWidth = 1.5;
+        c.globalAlpha = on ? 1 : 0.45;
+        if (on) c.fill();
+        c.stroke(); // hollow: not shown
+        c.globalAlpha = 1;
+      }
+      text(s, box ? x + (w - tw) / 2 : x + (swatch ? 26 : 0), y, { color: on ? INK : DIM, size: 21, weight: 500 });
+      this.targets.push({ id, x: left, y: y - 31, w: wide, h: 48, run, mark });
     };
-    const rule = (y) => { c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(L, y, W - 2 * L, 1); };
+    const rule = (y) => { c.fillStyle = 'rgba(255,244,230,0.12)'; c.fillRect(L, y, W - 2 * L, 1); };
 
     if (app.tour?.on) { this.drawTour(c, text, button, rule); return; }
     if (app.inside.immerse.on) { this.drawInside(c, text, button, rule); return; }
     const ev = app.event;
     if (ev) {
-      text(`Event ${app.eventIndex + 1} of ${app.events.length}`, L, 52, { size: 28, weight: 500 });
-      text(app.eventName, W - L, 52, { size: 15, color: DIM, align: 'right' });
+      text(`Event ${app.eventIndex + 1} of ${app.events.length}`, L, 60, { size: 28, weight: 500 });
+      text(app.eventName, W - L, 60, { size: 15, color: DIM, align: 'right' });
       let x = L;
       const stat = (n, unit, color) => {
-        x += text(String(n), x, 88, { size: 19, font: MONO, color }) + 7;
-        x += text(unit, x, 88, { size: 17, color: DIM }) + 22;
+        x += text(String(n), x, 96, { size: 19, font: MONO, color }) + 7;
+        x += text(unit, x, 96, { size: 17, color: DIM }) + 22;
       };
       stat(ev.tracks, 'tracks', INK);
       stat(ev.hits.length, 'hits', COLORS.hit);
       stat(ev.energy.toFixed(0), 'GeV', COLORS.hit);
-      text(ev.title.slice(0, 26), W - L, 88, { size: 17, align: 'right' });
+      text(ev.title.slice(0, 26), W - L, 96, { size: 17, align: 'right' });
       x = L;
       for (const [s, color] of [['positive', COLORS.positive], ['negative', COLORS.negative], ['neutral', COLORS.neutral]]) {
-        x += text(s, x, 114, { size: 16, color }) + 16;
+        x += text(s, x, 124, { size: 16, color }) + 16;
       }
-      button('prev', '‹ Previous', L, 158, () => app.stepEvent(-1), { box: true, w: 136 });
-      button('next', 'Next ›', L + 146, 158, () => app.stepEvent(1), { box: true, w: 100 });
-      button('tour', 'Explore MAIA', L + 330, 158, () => app.tour.start());
+      button('prev', '‹ Previous', L, 172, () => app.stepEvent(-1), { box: true, w: 132 });
+      button('next', 'Next ›', L + 142, 172, () => app.stepEvent(1), { box: true, w: 104 });
+      button('tour', 'Explore MAIA', W - L - 168, 172, () => app.tour.start(), { box: true, w: 168 });
     } else {
-      text('No event loaded', L, 52, { size: 28, weight: 500, color: DIM });
+      text('No event loaded', L, 60, { size: 28, weight: 500, color: DIM });
     }
-    rule(182);
+    rule(204);
 
     const row = (title, y, options) => {
       text(title, L, y, { size: 16, color: DIM });
-      let x = 132;
-      for (const [id, s, on, run] of options) {
-        button(id, s, x, y, run, { on });
+      let x = 138;
+      for (const [id, s, lit, run] of options) {
+        button(id, s, x, y, run, { on: lit !== false, lit: lit === true });
         c.font = `500 21px ${SANS}`;
         x += c.measureText(s).width + 28;
       }
     };
-    row('Cutaway', 222, [0, 45, 90, 135, 180].map((d) => [`cut${d}`, `${d}°`, app.cut === d, () => app.setCut(d)]));
-    row('Scale', 270, [
+    row('Cutaway', 244, [0, 45, 90, 135, 180].map((d) => [`cut${d}`, `${d}°`, app.cut === d, () => app.setCut(d)]));
+    row('Scale', 292, [
       // Over your own room there is only the model: at its real size it would run through the walls.
       ...(app.roomy ? [] : [['life', 'Life-size', app.scaleName === 'life', () => app.place('life')]]),
       ['table', 'Table-top 1:10', app.scaleName === 'table', () => app.place('table')],
       ['micro', 'Collision', false, () => app.inside.immerse.toggle(true)],
     ]);
     const { wanted, volume } = app.music ?? { volume: 0 };
-    row('Music', 318, [
-      ['music', '      ', true, () => app.music.toggle()],
+    row('Music', 340, [
+      ['music', '      ', null, () => app.music.toggle()],
       ...[25, 50, 75, 100].map((v) => [`vol${v}`, `${v}%`, Math.round(volume * 100) === v, () => app.music.set({ volume: v / 100 })]),
     ]);
     c.save();
-    c.translate(130, 296);
+    c.translate(136, 318);
     c.scale(1.25, 1.25);
     c.strokeStyle = INK;
     c.lineWidth = 1.5;
     c.lineCap = c.lineJoin = 'round';
     for (const d of [SPEAKER[0], SPEAKER[wanted ? 1 : 2]]) c.stroke(new Path2D(d));
     c.restore();
-    rule(342);
+    rule(368);
 
     const items = [
       ...app.groups.map((g, i) => [`g${i}`, g.label, app.shown[i], () => app.toggleGroup(i), `rgb(${g.rgb})`]),
@@ -167,24 +215,26 @@ export class Panel extends Group {
     ];
     const rows = Math.ceil(items.length / 2);
     items.forEach(([id, s, on, run, color], i) => {
-      const x = L + Math.floor(i / rows) * 252;
-      const y = 382 + (i % rows) * 42;
-      c.fillStyle = color;
-      c.globalAlpha = on ? 1 : 0.25;
-      c.fillRect(x, y - 14, 14, 14);
-      c.globalAlpha = 1;
-      button(id, s, x + 26, y, run, { on, w: 190 });
+      button(id, s, L + Math.floor(i / rows) * 250, 410 + (i % rows) * 42, run, { on, w: 212, swatch: color });
     });
 
-    if (app.logo) c.drawImage(app.logo, W - L - 44, 552, 44, 54);
+    if (app.logo) c.drawImage(app.logo, W - L - 44, 570, 44, 54);
 
-    rule(618);
-    button('home', 'Recentre', L, H - 26, () => { app.spots = {}; app.place(app.scaleName); });
-    button('hide', 'Hide', L + 136, H - 26, () => app.togglePanel(false));
-    button('exit', 'Exit', L + 222, H - 26, () => app.exit());
-    text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
+    this.foot(text, button, rule);
     this.finish();
   }
+
+  /** The last row, the same wherever one is. */
+  foot(text, button, rule) {
+    const { app } = this;
+    rule(FOOT - 46);
+    button('home', 'Recenter', L, FOOT, () => { app.spots = {}; app.place(app.scaleName); }, { box: true, w: 124 });
+    button('hide', 'Hide', L + 134, FOOT, () => app.togglePanel(false), { box: true, w: 82 });
+    button('exit', 'Exit', L + 226, FOOT, () => app.exit(), { box: true, w: 82 });
+    this.credit(text);
+  }
+
+  credit(text) { text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 17, { size: 11, color: DIM, align: 'right' }); }
 
   finish() {
     this.tex.needsUpdate = true;
@@ -193,7 +243,6 @@ export class Panel extends Group {
 
   /** Words over as many lines as they need. Returns where the next line would be. */
   wrap(c, text, s, y, step, o) {
-    const L = 32;
     let line = '';
     for (const word of s.split(' ')) {
       c.font = `${o.weight ?? 400} ${o.size}px ${SANS}`;
@@ -207,24 +256,19 @@ export class Panel extends Group {
   drawInside(c, text, button, rule) {
     const { app } = this;
     const { name, formula, text: words } = app.inside.quanta.process;
-    const L = 32;
-    text(`Event ${app.eventIndex + 1} of ${app.events.length}`, L, 52, { size: 17, color: DIM });
-    let y = this.wrap(c, text, name, 104, 42, { size: 34, weight: 500 });
+    text(`Event ${app.eventIndex + 1} of ${app.events.length}`, L, 58, { size: 17, color: DIM });
+    let y = this.wrap(c, text, name, 108, 42, { size: 34, weight: 500 });
     c.fillStyle = INK;
     c.textAlign = 'left';
     drawFormula(c, formula, L, y + 14, 30);
     y += 76;
     if (this.told) y = this.wrap(c, text, words, y, 32, { size: 22 }) + 10;
     button('more', this.told ? 'Less' : 'More info', L, y, () => { this.told = !this.told; this.draw(); }, { on: false });
-    rule(H - 164);
-    button('prev', '‹ Previous', L, H - 114, () => app.stepEvent(-1), { box: true, w: 136 });
-    button('next', 'Next ›', L + 146, H - 114, () => app.stepEvent(1), { box: true, w: 100 });
-    button('back', 'Back to the detector', L + 276, H - 114, () => app.inside.immerse.toggle(false));
-    rule(H - 70);
-    button('home', 'Recentre', L, H - 26, () => { app.spots = {}; app.place(app.scaleName); });
-    button('hide', 'Hide', L + 136, H - 26, () => app.togglePanel(false));
-    button('exit', 'Exit', L + 222, H - 26, () => app.exit());
-    text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
+    rule(FOOT - 122);
+    button('prev', '‹ Previous', L, FOOT - 76, () => app.stepEvent(-1), { box: true, w: 132 });
+    button('next', 'Next ›', L + 142, FOOT - 76, () => app.stepEvent(1), { box: true, w: 104 });
+    button('back', 'Back to the detector', L + 256, FOOT - 76, () => app.inside.immerse.toggle(false), { box: true, w: 232 });
+    this.foot(text, button, rule);
     this.finish();
   }
 
@@ -233,10 +277,9 @@ export class Panel extends Group {
     const { app } = this;
     const { tour } = app;
     const { stop, i } = tour;
-    const L = 32;
     const wrap = (s, y, step, o) => this.wrap(c, text, s, y, step, o);
-    text(`${i + 1} of ${TOTAL}`, L, 56, { size: 17, color: DIM });
-    let y = wrap(stop.name, 104, 42, { size: 34, weight: 500 });
+    text(`${i + 1} of ${TOTAL}`, L, 58, { size: 17, color: DIM });
+    let y = wrap(stop.name, 108, 42, { size: 34, weight: 500 });
     y = wrap(stop.text, y + 10, 32, { size: 22 });
     y += 14;
     for (const [k, v] of app.tourFacts()) {
@@ -244,19 +287,18 @@ export class Panel extends Group {
       text(v, L + 150, y, { size: 18, font: MONO });
       y += 32;
     }
-    rule(H - 100);
-    button('back', '‹ Back', L, H - 50, () => tour.go(i - 1), { on: i > 0, box: true, w: 90 });
-    button('play', tour.playing ? 'Pause' : 'Play', L + 100, H - 50, () => tour.play(), { w: 90, box: true });
-    button('on', 'Next ›', L + 200, H - 50, () => tour.go(i + 1), { on: i < TOTAL - 1, w: 90, box: true });
-    button('end', 'End tour', L + 316, H - 50, () => tour.end());
-    text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
+    rule(FOOT - 46);
+    button('back', '‹ Back', L, FOOT, () => tour.go(i - 1), { on: i > 0, box: true, w: 92 });
+    button('play', tour.playing ? 'Pause' : 'Play', L + 102, FOOT, () => tour.play(), { w: 88, box: true });
+    button('on', 'Next ›', L + 200, FOOT, () => tour.go(i + 1), { on: i < TOTAL - 1, w: 92, box: true });
+    button('end', 'End tour', L + 302, FOOT, () => tour.end(), { box: true, w: 112 });
+    this.credit(text);
     this.finish();
   }
 
   setFps(n) {
     const c = this.fpsCanvas.getContext('2d');
-    c.fillStyle = '#101011';
-    c.fillRect(0, 0, 256, 48);
+    c.clearRect(0, 0, 256, 48);
     c.font = `400 30px ${MONO}`;
     c.textAlign = 'right';
     c.fillStyle = DIM;
@@ -273,11 +315,11 @@ export class Panel extends Group {
   setHover(t, force = false) {
     if (t === this.hover && !force) return;
     this.hover = t;
-    this.rule.visible = !!t;
+    this.glow.visible = !!t;
     if (!t) return;
-    const [x, y, w] = t.line;
-    this.rule.scale.set(w * M, 2 * M, 1);
-    this.rule.position.set((x + w / 2 - W / 2) * M, (H / 2 - y) * M, 0.0008);
+    const [x, y, w, h, r] = t.mark;
+    this.glow.geometry.size(w * M, h * M, r * M);
+    this.glow.position.set((x + w / 2 - W / 2) * M, (H / 2 - y - h / 2) * M, 0.0006);
   }
 
   /** Distance to the panel along a world ray (or Infinity), and what it hits. */
