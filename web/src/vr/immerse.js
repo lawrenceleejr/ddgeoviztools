@@ -4,8 +4,8 @@
 // the user's own room.
 import { BackSide, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, SphereGeometry, Vector3 } from 'three';
 
-const AHEAD = 1.6; // m from the eyes to the middle of the diagram
-const SIZE = 0.62; // its scale: about 1.5 m from end to end
+const AHEAD = 1.7; // m from the eyes to the middle of the diagram
+const SIZE = 0.52; // its scale: about 1.2 m from end to end
 const DARK = 0.28; // s to go dark, and again to see
 const SIDE = Math.PI / 2 - 0.5; // seen from beside the beams, a little from the front
 const UP = new Vector3(0, 1, 0);
@@ -75,6 +75,7 @@ export class Immerse {
     _q.setFromAxisAngle(UP, yaw - SIDE);
     _p.set(head.x - Math.sin(yaw) * AHEAD, head.y - 0.12, head.z - Math.cos(yaw) * AHEAD);
     this.inside.quanta.matrix.compose(_p, _q, _s.setScalar(SIZE));
+    this.aim(); // the names start where they belong
   }
 
   step(dt) {
@@ -89,9 +90,13 @@ export class Immerse {
       if (going.t >= 2 * DARK) { this.going = null; veil.visible = false; }
     }
     if (!this.on) return;
-    const { app, inside, eye } = this;
     this.seen += dt;
-    inside.unfold(this.seen, 1.7);
+    this.inside.unfold(this.seen, 1.7);
+    this.aim();
+  }
+
+  aim() {
+    const { app, inside, eye } = this;
     eye.position.copy(app.head).applyMatrix4(app.rig.matrixWorld);
     eye.lookAt(_p.setFromMatrixPosition(inside.quanta.matrix));
     eye.updateMatrixWorld();

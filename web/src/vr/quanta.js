@@ -443,7 +443,7 @@ void main() {
     const room = !free;
     const [w, h] = room ? [900, 900] : [innerWidth, innerHeight];
     free ??= [-1e4, -1e4, 1e4, 1e4];
-    const scale = (room ? 0.42 : Math.min(w, h) < 500 ? 0.34 : 0.38);
+    const scale = (room ? 0.48 : Math.min(w, h) < 500 ? 0.34 : 0.38);
     const put = (p) => { _a.copy(p).applyMatrix4(matrix).project(camera); return [((_a.x + 1) / 2) * w, ((1 - _a.y) / 2) * h, _a.z < 1]; };
     const [cx, cy] = put(_b.set(0, 0.1, 0));
     const tall = 88 * scale;
