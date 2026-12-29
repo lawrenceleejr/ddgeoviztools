@@ -95,6 +95,8 @@ draw twice, 90 times a second.
   over passthrough it hangs in the room, without the void. The rig and the panel change
   scenes with it. The names are laid out as on the page, from between the eyes, and then
   stand in the room at the distance of their lines.
+- **On entering a headset the collision waits** 2.5 s (`ARRIVE`), so that it is not over
+  before the user has found the detector.
 - **Nothing loads during a session.** Buffers, textures and shaders are on the
   GPU before the Enter buttons appear. A session runs at 72 Hz, which leaves 14 ms a
   frame for the light. Under 70 frames a second for 2 s running costs one small step

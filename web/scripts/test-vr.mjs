@@ -998,6 +998,33 @@ const tests = {
     clean(page);
   },
 
+  async 'the collision waits until one has looked around in the headset'() {
+    for (const [id, motion] of [['vr', 'no-preference'], ['ar', 'reduce']]) {
+      const page = await open({ motion });
+      await page.evaluate(() => { app.collide = () => { app.met = (app.met ?? 0) + 1; }; });
+      if (motion !== 'reduce') await page.waitForFunction(() => !app.opening, null, { timeout: 45000 });
+      await page.evaluate(() => { app.met = 0; });
+      await enter(page, id);
+      const r = await page.evaluate(() => {
+        app.renderer.setAnimationLoop(null);
+        const { view } = app.events[app.eventIndex];
+        const out = { start: view.t, early: app.met };
+        const step = (until) => { let s = 0; while (!app.met && s < until) { if (view.update(0.02)) app.collide(); s += 0.02; } return s; };
+        app.showCurrent(2.5); // from its first moment, however many frames this machine has drawn
+        out.dark = app.light.uFront.value < 0;
+        out.wait = step(9);
+        app.met = 0;
+        app.stepEvent(1); // the next one comes at once
+        out.next = app.events[app.eventIndex].view.t;
+        return out;
+      });
+      check(r.start < -1 && r.start >= -2.5 && r.early === 0 && r.dark, `${id}: ${JSON.stringify(r)}`);
+      near(r.wait, 2.5, 0.05, `${id}: the wait`);
+      check(r.next >= -0.6, `${id}: next ${r.next}`);
+      clean(page);
+    }
+  },
+
   async 'ten sessions in a row leak nothing and restore the page'() {
     const page = await open();
     const before = await page.evaluate(() => ({ ...app.renderer.info.memory, cam: app.camera.position.toArray() }));
