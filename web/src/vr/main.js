@@ -179,6 +179,7 @@ class App {
     this.panel.visible = this.beams.visible = this.bib.visible = true;
     this.guide.visible = coarse.matches;
     for (const h of this.input.hands) h.ray.visible = true;
+    this.inside.immerse.veil.visible = true;
     this.draw(false);
     this.draw(this.lensOn);
     if (this.lensOn) await this.lens.distance(this.renderer, 0.5, 0.5, 0.01);
@@ -189,6 +190,7 @@ class App {
     this.inside.on = false;
     this.focus = calm.matches ? 0 : 4;
     for (const h of this.input.hands) h.ray.visible = false;
+    this.inside.immerse.veil.visible = false;
     this.panel.visible = this.guide.visible = false;
     this.showCurrent();
     await this.page();
@@ -898,6 +900,7 @@ class App {
   exit() { this.renderer.xr.getSession()?.end().catch(() => {}); }
 
   ended() {
+    this.inside.leave(true);
     this.roomy = false;
     this.shadow.setRich(false);
     this.bake.on = false;
@@ -948,6 +951,7 @@ class App {
           this.togglePanel(true);
         }
         if (session.visibilityState === 'visible') this.tour.step(dt);
+        this.inside.immerse.step(dt);
         if (session.visibilityState === 'visible') this.input.update(dt, frame, space, session);
       }
       if (this.stats.tick(time, session, this.renderer) && this.panel.visible) this.panel.setFps(this.stats.fps);
@@ -1069,6 +1073,7 @@ class App {
 
   /** Set the detector down at a scale and stand the user in front of it. */
   place(name) {
+    if (this.inside.immerse.on) { this.inside.immerse.place(); if (this.panel.visible) this.placePanel(); return; }
     if (this.roomy) name = 'table';
     this.setWorld(name);
     this.standAt(PLACES[name]);
@@ -1123,13 +1128,16 @@ class App {
   }
 
   roomy = false; // the user's own room is around the detector
-  spots = {}; // where the user has put the menu, for each scale and for the tour: [to the left, m from the head, up]
+  spots = {}; // where the user has put the menu, for each scenery: [to the left, m from the head, up]
+
+  /** What is in front of the user in a headset. */
+  get scenery() { return this.inside.immerse.on ? 'inside' : this.tour.on ? 'tour' : this.scaleName; }
 
   /** The menu where the user last put it, or within reach of the eye, below and left
    *  of the view of the detector. */
   placePanel() {
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    const [left, far, up] = this.spots[this.tour.on ? 'tour' : this.scaleName] ?? [this.tour.on ? 0.74 : this.besideModel(head), 0.95, -0.22];
+    const [left, far, up] = this.spots[this.scenery] ?? [{ tour: 0.74, inside: 1.08 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22];
     const yaw = this.rig.rotation.y + this.headYaw() + left;
     this.panel.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
     this.panel.lookAt(head);
@@ -1164,7 +1172,7 @@ class App {
     panel.updateMatrixWorld();
     const { x, y, z } = _v.copy(panel.position).sub(head);
     const left = Math.atan2(-x, -z) - this.rig.rotation.y - this.headYaw();
-    this.spots[this.tour.on ? 'tour' : this.scaleName] = [left, Math.hypot(x, z), y];
+    this.spots[this.scenery] = [left, Math.hypot(x, z), y];
   }
 
   // ── actions, shared by the page, the panel and the controllers ──────────

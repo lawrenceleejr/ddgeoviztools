@@ -519,7 +519,7 @@ const tests = {
     clean(page);
   },
 
-  async 'buttons step events, cut and hide the panel'() {
+  async 'buttons step events and hide the panel'() {
     const page = await open();
     await enter(page);
     const r = await page.evaluate(async () => {
@@ -528,13 +528,11 @@ const tests = {
       const see = () => out.push([app.eventIndex, app.cut, app.panel.visible].join());
       await t.tap('right', 'a-button'); see();
       await t.tap('right', 'b-button'); await t.tap('right', 'b-button'); see();
-      await t.tap('left', 'x-button'); see();
-      await t.tap('left', 'x-button'); see();
       await t.tap('left', 'y-button'); see();
       await t.tap('right', 'trigger'); see();
       return out;
     });
-    const want = ['1,90,true', '9,90,true', '9,0,true', '9,90,true', '9,90,false', '9,90,true']; // back past the first is the last
+    const want = ['1,90,true', '9,90,true', '9,90,false', '9,90,true']; // back past the first is the last
     check(r.join(' ') === want.join(' '), r.join(' '));
     clean(page);
   },
@@ -550,7 +548,7 @@ const tests = {
       };
       const seen = [];
       for (const { id } of [...app.panel.targets]) {
-        if (id === 'exit' || id === 'hide' || id === 'tour') continue; // the tour has a test of its own
+        if (id === 'exit' || id === 'hide' || id === 'tour' || id === 'micro') continue; // the tour and the collision have tests of their own
         await press(id);
         seen.push(id);
       }
@@ -758,6 +756,90 @@ const tests = {
     near(r.w1.y, r.w0.y, 1e-3, 'jump on hold');
     near(r.w2.y - r.w1.y, 0.2, 0.01, 'followed the hand');
     check(!r.panel, 'a drag opened the panel');
+    clean(page);
+  },
+
+  async 'X goes into the collision and back, in the hall and in a real room'() {
+    for (const id of ['vr', 'ar']) {
+      const page = await open();
+      await enter(page, id);
+      const r = await page.evaluate(async () => {
+        t.slowClock();
+        const { inside, panel, rig, scene } = app;
+        const { quanta } = inside;
+        const out = {};
+        const R = xrd.controllers.right;
+        const eye = t.eye(); const world = t.world(); const { cut } = app;
+        await t.tap('left', 'x-button'); await t.frames();
+        out.there = inside.on && app.stage === inside.scene && rig.parent === inside.scene && panel.parent === inside.scene;
+        out.dome = quanta.dome.visible;
+        // The names stand in the room, in front of the eyes, near the diagram and readable.
+        const names = () => {
+          const { position, aShow } = quanta.names.geometry.attributes;
+          const e = t.eye();
+          return quanta.names.list.map((l, i) => {
+            const c = [0, 3].map((k) => app.head.clone().fromBufferAttribute(position, i * 4 + k));
+            const m = c[0].clone().add(c[1]).multiplyScalar(0.5);
+            const d = [m.x - e.x, m.y - e.y, m.z - e.z]; const far = Math.hypot(...d);
+            return { a: aShow.getX(i * 4), far, off: Math.acos((d[0] * e.fx + d[1] * e.fy + d[2] * e.fz) / far), tall: (c[1].y - c[0].y) / far };
+          });
+        };
+        out.names = names();
+        out.back = panel.targets.some((b) => b.id === 'back');
+        out.process = quanta.process.name;
+        await t.tap('right', 'a-button');
+        out.next = quanta.process.name;
+        // It can be held and moved; the detector stays.
+        t.point(R, { x: 0.2, y: 1.2, z: -0.1 }, { x: 0.2, y: 1.2, z: -9 }); await t.frames();
+        const at = () => [...quanta.matrix.elements];
+        const a = at();
+        R.updateButtonValue('squeeze', 1); await t.frames();
+        R.position.set(0.2, 1.5, -0.1); await t.frames();
+        R.updateButtonValue('squeeze', 0); await t.frames();
+        out.lift = at()[13] - a[13];
+        // Recentre brings it back in front.
+        app.place(app.scaleName);
+        out.again = Math.abs(at()[13] - a[13]);
+        xrd.controllers.left.updateAxes('thumbstick', 0, -1); await t.frames(6); xrd.controllers.left.updateAxes('thumbstick', 0, 0); await t.frames();
+        await t.tap('left', 'x-button'); await t.frames();
+        const e = t.eye(); const w = t.world();
+        out.home = !inside.on && rig.parent === scene && panel.parent === scene && app.cut === cut && Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z) < 0.01 && Math.hypot(w.x - world.x, w.y - world.y, w.z - world.z, w.s - world.s) < 1e-6;
+        // The tour, and the end of the session, find everything in its place.
+        inside.immerse.toggle(true); app.tour.start(); await t.frames();
+        out.tour = !inside.on && app.tour.on && panel.parent === scene;
+        inside.immerse.toggle(true); await t.frames();
+        out.over = inside.on && !app.tour.on;
+        app.exit();
+        while (app.renderer.xr.isPresenting || !app.orbit.enabled) await new Promise((r) => setTimeout(r, 20));
+        out.flat = !inside.on && rig.parent === scene && quanta.dome.visible && quanta.names.material.uniforms.uFlat.value === 1 && rig.position.length() === 0;
+        return out;
+      });
+      check(r.there && r.back, `${id}: not in the collision: ${JSON.stringify(r)}`);
+      check(r.dome === (id === 'vr'), `${id}: the void is ${r.dome ? '' : 'not '}around it`);
+      check(r.names.length > 4 && r.names.every((n) => n.a > 0.9 && n.far > 0.4 && n.far < 4 && n.off < 0.9 && n.tall > 0.02 && n.tall < 0.08), `${id}: names ${JSON.stringify(r.names)}`);
+      check(r.next !== r.process, 'the next event has the same process');
+      near(r.lift, 0.3, 0.02, `${id}: it did not follow the hand`);
+      near(r.again, 0, 0.01, `${id}: not back in front`);
+      check(r.home, `${id}: not back where one was`);
+      check(r.tour && r.over && r.flat, `${id}: ${JSON.stringify(r)}`);
+      clean(page);
+    }
+  },
+
+  async 'going into the collision goes dark for a moment, never longer'() {
+    const page = await open({ motion: 'no-preference' });
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const { immerse } = app.inside;
+      app.renderer.setAnimationLoop(null);
+      const walk = (s) => { let most = 0; for (let k = 0; k < s * 60; k++) { immerse.step(1 / 60); if (immerse.veil.visible) most = Math.max(most, immerse.veil.material.opacity); } return [app.inside.on, most, immerse.veil.visible].join(); };
+      const out = [];
+      immerse.toggle(); out.push(walk(1));
+      immerse.toggle(); out.push(walk(1));
+      immerse.toggle(); walk(0.1); immerse.toggle(); out.push(walk(1)); // changed their mind
+      return out;
+    });
+    check(r[0] === 'true,1,false' && r[1] === 'false,1,false' && r[2].startsWith('false,') && r[2].endsWith(',false'), r.join(' | '));
     clean(page);
   },
 

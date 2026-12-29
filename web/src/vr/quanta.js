@@ -5,7 +5,7 @@
 // Each process is one way to get what an example event shows. The events are
 // illustrations, so nobody can say what happened in them.
 import {
-  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, CanvasTexture, Group, IcosahedronGeometry, InstancedBufferAttribute,
+  BackSide, CustomBlending, OneFactor, BufferAttribute, BufferGeometry, CanvasTexture, Group, IcosahedronGeometry, InstancedBufferAttribute,
   InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, ShaderMaterial, SphereGeometry, Vector3,
 } from 'three';
 import { light, LIGHT } from './light.js';
@@ -136,6 +136,29 @@ export function formula(text) {
   }).join(''));
 }
 const math = (inner) => `<math display="inline">${inner}</math>`;
+
+/** The same on a canvas, in the ink that is set: returns its width. */
+export function drawFormula(c, text, x, y, size) {
+  const from = x;
+  const letters = `400 ${size}px 'STIX Two Math', serif`;
+  for (const w of text.split(' ')) {
+    c.font = letters;
+    if (w === '>') { x += size * 0.3; c.fillText('→', x, y); x += c.measureText('→').width + size * 0.3; continue; }
+    const [s, sign, bar] = PARTICLES[w.replace("'", '')];
+    c.fillText(slanted(s), x, y);
+    const wide = c.measureText(slanted(s)).width;
+    if (bar) c.fillRect(x + wide * 0.2, y - size * (/[bdfhkl]/.test(s) ? 0.82 : 0.60), wide * 0.8, size * 0.05);
+    x += wide;
+    const above = w.endsWith("'") ? '′' : sign;
+    if (above) {
+      c.font = `400 ${size * 0.68}px 'STIX Two Math', serif`;
+      c.fillText(above, x + size * 0.04, y - size * 0.34);
+      x += c.measureText(above).width + size * 0.04;
+    }
+    x += size * 0.16;
+  }
+  return x - from;
+}
 
 /** The slanted letters of mathematics, which have places of their own in the font. */
 const slanted = (c) => ({ μ: '𝜇', ν: '𝜈', γ: '𝛾', π: '𝜋' })[c] ?? String.fromCodePoint(c.codePointAt(0) + (c < 'a' ? 0x1d434 - 65 : 0x1d44e - 97));
@@ -303,7 +326,7 @@ void main() {
 /** Light at the points where something happens. */
 const FLASH = () => new ShaderMaterial({
   uniforms: { ...light, ...time },
-  transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false,
+  transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, depthWrite: false, depthTest: false,
   vertexShader: `
 attribute vec3 aFrom; attribute vec4 aLook, aTime;
 uniform float uT, uFade;
@@ -321,7 +344,7 @@ varying vec2 vQ; varying float vI;
 void main() {
   float r = min(length(vQ), 1.0);
   float a = (1.0 - r) * (1.0 - r);
-  gl_FragColor = vec4(vec3(1.0, 0.80, 0.56) * vI * (a * a * 1.6 + a * 0.22), 1.0);
+  gl_FragColor = vec4(vec3(1.0, 0.80, 0.56) * vI * (a * a * 1.6 + a * 0.22), 0.0); // it covers nothing of a real room
 }`,
 });
 
@@ -386,12 +409,13 @@ class Names extends Mesh {
     const sheet = atlas();
     const g = new BufferGeometry();
     const n = 20;
-    g.setAttribute('position', new BufferAttribute(new Float32Array(n * 12), 3)); // x, y, opacity
+    g.setAttribute('position', new BufferAttribute(new Float32Array(n * 12), 3)); // on the screen, or for a headset in the world
     g.setAttribute('uv', new BufferAttribute(new Float32Array(n * 8), 2));
+    g.setAttribute('aShow', new BufferAttribute(new Float32Array(n * 4), 1));
     g.setIndex(Array.from({ length: n }, (_, i) => [0, 1, 2, 2, 1, 3].map((k) => i * 4 + k)).flat());
     super(g, new ShaderMaterial({
-      uniforms: { map: { value: sheet.map } }, transparent: true, depthTest: false, depthWrite: false,
-      vertexShader: 'varying vec2 vUv; varying float vA; void main() { vUv = uv; vA = position.z; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      uniforms: { map: { value: sheet.map }, uFlat: { value: 1 } }, transparent: true, depthTest: false, depthWrite: false,
+      vertexShader: 'uniform float uFlat; attribute float aShow; varying vec2 vUv; varying float vA; void main() { vUv = uv; vA = aShow; gl_Position = uFlat > 0.5 ? vec4(position.xy, 0.0, 1.0) : projectionMatrix * viewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying float vA;
 void main() {
   vec4 t = texture2D(map, vUv, -0.6);
@@ -399,7 +423,7 @@ void main() {
   gl_FragColor = vec4(t.rgb / max(t.a, 0.01), t.a * vA);
 }`,
     }));
-    Object.assign(this, { sheet, frustumCulled: false, renderOrder: 5, n, list: [] });
+    Object.assign(this, { sheet, frustumCulled: false, renderOrder: 1, n, list: [] });
   }
 
   set(legs) {
@@ -407,10 +431,19 @@ void main() {
     this.list = legs.filter((l) => !l.quiet).slice(0, this.n).map((leg) => ({ leg, at: this.sheet.at[leg.id], x: NaN, y: 0, a: 0 }));
   }
 
-  /** `free`: left, top, right and bottom of the part of the page without words, px. */
+  setFlat(on) {
+    this.material.uniforms.uFlat.value = on ? 1 : 0;
+    for (const l of this.list) l.x = NaN;
+  }
+
+  /** `free`: left, top, right and bottom of the part of the page without words, px.
+   *  Without it this is for a headset: they are laid out as `camera` would see them, on
+   *  a page of its own, and then put into the room at the distance of their lines. */
   layout(matrix, camera, t, fade, dt, free) {
-    const [w, h] = [innerWidth, innerHeight];
-    const scale = (Math.min(w, h) < 500 ? 0.34 : 0.38);
+    const room = !free;
+    const [w, h] = room ? [900, 900] : [innerWidth, innerHeight];
+    free ??= [-1e4, -1e4, 1e4, 1e4];
+    const scale = (room ? 0.48 : Math.min(w, h) < 500 ? 0.34 : 0.38);
     const put = (p) => { _a.copy(p).applyMatrix4(matrix).project(camera); return [((_a.x + 1) / 2) * w, ((1 - _a.y) / 2) * h, _a.z < 1]; };
     const [cx, cy] = put(_b.set(0, 0.1, 0));
     const tall = 88 * scale;
@@ -438,6 +471,7 @@ void main() {
       const off = 11 + Math.abs(nx) * l.w * 0.5 + Math.abs(ny) * l.h * 0.5 + (leg.kind ? 7 * h / 900 : 0);
       l.gx = spot[0] + nx * off;
       l.gy = spot[1] + ny * off;
+      l.far = room ? -_b.applyMatrix4(matrix).applyMatrix4(camera.matrixWorldInverse).z : 1;
       l.show = spot[2] ? Math.min(1, Math.max(0, (t - leg.t0 - (leg.t1 - leg.t0) * 0.45) / 0.35)) * fade : 0;
     }
     for (let k = 0; k < 6; k++) {
@@ -453,20 +487,24 @@ void main() {
         l.gy = Math.min(free[3] - l.h / 2, Math.max(free[1] + l.h / 2, l.gy));
       }
     }
-    const { position, uv } = this.geometry.attributes;
+    const { position, uv, aShow } = this.geometry.attributes;
+    const tan = Math.tan((camera.fov * Math.PI) / 360);
     const k = dt ? 1 - Math.exp(-dt * 9) : 1;
     const S = this.sheet.size;
     for (let i = 0; i < this.n; i++) {
       const l = this.list[i];
-      if (!l) { for (let c = 0; c < 4; c++) position.setXYZ(i * 4 + c, 2, 2, 0); continue; }
+      if (!l) { for (let c = 0; c < 4; c++) { position.setXYZ(i * 4 + c, 2, 2, 0); aShow.setX(i * 4 + c, 0); } continue; }
       if (Number.isNaN(l.x) || l.show === 0) { l.x = l.gx; l.y = l.gy; } else { l.x += (l.gx - l.x) * k; l.y += (l.gy - l.y) * k; }
       for (let c = 0; c < 4; c++) {
         const [u, v] = [c & 1, c >> 1];
-        position.setXYZ(i * 4 + c, ((l.x + (u - 0.5) * l.w) / w) * 2 - 1, 1 - ((l.y + (0.5 - v) * ROW * scale) / h) * 2, l.show);
+        _a.set(((l.x + (u - 0.5) * l.w) / w) * 2 - 1, 1 - ((l.y + (0.5 - v) * ROW * scale) / h) * 2, 0);
+        if (room) _a.set(_a.x * tan * l.far, _a.y * tan * l.far, -l.far).applyMatrix4(camera.matrixWorld);
+        position.setXYZ(i * 4 + c, _a.x, _a.y, _a.z);
+        aShow.setX(i * 4 + c, room ? l.show * Math.min(1, Math.max(0, l.far * 5 - 0.8)) : l.show); // not in one's face
         uv.setXY(i * 4 + c, (l.at[0] + u * l.at[2]) / S, 1 - (l.at[1] + (1 - v) * ROW) / S);
       }
     }
-    position.needsUpdate = uv.needsUpdate = true;
+    position.needsUpdate = uv.needsUpdate = aShow.needsUpdate = true;
   }
 }
 const _a = new Vector3();
@@ -541,9 +579,10 @@ export class Quanta extends Group {
     time.uT.value = this.t;
     const fade = still ? 1 : Math.min(1, Math.max(0, (LOOP - 0.15 - this.t) / FADE));
     time.uFade.value = fade * fade * (3 - 2 * fade);
-    time.uBold.value = innerWidth < innerHeight ? 1.5 : 1; // small on a phone
-    time.uDeep.value = camera.position.distanceTo(this.spread.position);
+    time.uBold.value = free && innerWidth < innerHeight ? 1.5 : 1; // small on a phone
     this.updateMatrixWorld(true);
+    // Over a real room there is no fog.
+    time.uDeep.value = this.dome.visible ? camera.position.distanceTo(_a.setFromMatrixPosition(this.spread.matrixWorld)) : 1e3;
     this.names.layout(this.spread.matrixWorld, camera, this.t, fade * Math.min(1, (this.spread.scale.x - 0.55) / 0.4), dt, free);
     return before < FUSED && this.t >= FUSED;
   }
