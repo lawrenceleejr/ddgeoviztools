@@ -724,6 +724,7 @@ const tests = {
       const out = { right, want, left, ask: asked - want, rest: turned() - still, most: Math.max(...steps.map(Math.abs)), moved: Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), middle: Math.hypot(w.x - v.x, w.y - v.y, w.z - v.z), size: v.s };
       // It is heard while it turns, faster for a stronger push, and not otherwise.
       let heard = [];
+      const { foley } = app.music;
       app.music.foley = { move: (lens, servo) => heard.push([lens, servo]), thud() {}, out: { gain: { setTargetAtTime() {} } } };
       const listen = async (x) => {
         heard = [];
@@ -734,7 +735,7 @@ const tests = {
         return [top, lens, Math.max(...heard.map((h) => h[1]))];
       };
       out.heard = [await listen(1), await listen(-0.6), await listen(0)];
-      delete app.music.foley;
+      app.music.foley = foley;
       // The same push for the same time turns it as far at any frame rate, even or not.
       const far = (frames) => {
         const from = turned();
