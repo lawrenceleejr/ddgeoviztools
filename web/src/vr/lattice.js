@@ -16,6 +16,16 @@ const PIER = [0.035, 0.034, 0.034];
 const SKIN = { focus: [0.085, 0.095, 0.115], defocus: [0.10, 0.10, 0.105], bend: [0.135, 0.10, 0.08] };
 
 const there = { value: 1 };
+const radius = (beam) => 0.3 + 2.6 * beam;
+
+/** How far out the machine reaches at `z`: the wider of the magnets on both sides of
+ *  a gap; 0 in the detector and past the last one. */
+export function girth(z) {
+  const at = Math.abs(z);
+  if (at < magnets[0].z[0] || at > magnets.at(-1).z[1]) return 0;
+  const next = magnets.findIndex((m) => at <= m.z[1]);
+  return Math.max(...magnets.slice(at < magnets[next].z[0] ? next - 1 : next, next + 1).map((m) => radius(m.beam)));
+}
 
 export class Lattice extends Mesh {
   constructor() {
@@ -61,7 +71,7 @@ export class Lattice extends Mesh {
     for (const side of [1, -1]) {
       turn(side, [[5.97, PIPE], [magnets.at(-1).z[1] + 6, PIPE]], STEEL);
       for (const { kind, z: [from, to], beam } of magnets) {
-        const R = 0.3 + 2.6 * beam;
+        const R = radius(beam);
         const [a, b] = [from + 0.06, to - 0.06];
         const neck = [a + 0.22, b - 0.22];
         turn(side, [[Math.max(from - 0.13, 5.98), PIPE * 1.9], [a, PIPE * 1.9]], STEEL); // bellows
