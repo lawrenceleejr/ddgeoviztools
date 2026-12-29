@@ -667,6 +667,7 @@ const tests = {
       await press('tour');
       const eye = t.eye();
       const out = [];
+      const low = [eye.y - t.world().y];
       for (let i = 0; i < 9; i++) {
         await press('on');
         const now = t.eye(); const w = t.world();
@@ -678,13 +679,23 @@ const tests = {
       app.stepEvent(1); // nothing comes after it
       const last = { i: app.tour.i, s: t.world().s, event: app.events[app.eventIndex].view.visible };
       await press('end');
-      return { out, paused, last, on: app.tour.on, s: t.world().s, whole: app.panel.targets.length > 20 };
+      // For someone who sits, too; and it stays there when they lean.
+      xrd.position.set(0, 1.15, 0); await t.frames();
+      app.tour.start(); await t.frames();
+      low.push(t.eye().y - t.world().y);
+      const { y } = t.world();
+      xrd.position.set(0, 0.95, 0); await t.frames();
+      app.tour.go(1); await t.frames();
+      low.push(0.305 + t.world().y - y);
+      app.tour.end(); await t.frames();
+      return { low, out, paused, last, on: app.tour.on, s: t.world().s, whole: app.panel.targets.length > 20 };
     });
     r.out.forEach((o, k) => {
       check(o.i === k + 1 && o.moved < 0.02, `stop ${k + 1}: ${JSON.stringify(o)}`);
       near(o.size, 0.85, 0.01, 'half width of the model');
       check(o.away - o.size > 1, `too close: ${JSON.stringify(o)}`);
     });
+    check(r.low.every((d) => Math.abs(d - 0.305) < 0.01), `below the eyes: ${r.low}`);
     check(r.paused && r.last.i === 10 && r.last.event && !r.on && r.whole, JSON.stringify(r));
     near(r.last.s, 1, 1e-3, 'scale at the last stop');
     near(r.s, 1, 1e-3, 'scale afterwards');

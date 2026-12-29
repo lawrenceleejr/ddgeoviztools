@@ -94,7 +94,8 @@ const seconds = ({ text }) => Math.round(5 + 0.27 * text.split(' ').length);
 for (const s of STOPS) s.time = seconds(s);
 
 const CLOSE = 2.6; // the last seconds of a stop, when the pieces come together
-const HAND = { height: 1.25, radius: 0.85 }; // in a headset: centre of the model, and half its width, m
+const RADIUS = 0.85; // half the width of the model in a headset, m
+export const UNDER = 0.305; // how far its middle is below the eyes there, m
 export const STAND = { stand: [2.3, 0, 1.0], look: [0, 0, 0] };
 
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -192,11 +193,14 @@ export class Tour {
       return;
     }
     // Never shrink or grow the detector around someone standing inside it.
-    if (this.jump) app.standAt(STAND);
+    if (this.jump) {
+      app.standAt(STAND);
+      this.height = app.head.y - UNDER; // once: it does not go up and down with the user
+    }
     app.studio.setPit(false);
-    const s = HAND.radius / Math.max(size[0], size[1]);
+    const s = RADIUS / Math.max(size[0], size[1]);
     app.world.matrix.decompose(w.p[0], w.q[0], w.s[0]);
-    w.p[1].set(-at[0] * s, HAND.height - at[1] * s, -at[2] * s);
+    w.p[1].set(-at[0] * s, this.height - at[1] * s, -at[2] * s);
     w.q[1].identity();
     w.s[1].setScalar(s);
     w.t = this.calm || this.jump ? 1 : 0;

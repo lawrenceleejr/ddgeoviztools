@@ -26,7 +26,7 @@ import { Bib } from './bib.js';
 import { Eye } from './eye.js';
 import { Music } from './music.js';
 import { Options } from './options.js';
-import { Tour, STOPS } from './tour.js';
+import { Tour, STOPS, UNDER } from './tour.js';
 
 const BASE = new URL('../', location.href).href; // the site may move to another address
 const EVENTS = Array.from({ length: 10 }, (_, i) => `event_000${i}.json`);
@@ -64,7 +64,7 @@ const PLACES = {
   // In the user's own room the upper half is off, and they look down on the cut from
   // `under` metres above it, sitting or standing. Near enough to lean over it without
   // a step, which could lead out of the space that the headset has been told is free.
-  room: { scale: 0.1, under: 0.305, cut: 180, stand: [0.756, 0, 0.216], look: [0, 0, 0],
+  room: { scale: 0.1, under: UNDER, cut: 180, stand: [0.756, 0, 0.216], look: [0, 0, 0],
     // The menu past the left end of the model and above the cut, so neither hides the other.
     menu: [0.92, 0.95, 0.13] },
 };

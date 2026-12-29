@@ -85,6 +85,8 @@ draw twice, 90 times a second.
   swipe to the page around it, and stops drawing when scrolled out of view.
 - **Paths are relative**, so one build works in a sub-path and at the root of
   maiavr.muoncollider.us, where `/` opens `/vr/`.
+- **In a headset the tour's model** is 0.305 m below the user's eyes, measured when the
+  tour starts and then left alone, so that it does not move as they lean.
 - **The tour** (`tour.js`) is a table of stops and a function of time that gives,
   for each part, how far apart it is and how lit. The vertex shader moves the
   pieces: each vertex knows its stave (two of the 24 sectors) and its piece
