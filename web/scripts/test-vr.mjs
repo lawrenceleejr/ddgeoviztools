@@ -107,6 +107,12 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
   return page;
 }
 
+/** Load the page once more, with as much time as it had the first time. */
+async function again(page) {
+  await page.reload({ timeout: 45000 });
+  await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
+}
+
 async function enter(page, id = 'vr') {
   await page.click(`#${id}`);
   await page.waitForFunction(() => app.renderer.xr.isPresenting && !app.pending && app.panel.visible);
@@ -1841,8 +1847,7 @@ const tests = {
       AudioContext.prototype.resume = function () { return touched ? resume.call(this) : new Promise(() => {}); };
       Object.defineProperty(navigator, 'userActivation', { get: () => ({ isActive: touched, hasBeenActive: touched }) });
     });
-    await page.reload();
-    await page.waitForFunction(() => document.body.dataset.ready);
+    await again(page);
     await page.waitForTimeout(1200); // it asks for a second
     const get = () => page.evaluate(() => ({ playing: app.music.playing, state: app.music.ctx?.state ?? 'none', on: document.getElementById('music').getAttribute('aria-pressed'), volume: app.music.volume }));
     let m = await get();
@@ -1857,16 +1862,14 @@ const tests = {
     await page.click('#music');
     await page.waitForFunction(() => app.music.ctx.state === 'suspended');
     check((await get()).on === 'false', 'the button does not show that it paused');
-    await page.reload();
-    await page.waitForFunction(() => document.body.dataset.ready);
+    await again(page);
     await page.click('#next');
     m = await get();
     check(!m.playing && m.volume === 0.8, `forgot what was chosen: ${JSON.stringify(m)}`);
     await page.click('#music');
     await page.waitForFunction(() => app.music.ctx?.state === 'running');
     // Muted before anything was heard, it stays so.
-    await page.reload();
-    await page.waitForFunction(() => document.body.dataset.ready);
+    await again(page);
     await page.click('#music');
     await page.click('#next');
     m = await get();
@@ -1955,8 +1958,7 @@ const tests = {
     // One visit has to be enough.
     await page.waitForFunction(() => document.body.dataset.offline);
     await page.context().setOffline(true);
-    await page.reload();
-    await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 }); // as for any page here
+    await again(page);
     check(await page.evaluate(() => app.events.length === 10 && document.fonts.check('500 21px Inter')), 'incomplete offline copy');
   },
 
