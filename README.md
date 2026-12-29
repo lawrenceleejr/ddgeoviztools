@@ -1,5 +1,7 @@
 # ddgeoviztools
 
+**See MAIA in 3D: <https://lawrenceleejr.github.io/ddgeoviztools/vr/>** (laptop, phone or VR headset)
+
 CLI tools for working with ddsim/DD4hep GDML detector geometries:
 
 1. **Split** — divide a monolithic GDML into one file per sub-detector system.
