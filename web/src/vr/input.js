@@ -136,7 +136,7 @@ export class Input {
       const down = !!gamepad.buttons[i]?.pressed;
       if (down && !h.was[i]) {
         if (handedness === 'right') app.stepEvent(i === 4 ? 1 : -1); // A, B
-        else if (i === 4) app.setCut(app.cut ? 0 : 90); // X
+        else if (i === 4) app.inside.immerse.toggle(); // X
         else app.togglePanel(); // Y
       }
       h.was[i] = down;
@@ -182,15 +182,16 @@ export class Input {
     if (held.length !== this.grabbing) {
       this.grabbing = held.length;
       grab.p.copy(now.p); grab.yaw = now.yaw; grab.d = now.d;
-      grab.world.copy(app.world.matrix);
+      grab.world.copy(app.inside.immerse.on ? app.inside.quanta.matrix : app.world.matrix);
       return;
     }
     if (!held.length) return;
     const from = Math.hypot(grab.world.elements[0], grab.world.elements[1], grab.world.elements[2]);
-    const s = Math.min(app.roomy ? 0.25 : 2, Math.max(0.02, (from * now.d) / grab.d)) / from;
+    const micro = app.inside.immerse.on;
+    const s = Math.min(app.roomy && !micro ? 0.25 : 2, Math.max(micro ? 0.1 : 0.02, (from * now.d) / grab.d)) / from;
     _q.setFromAxisAngle(UP, now.yaw - grab.yaw);
     _m.compose(now.p, _q, _s.setScalar(s)).multiply(_t.makeTranslation(-grab.p.x, -grab.p.y, -grab.p.z)).multiply(grab.world);
-    app.moveWorld(_m);
+    if (micro) app.inside.quanta.matrix.copy(_m); else app.moveWorld(_m);
   }
 }
 

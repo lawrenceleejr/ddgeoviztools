@@ -8,6 +8,7 @@ import {
 import { COLORS } from './event.js';
 import { SPEAKER } from './music.js';
 import { STOPS } from './tour.js';
+import { drawFormula } from './quanta.js';
 
 const TOTAL = STOPS.length;
 const W = 560;
@@ -101,6 +102,7 @@ export class Panel extends Group {
     const rule = (y) => { c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(L, y, W - 2 * L, 1); };
 
     if (app.tour?.on) { this.drawTour(c, text, button, rule); return; }
+    if (app.inside.immerse.on) { this.drawInside(c, text, button, rule); return; }
     const ev = app.event;
     if (ev) {
       text(`Event ${app.eventIndex + 1} of ${app.events.length}`, L, 52, { size: 28, weight: 500 });
@@ -140,6 +142,7 @@ export class Panel extends Group {
       // Over your own room there is only the model: at its real size it would run through the walls.
       ...(app.roomy ? [] : [['life', 'Life-size', app.scaleName === 'life', () => app.place('life')]]),
       ['table', 'Table-top 1:10', app.scaleName === 'table', () => app.place('table')],
+      ['micro', 'Collision', false, () => app.inside.immerse.toggle(true)],
     ]);
     const { wanted, volume } = app.music ?? { volume: 0 };
     row('Music', 318, [
@@ -188,21 +191,50 @@ export class Panel extends Group {
     this.setHover(this.targets.find((t) => t.id === this.hover?.id) ?? null, true);
   }
 
+  /** Words over as many lines as they need. Returns where the next line would be. */
+  wrap(c, text, s, y, step, o) {
+    const L = 32;
+    let line = '';
+    for (const word of s.split(' ')) {
+      c.font = `${o.weight ?? 400} ${o.size}px ${SANS}`;
+      if (line && c.measureText(`${line} ${word}`).width > W - 2 * L) { text(line, L, y, o); y += step; line = word; } else line = line ? `${line} ${word}` : word;
+    }
+    text(line, L, y, o);
+    return y + step;
+  }
+
+  /** Beside the collision itself: what happens in it. */
+  drawInside(c, text, button, rule) {
+    const { app } = this;
+    const { name, formula, text: words } = app.inside.quanta.process;
+    const L = 32;
+    text(`Event ${app.eventIndex + 1} of ${app.events.length}`, L, 52, { size: 17, color: DIM });
+    let y = this.wrap(c, text, name, 104, 42, { size: 34, weight: 500 });
+    c.fillStyle = INK;
+    c.textAlign = 'left';
+    drawFormula(c, formula, L, y + 14, 30);
+    y += 76;
+    if (this.told) y = this.wrap(c, text, words, y, 32, { size: 22 }) + 10;
+    button('more', this.told ? 'Less' : 'More info', L, y, () => { this.told = !this.told; this.draw(); }, { on: false });
+    rule(H - 164);
+    button('prev', '‹ Previous', L, H - 114, () => app.stepEvent(-1), { box: true, w: 136 });
+    button('next', 'Next ›', L + 146, H - 114, () => app.stepEvent(1), { box: true, w: 100 });
+    button('back', 'Back to the detector', L + 276, H - 114, () => app.inside.immerse.toggle(false));
+    rule(H - 70);
+    button('home', 'Recentre', L, H - 26, () => { app.spots = {}; app.place(app.scaleName); });
+    button('hide', 'Hide', L + 136, H - 26, () => app.togglePanel(false));
+    button('exit', 'Exit', L + 222, H - 26, () => app.exit());
+    text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
+    this.finish();
+  }
+
   /** The tour's words take the place of the controls. */
   drawTour(c, text, button, rule) {
     const { app } = this;
     const { tour } = app;
     const { stop, i } = tour;
     const L = 32;
-    const wrap = (s, y, step, o) => {
-      let line = '';
-      for (const word of s.split(' ')) {
-        c.font = `${o.weight ?? 400} ${o.size}px ${SANS}`;
-        if (line && c.measureText(`${line} ${word}`).width > W - 2 * L) { text(line, L, y, o); y += step; line = word; } else line = line ? `${line} ${word}` : word;
-      }
-      text(line, L, y, o);
-      return y + step;
-    };
+    const wrap = (s, y, step, o) => this.wrap(c, text, s, y, step, o);
     text(`${i + 1} of ${TOTAL}`, L, 56, { size: 17, color: DIM });
     let y = wrap(stop.name, 104, 42, { size: 34, weight: 500 });
     y = wrap(stop.text, y + 10, 32, { size: 22 });

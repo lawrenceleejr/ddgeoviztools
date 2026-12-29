@@ -2,6 +2,7 @@
 // back; pushed hard enough it breaks through, to the collision itself (quanta.js).
 import { Scene, Spherical, Vector3 } from 'three';
 import { Quanta, formula } from './quanta.js';
+import { Immerse } from './immerse.js';
 
 const $ = (id) => document.getElementById(id);
 export const NEAREST = 0.06; // m from the collision, before pushing
@@ -23,6 +24,7 @@ export class Inside {
     this.idle = 1;
     this.near = 0; // s at the closest
     this.quanta.set('');
+    this.immerse = new Immerse(app, this); // for a headset
   }
 
   /** Feel for pushing: the wheel, and two fingers moving apart. */
@@ -74,6 +76,7 @@ export class Inside {
   }
 
   leave(now = this.app.calm.matches) {
+    if (this.immerse.on || this.immerse.going) { this.immerse.leave(); return; }
     if (!this.on || (this.going && !now)) return;
     if (now) { this.depart(); this.going = null; veil(0); this.app.orbit.enableZoom = true; return; }
     this.app.glide = null;
@@ -164,6 +167,13 @@ export class Inside {
     this.first = true;
   }
 
+  /** It opens out from a point. */
+  unfold(t, time) {
+    const k = this.app.calm.matches ? 1 : 1 - (1 - Math.min(1, t / time)) ** 3;
+    this.quanta.spread.position.copy(CENTRE).multiplyScalar(1 - (0.12 + 0.88 * k));
+    this.quanta.spread.scale.setScalar(0.12 + 0.88 * k);
+  }
+
   /** Before the camera's own step. */
   step(dt) {
     const { app, going } = this;
@@ -190,9 +200,7 @@ export class Inside {
     if (this.on) {
       this.out *= Math.exp(-dt * 1.5);
       this.seen += dt;
-      const k = app.calm.matches ? 1 : 1 - (1 - Math.min(1, this.seen / 1.7)) ** 3;
-      this.quanta.spread.position.copy(CENTRE).multiplyScalar(1 - (0.12 + 0.88 * k));
-      this.quanta.spread.scale.setScalar(0.12 + 0.88 * k);
+      this.unfold(this.seen, 1.7);
     } else if (camera.position.length() < 1.2 && orbit.target.lengthSq() > 1e-12) {
       // Two fingers never move quite evenly: this close, the collision stays in the middle.
       _v.copy(orbit.target).multiplyScalar(Math.exp(-dt * 4)).sub(orbit.target);
@@ -244,6 +252,10 @@ export class Inside {
   /** Once a frame while it shows. */
   update(dt) {
     const { app } = this;
+    if (this.immerse.on) {
+      if (this.quanta.update(dt, app.calm.matches, this.immerse.eye) && this.first) { this.first = false; app.collide(); }
+      return;
+    }
     const [right, below, above] = app.options.covered;
     const free = [Math.max(0, -right) + 14, Math.max(above, document.querySelector('.title').getBoundingClientRect().bottom) + 8, innerWidth - Math.max(0, right) - 14, innerHeight - Math.max(below, $('inside').hidden ? 0 : 60)];
     const met = this.quanta.update(dt, app.calm.matches, app.camera, free);

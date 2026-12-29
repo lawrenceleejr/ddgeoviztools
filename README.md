@@ -548,7 +548,7 @@ one visit it also opens without a network.
 | Move the menu | point at the bar under it, hold trigger or grip | point at the bar, hold a pinch |
 | Walk · turn, rise | left stick · right stick | walk in the room |
 | Next, previous event | A, B | panel |
-| Cutaway on, off | X | panel |
+| Into the collision and back | X | panel |
 | Panel on, off | Y | tap a pinch to bring it back |
 
 For each collision a bunch of muons comes in from either side, they cross at the
@@ -584,7 +584,8 @@ to 96 views from across the opening of the lens, as many as fit in about a secon
 Zoom in on the collision as far as it goes, then keep pushing. The view gives way to the
 collision itself, at 10⁻¹⁸ m: an animated Feynman diagram in 3D of one process that could
 make the event. **Options → Look from → Inside the collision** goes there too, and
-pulling back out returns to the detector. It is not in the headset view.
+pulling back out returns to the detector. In a headset the X button goes there and back,
+and the diagram can be moved, turned and scaled like the detector.
 
 The ten events are illustrations from a small generator (`npm run vr:events`),
 not simulation. To see your own, choose **Options → Open event files** before
