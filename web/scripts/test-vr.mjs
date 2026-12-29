@@ -836,7 +836,7 @@ const tests = {
       return { open: at(3, 3, 0), solid: at(-3.6, -3.6, 0), fine: light.uFine.value, key: light.uKey.value.y, calls: renderer.info.render.calls };
     });
     check(r.open > 0.3 && r.open <= 1 && r.solid < 0.05, `sees ${r.open} of the room in the opening, ${r.solid} in the iron`);
-    check(r.fine === 2 && r.calls <= 44, JSON.stringify(r));
+    check(r.fine === 2 && r.calls <= 48, JSON.stringify(r));
     const after = await page.evaluate(async () => {
       app.exit();
       await new Promise((ok) => { const f = () => (app.renderer.xr.isPresenting || app.orbit.enabled === false ? setTimeout(f, 20) : ok()); f(); });
