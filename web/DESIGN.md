@@ -58,6 +58,7 @@ draw twice, 90 times a second.
   The ticks come faster as the movement does, over a faint, rough whirr; the pitch
   gives by 12 %. More sounds like an animal. A collision is a deep thud and, on an Android phone or a controller, a knock
   (`haptics.js`).
+  In a headset the larger gear is heard while the right stick turns the detector.
 - **Depth of field is for the page only** (`src/vr/lens.js`), with bloom and a
   vignette. In a headset the eye does the focusing, and a blur it did not ask
   for is uncomfortable. The page drops the lens by itself if frames take longer
