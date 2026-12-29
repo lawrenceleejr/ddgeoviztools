@@ -69,6 +69,7 @@ const PLACES = {
     menu: [0.92, 0.95, 0.13] },
 };
 
+const SPIN = 1.3; // rad/s, how fast the stick turns the detector at most
 const ARRIVE = 2.5; // s from the first sight of the detector in a headset to the collision
 
 class App {
@@ -989,6 +990,7 @@ class App {
     if (session) _v.copy(this.head).applyMatrix4(this.rig.matrixWorld); else _v.copy(this.camera.position);
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     light.uNear.value = Math.min(1, _v.length() / 16);
+    if (session) this.clearTunnel(_v);
     if (!calm.matches) light.uTime.value += dt;
     const met = this.events[this.eventIndex]?.view.update(dt, !!session && light.uFine.value > 0);
     if (met && this.colliding) this.collide();
@@ -1112,6 +1114,8 @@ class App {
   setWorld(name) {
     const { scale, under, world = [0, this.head.y - under, 0] } = PLACES[this.roomy ? 'room' : name];
     this.scaleName = name;
+    if (this.spun && !this.tour.on) this.toggleLattice(this.showLattice);
+    this.spun = false;
     this.moveWorld(new Matrix4().makeScale(scale, scale, scale).setPosition(...world));
   }
 
@@ -1133,15 +1137,30 @@ class App {
     this.rig.updateMatrixWorld();
   }
 
-  /** Turn about the user's head, not about the middle of their room. */
-  turn(angle) {
-    const before = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    this.rig.rotation.y += angle;
-    this.rig.updateMatrixWorld();
-    const after = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    this.rig.position.x += before.x - after.x;
-    this.rig.position.z += before.z - after.z;
-    this.rig.updateMatrixWorld();
+  /** Turn the detector, or the diagram of the collision, about its own middle.
+   *  `push`: -1 to 1; to the right the near side goes to the right. */
+  spin(push, dt) {
+    this.spinning += (push - this.spinning) * (1 - Math.exp(-dt / 0.12)); // it starts and stops softly
+    if (Math.abs(this.spinning) < 0.004) { this.spinning = 0; return; }
+    const micro = this.inside.immerse.on;
+    if (!micro && this.tour.on && this.tour.world.t < 1) return; // it is being moved already
+    const m = micro ? this.inside.quanta.matrix : this.world.matrix;
+    const { x, y, z } = _v.setFromMatrixPosition(m);
+    m.premultiply(_m.makeRotationY(this.spinning * SPIN * dt)).setPosition(x, y, z);
+    if (micro) return;
+    this.spun = true;
+    this.moveWorld(m);
+  }
+
+  spinning = 0;
+  spun = false; // the tunnel has been swung round with the detector
+
+  /** The tunnel is not swung through anyone: it fades where it comes close. `at`: the head, in the detector. */
+  clearTunnel({ x, y, z }) {
+    if (!this.spun || this.tour.on) return;
+    const k = Math.min(1, Math.max(0, (Math.hypot(x, y) - 2.5) / 2.5));
+    this.lattice.there.value = Math.abs(z) < 5 ? 1 : k * k * (3 - 2 * k);
+    this.lattice.visible = this.showLattice && !this.roomy && this.lattice.there.value > 0.01;
   }
 
   roomy = false; // the user's own room is around the detector
@@ -1243,6 +1262,7 @@ class App {
   toggleLattice(on = !this.showLattice) {
     this.showLattice = on;
     this.lattice.visible = on;
+    if (this.spun) this.lattice.there.value = 1;
     this.changed();
   }
 
