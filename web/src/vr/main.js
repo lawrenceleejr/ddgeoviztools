@@ -1001,9 +1001,11 @@ class App {
     this.ring = 0;
     this.draw(!session && this.lensOn, dt);
     if (dt) this.sounds(dt, !!session);
+    this.swept = 0;
   }
 
-  /** Let the camera be heard: the motor in the lens for focus and zoom, the servo for a move of its own. */
+  /** Let the camera be heard: the motor in the lens for focus and zoom, the servo for a move of its own.
+   *  In a headset (`away`) the servo is what turns the detector. */
   sounds(dt, away) {
     const now = [Math.log(this.orbit.getDistance()), this.orbit.getAzimuthalAngle(), this.orbit.getPolarAngle()];
     const [zoom, turn, tilt] = now.map((v, i) => Math.abs(v - (this.stood?.[i] ?? v)));
@@ -1013,7 +1015,7 @@ class App {
     const own = !!this.glide || this.gliding; // its last step counts
     this.gliding = !!this.glide;
     const servo = own && !calm.matches ? (zoom + Math.min(turn, 2 * Math.PI - turn) + tilt) / dt : 0;
-    if (away) foley.move(0, 0); else foley.move(this.ring + (own ? 0 : (0.8 * zoom) / dt), servo);
+    if (away) foley.move(0, this.swept); else foley.move(this.ring + (own ? 0 : (0.8 * zoom) / dt), servo);
   }
 
   /** What is in front of the camera: the detector, or the collision itself. */
@@ -1151,12 +1153,14 @@ class App {
     const m = micro ? this.inside.quanta.matrix : this.world.matrix;
     const { x, y, z } = _v.setFromMatrixPosition(m);
     m.premultiply(_m.makeRotationY(angle)).setPosition(x, y, z);
+    this.swept = Math.abs(angle) / dt;
     if (micro) return;
     this.spun = true;
     this.moveWorld(m);
   }
 
   spinning = 0;
+  swept = 0; // rad/s, how fast it was turned in this frame
   spun = false; // the tunnel has been swung round with the detector
 
   /** The tunnel is not swung through anyone: it fades where it comes close. `at`: the head, in the detector. */

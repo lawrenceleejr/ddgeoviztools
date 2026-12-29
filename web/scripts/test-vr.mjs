@@ -722,6 +722,20 @@ const tests = {
       const left = turned() - right;
       const still = turned(); await t.frames(5);
       const out = { right, want, left, ask: asked - want, rest: turned() - still, most: Math.max(...steps.map(Math.abs)), moved: Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), middle: Math.hypot(w.x - v.x, w.y - v.y, w.z - v.z), size: v.s };
+      // It is heard while it turns, faster for a stronger push, and not otherwise.
+      let heard = [];
+      const { foley } = app.music;
+      app.music.foley = { move: (lens, servo) => heard.push([lens, servo]), thud() {}, out: { gain: { setTargetAtTime() {} } } };
+      const listen = async (x) => {
+        heard = [];
+        R.updateAxes('thumbstick', x, 0); await t.frames(20);
+        const top = Math.max(...heard.map((h) => h[1])); const lens = Math.max(...heard.map((h) => h[0]));
+        R.updateAxes('thumbstick', 0, 0); do await t.frames(); while (app.spinning);
+        heard = []; await t.frames(4);
+        return [top, lens, Math.max(...heard.map((h) => h[1]))];
+      };
+      out.heard = [await listen(1), await listen(-0.6), await listen(0)];
+      app.music.foley = foley;
       // The same push for the same time turns it as far at any frame rate, even or not.
       const far = (frames) => {
         const from = turned();
@@ -751,6 +765,8 @@ const tests = {
     });
     check(r.want > 0 && r.ask < 0 && r.right / r.want > 0.9 && r.right / r.want < 1.01 && r.left / r.ask > 0.9 && r.left / r.ask < 1.01, `right ${r.right} of ${r.want}, left ${r.left} of ${r.ask}`); // the near side follows the stick
     check(r.rest === 0 && r.most <= 1.301, `at rest ${r.rest}, up to ${r.most} rad/s`);
+    const [full, some, none] = r.heard;
+    check(full[0] > 0.5 && some[0] > 0.05 && some[0] < full[0] && none[0] === 0 && [full, some, none].every((h) => h[1] === 0 && h[2] === 0), `heard: ${JSON.stringify(r.heard)}`);
     r.far.forEach((d) => near(d, 1.3 * 0.5 * 0.3, 0.002, 'turned in 0.3 s'));
     check(r.moved < 0.001 && r.middle < 1e-6 && Math.abs(r.size - 1) < 1e-6, `the user moved ${r.moved}, the middle ${r.middle}, size ${r.size}`);
     check(r.close === 0 && r.again[0] === 1 && r.again[1] === 0, `tunnel: ${r.close}, then ${r.again}`);
