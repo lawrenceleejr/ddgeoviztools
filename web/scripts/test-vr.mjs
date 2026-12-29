@@ -992,7 +992,18 @@ const tests = {
       out.push([app.cut, e.y - y, Math.hypot(e.x - x, e.z - z)]);
       return out;
     });
-    check(low.every((v) => v[0] === 180 && Math.abs(v[1] - 0.305) < 0.01) && low[0][2] && low[1][2] > 0.8 && low[1][2] < 1.3, JSON.stringify(low));
+    check(low.every((v) => v[0] === 180 && Math.abs(v[1] - 0.305) < 0.01) && low[0][2] && low[1][2] > 0.7 && low[1][2] < 0.87, JSON.stringify(low));
+    // The menu hangs over the cut, handle and all, and past the end of the model.
+    const menu = await page.evaluate(() => {
+      const { panel, world } = app;
+      const v = panel.position.clone();
+      const at = (x, y) => v.set(x, y, 0).applyMatrix4(panel.matrixWorld).clone();
+      const low = Math.min(at(-0.28, -0.4).y, at(0.28, -0.4).y) - world.matrix.elements[13];
+      const across = [at(-0.28, 0), at(0.28, 0)].map((q) => Math.abs(q.applyMatrix4(world.matrix.clone().invert()).z));
+      const words = panel.targets.map((b) => b.id);
+      return { low, across, words };
+    });
+    check(menu.low > 0 && Math.max(...menu.across) > 6 && menu.words.includes('home'), JSON.stringify(menu));
     if (shots) await page.screenshot({ path: `${shots}/room.png` });
     // Life size belongs to the hall: it would run through the walls here.
     const life = await page.evaluate(async () => { app.place('life'); await t.frames(); return { s: app.scaleName, offered: app.panel.targets.some((b) => b.id === 'life'), table: app.panel.targets.some((b) => b.id === 'table') }; });
