@@ -94,7 +94,7 @@ export const light = {
   uWedge: { value: Math.PI / 2 }, // opening angle
   uOuter: { value: 5.9 }, // radius of the outermost part shown
   uHaze: { value: 1 }, // light in the air; 0 over passthrough
-  uFine: { value: 1 }, // 2 in a headset, 1.8 with less of what is seen only up close; 0 sheds the costly half of the shading
+  uFine: { value: 1 }, // 1.8 in a headset; 2 with finer shadows and brushed metal, for the icon; 0 sheds the costly half of the shading
   uPost: { value: 0 }, // 1 when a lens pass does the tone mapping
   uFront: { value: 1e9 }, // how far the event has spread, m; before it, how far the beams have to go, negative
   uKick: { value: 1 }, // 0 for people who asked for less motion: no flash

@@ -667,6 +667,7 @@ const tests = {
       await press('tour');
       const eye = t.eye();
       const out = [];
+      const low = [eye.y - t.world().y];
       for (let i = 0; i < 9; i++) {
         await press('on');
         const now = t.eye(); const w = t.world();
@@ -678,13 +679,23 @@ const tests = {
       app.stepEvent(1); // nothing comes after it
       const last = { i: app.tour.i, s: t.world().s, event: app.events[app.eventIndex].view.visible };
       await press('end');
-      return { out, paused, last, on: app.tour.on, s: t.world().s, whole: app.panel.targets.length > 20 };
+      // For someone who sits, too; and it stays there when they lean.
+      xrd.position.set(0, 1.15, 0); await t.frames();
+      app.tour.start(); await t.frames();
+      low.push(t.eye().y - t.world().y);
+      const { y } = t.world();
+      xrd.position.set(0, 0.95, 0); await t.frames();
+      app.tour.go(1); await t.frames();
+      low.push(0.305 + t.world().y - y);
+      app.tour.end(); await t.frames();
+      return { low, out, paused, last, on: app.tour.on, s: t.world().s, whole: app.panel.targets.length > 20 };
     });
     r.out.forEach((o, k) => {
       check(o.i === k + 1 && o.moved < 0.02, `stop ${k + 1}: ${JSON.stringify(o)}`);
       near(o.size, 0.85, 0.01, 'half width of the model');
       check(o.away - o.size > 1, `too close: ${JSON.stringify(o)}`);
     });
+    check(r.low.every((d) => Math.abs(d - 0.305) < 0.01), `below the eyes: ${r.low}`);
     check(r.paused && r.last.i === 10 && r.last.event && !r.on && r.whole, JSON.stringify(r));
     near(r.last.s, 1, 1e-3, 'scale at the last stop');
     near(r.s, 1, 1e-3, 'scale afterwards');
@@ -929,7 +940,7 @@ const tests = {
       return { open: at(3, 3, 0), solid: at(-3.6, -3.6, 0), fine: light.uFine.value, key: light.uKey.value.y, calls: renderer.info.render.calls };
     });
     check(r.open > 0.3 && r.open <= 1 && r.solid < 0.05, `sees ${r.open} of the room in the opening, ${r.solid} in the iron`);
-    check(r.fine === 2 && r.calls <= 48, JSON.stringify(r));
+    check(r.fine === 1.8 && r.calls <= 48, JSON.stringify(r));
     const after = await page.evaluate(async () => {
       app.exit();
       await new Promise((ok) => { const f = () => (app.renderer.xr.isPresenting || app.orbit.enabled === false ? setTimeout(f, 20) : ok()); f(); });
@@ -1178,7 +1189,7 @@ const tests = {
       const out = [light.uFine.value];
       run(5, 11); out.push(light.uFine.value);      // steady: nothing changes
       run(1.2, 25); run(3, 11); out.push(light.uFine.value); // one bad second: nothing
-      run(5, 25); out.push(light.uFine.value);      // a trend, and far too slow: the plainer light
+      run(5, 25); out.push(light.uFine.value);      // a trend: the plainer light
       const next = () => { stats.start({ frameRate: 90 }, renderer); stats.last = 1000; out.push(light.uFine.value); };
       next();                                       // a smaller picture, and all of the light again
       run(5, 25); next();                           // still too much: this is what it can do
@@ -1195,8 +1206,8 @@ const tests = {
       stats.start({}, renderer); stats.last = 1000; run(6, 1000 / 60); see(); // a headset that does not say
       return { steps: out.join(), little: at.map((x) => x.split('/').slice(1).join(':')).join(), size };
     });
-    check(r.steps === '2,2,2,1,2,1', JSON.stringify(r));
-    check(r.little === '2:0,2:0,2:1,2:2,1.8:3,2:0,2:0' && r.size === 1, JSON.stringify(r));
+    check(r.steps === '1.8,1.8,1.8,1,1.8,1', JSON.stringify(r));
+    check(r.little === '1.8:0,1.8:0,1.8:1,1:2,0:3,1.8:0,1.8:0' && r.size === 1, JSON.stringify(r));
   },
 
   async 'on a phone, pinching moves the camera and never the page'() {

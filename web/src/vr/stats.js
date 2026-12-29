@@ -3,13 +3,13 @@
 // so the next one starts with a smaller picture and full light.
 import { light } from './light.js';
 
-const SCALE = [1.3, 1.15, 1.0]; // of the size the headset recommends
+const SCALE = [1.0, 0.85]; // of the size the headset recommends
 const ENOUGH = 70; // frames a second
+// Light 2, with a picture 1.3 times as wide, costs twice as much as the first step and
+// is hardly told from it.
 const STEPS = [ // foveation, light
-  [0.3, 2],
-  [0.65, 2],
-  [1, 2],
-  [1, 1.8], // half the samples in each shadow, no brush marks on the metal
+  [0.65, 1.8],
+  [1, 1.8],
   [1, 1], // the light of the flat page
   [1, 0], // no shafts, hard shadows
 ];
@@ -69,16 +69,16 @@ export class FrameStats {
     // Two bad seconds in a row, not one: a system pop-up is not a trend.
     if (!w.busy) this.strikes = bad ? this.strikes + 1 : 0;
     w.t = 0; w.n = 0; w.slow = 0; w.busy = false;
-    if (this.strikes >= 2) { this.strikes = 0; this.shed(renderer, fps < 0.75 * Math.min(ENOUGH, this.rate) ? 2 : 1); }
+    if (this.strikes >= 2) { this.strikes = 0; this.shed(renderer); }
     return true;
   }
 
-  /** A little less, or two steps at once if it is far too much. */
-  shed(renderer, steps = 1) {
-    this.step = Math.min(STEPS.length - 1, this.step + steps);
+  /** A little less. */
+  shed(renderer) {
+    this.step = Math.min(STEPS.length - 1, this.step + 1);
     this.set(renderer);
-    if (this.step < 3) return; // foveation was enough
-    if (this.now < SCALE.length - 1) this.size = Math.min(SCALE.length - 1, this.now + (this.step > 3 ? 2 : 1));
+    if (this.step < 2) return; // foveation was enough
+    if (this.now < SCALE.length - 1) this.size = this.now + 1;
     else this.from = this.step;
   }
 
