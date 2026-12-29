@@ -70,6 +70,7 @@ const PLACES = {
 };
 
 const SPIN = 1.3; // rad/s, how fast the stick turns the detector at most
+const SOFT = 0.12; // s, how softly it starts and stops
 const ARRIVE = 2.5; // s from the first sight of the detector in a headset to the collision
 
 class App {
@@ -1140,13 +1141,16 @@ class App {
   /** Turn the detector, or the diagram of the collision, about its own middle.
    *  `push`: -1 to 1; to the right the near side goes to the right. */
   spin(push, dt) {
-    this.spinning += (push - this.spinning) * (1 - Math.exp(-dt / 0.12)); // it starts and stops softly
+    // It starts and stops softly, and turns as far at any frame rate.
+    const late = (this.spinning - push) * (1 - Math.exp(-dt / SOFT));
+    const angle = SPIN * (push * dt + late * SOFT);
+    this.spinning -= late;
     if (Math.abs(this.spinning) < 0.004) { this.spinning = 0; return; }
     const micro = this.inside.immerse.on;
     if (!micro && this.tour.on && this.tour.world.t < 1) return; // it is being moved already
     const m = micro ? this.inside.quanta.matrix : this.world.matrix;
     const { x, y, z } = _v.setFromMatrixPosition(m);
-    m.premultiply(_m.makeRotationY(this.spinning * SPIN * dt)).setPosition(x, y, z);
+    m.premultiply(_m.makeRotationY(angle)).setPosition(x, y, z);
     if (micro) return;
     this.spun = true;
     this.moveWorld(m);
