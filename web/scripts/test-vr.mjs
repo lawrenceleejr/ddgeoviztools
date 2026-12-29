@@ -1910,6 +1910,33 @@ const tests = {
     check(await page.evaluate(() => app.events.length === 10 && document.fonts.check('500 21px Inter')), 'incomplete offline copy');
   },
 
+  async 'the app icons are there, whole and of the size they claim'() {
+    const page = await open();
+    const icons = await page.evaluate(async () => {
+      const link = document.querySelector('link[rel=manifest]').href;
+      const { icons } = await (await fetch(link)).json();
+      const all = icons.map((i) => ({ ...i, src: new URL(i.src, link).href }));
+      for (const l of document.querySelectorAll('link[rel~=icon], link[rel=apple-touch-icon]')) all.push({ src: l.href, sizes: l.sizes.value, purpose: l.rel });
+      return Promise.all(all.map(async ({ src, sizes, purpose }) => {
+        const image = await createImageBitmap(await (await fetch(src)).blob());
+        const c = new OffscreenCanvas(image.width, image.height).getContext('2d');
+        c.drawImage(image, 0, 0);
+        const { data } = c.getImageData(0, 0, image.width, image.height);
+        let clear = 0, bright = 0; // bright: outside the circle that every launcher shows
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 255) clear++;
+          const [x, y] = [(i / 4) % image.width, Math.floor(i / 4 / image.width)].map((k) => k / image.width - 0.5);
+          if (Math.hypot(x, y) > 0.42 && data[i] > 150) bright++;
+        }
+        return { src, sizes, purpose, real: `${image.width}x${image.height}`, clear, bright: bright / (data.length / 4) };
+      }));
+    });
+    for (const i of icons) check(i.real === i.sizes && !i.clear, JSON.stringify(i));
+    const round = icons.filter((i) => i.purpose === 'maskable');
+    check(round.length === 2 && round.every((i) => i.bright < 0.004), `cropped: ${JSON.stringify(round)}`);
+    check(icons.some((i) => i.purpose === 'apple-touch-icon' && i.sizes === '180x180'), 'an icon for iPhone');
+  },
+
   async 'script time per frame is a small part of 11 ms'() {
     const page = await open({ full: true });
     // An ordinary frame, not one of the 48 after the detector has changed.

@@ -32,7 +32,13 @@ draw twice, 90 times a second.
   only the buttons pressed repeatedly (previous, next, pause) have an outline.
 - **The USMCC mark** (`public/vr/usmcc.png`) is the collaboration's own white
   logo from muoncollider.us/resources, with its empty margin trimmed. It is on the
-  page, the panel and the app icon.
+  page and the panel.
+- **The app icon** (`scripts/make-icon.mjs`) is the page's own detector, light and lens
+  with the first example event. Only the solenoid, cut open, and the tracker are in it,
+  since one outline is all that can be read at the size of a launcher; tracks are thirteen
+  times as thick and hits are left out. The `mask` files have more room around it, for
+  launchers that crop to a circle. A new drawing needs new file names: a browser that has
+  installed the page looks for a new icon only at a new address.
 - **One studio lights everything** (`src/vr/light.js`): a slightly warm key, a
   cool soft fill, a near-white rim. The lights are soft boxes evaluated in the
   shader, so they also appear in reflections. The key casts shadows from a map
