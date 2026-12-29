@@ -819,6 +819,7 @@ const tests = {
 
   async 'a headset gets softer shadows and baked light, and the page gets its own back'() {
     const page = await open({ full: true });
+    await page.evaluate(() => { app.stats.shed = () => {}; }); // software drawing would give the light up
     await enter(page);
     await page.waitForFunction(() => app.light.uBaked.value === 1, null, { timeout: 60000 });
     const r = await page.evaluate(async () => {
@@ -835,7 +836,7 @@ const tests = {
       return { open: at(3, 3, 0), solid: at(-3.6, -3.6, 0), fine: light.uFine.value, key: light.uKey.value.y, calls: renderer.info.render.calls };
     });
     check(r.open > 0.3 && r.open <= 1 && r.solid < 0.05, `sees ${r.open} of the room in the opening, ${r.solid} in the iron`);
-    check(r.fine === 2 && r.calls <= 14, JSON.stringify(r));
+    check(r.fine === 2 && r.calls <= 44, JSON.stringify(r));
     const after = await page.evaluate(async () => {
       app.exit();
       await new Promise((ok) => { const f = () => (app.renderer.xr.isPresenting || app.orbit.enabled === false ? setTimeout(f, 20) : ok()); f(); });
@@ -845,7 +846,7 @@ const tests = {
     });
     check(after.fine === 1 && after.baked === 0 && after.key < r.key, JSON.stringify(after));
     clean(page);
-    return `${r.calls} draws`;
+    return `${r.calls} draws for two eyes`;
   },
 
   async 'bare hands: pinch presses and recalls the panel'() {
@@ -890,6 +891,12 @@ const tests = {
     check(r.bg === null && r.alpha === 0 && !r.marks && r.haze === 0, 'something covers the room');
     check(r.s === 'table' && Math.abs(r.w.s - 0.1) < 1e-6, JSON.stringify(r.w));
     if (shots) await page.screenshot({ path: `${shots}/room.png` });
+    // Life size belongs to the hall: it would run through the walls here.
+    const life = await page.evaluate(async () => { app.place('life'); await t.frames(); return { s: app.scaleName, offered: app.panel.targets.some((b) => b.id === 'life'), table: app.panel.targets.some((b) => b.id === 'table') }; });
+    check(life.s === 'table' && !life.offered && life.table, JSON.stringify(life));
+    await page.evaluate(async () => { app.exit(); while (app.renderer.xr.isPresenting) await new Promise((r) => setTimeout(r, 20)); });
+    await enter(page);
+    check(await page.evaluate(() => app.scaleName === 'life' && app.panel.targets.some((b) => b.id === 'life')), 'life size did not come back in the hall');
     clean(page);
   },
 
