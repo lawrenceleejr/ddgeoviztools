@@ -702,25 +702,54 @@ const tests = {
     clean(page);
   },
 
-  async 'sticks walk, rise and snap-turn about the head'() {
+  async 'sticks walk, rise and turn the detector about its middle'() {
     const page = await open();
     await enter(page);
     const r = await page.evaluate(async () => {
       xrd.position.set(0.8, 1.6, 0.6); await t.frames();
       const L = xrd.controllers.left; const R = xrd.controllers.right;
-      const a = t.eye();
-      R.updateAxes('thumbstick', 1, 0); await t.frames(5); R.updateAxes('thumbstick', 0, 0); await t.frames();
-      const b = t.eye();
+      const turned = () => { const e = app.world.matrix.elements; return Math.atan2(e[8], e[10]); };
+      const hold = async (x, y, n) => { R.updateAxes('thumbstick', x, y); await t.frames(n); R.updateAxes('thumbstick', 0, 0); do await t.frames(); while (app.spinning); };
+      const a = t.eye(); const w = t.world();
+      const steps = [];
+      const { spin } = app;
+      let asked = 0; // what the stick asks for, rad
+      app.spin = function (push, dt) { const from = turned(); spin.call(this, push, dt); const d = turned() - from; if (d) steps.push(d / dt); asked += 1.3 * push * dt; };
+      await hold(1, 0.4, 8);
+      const want = asked;
+      const right = turned(); const b = t.eye(); const v = t.world();
+      await hold(-0.6, 0, 6);
+      const left = turned() - right;
+      const still = turned(); await t.frames(5);
+      const out = { right, want, left, ask: asked - want, rest: turned() - still, most: Math.max(...steps.map(Math.abs)), moved: Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), middle: Math.hypot(w.x - v.x, w.y - v.y, w.z - v.z), size: v.s };
+      // A turned tunnel is not swung through the user.
+      const { x, z } = t.eye();
+      app.moveWorld(app.world.matrix.makeRotationY(Math.atan2(x, z)));
+      app.spun = true; await t.frames();
+      out.close = app.lattice.there.value;
+      app.place('life'); await t.frames();
+      out.again = [app.lattice.there.value, turned()];
+      const e = t.eye();
       L.updateAxes('thumbstick', 0, -1); await t.frames(6); L.updateAxes('thumbstick', 0, 0); await t.frames();
       const c = t.eye();
       R.updateAxes('thumbstick', 0, -1); await t.frames(6); R.updateAxes('thumbstick', 0, 0); await t.frames();
-      return { a, b, c, d: t.eye() };
+      out.walk = { b: e, c, d: t.eye() };
+      // The diagram of the collision turns, too, and the detector stays as it was.
+      app.inside.immerse.toggle(true); await t.frames();
+      const q = () => { const m = app.inside.quanta.matrix.elements; return [Math.atan2(m[8], m[10]), m[12], m[13], m[14]]; };
+      const from = q(); await hold(1, 0, 6); const to = q();
+      out.micro = [Math.sin(to[0] - from[0]), Math.hypot(...[1, 2, 3].map((k) => to[k] - from[k])), turned()];
+      return out;
     });
-    near(Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z), 0, 0.01, 'head moved in a turn');
-    near(Math.acos(r.a.fx * r.b.fx + r.a.fz * r.b.fz), Math.PI / 6, 0.02, 'one snap turn');
-    const d = [r.c.x - r.b.x, r.c.z - r.b.z];
-    check((d[0] * r.b.fx + d[1] * r.b.fz) / Math.hypot(...d) > 0.99, 'did not walk forwards');
-    check(r.d.y > r.c.y + 0.02, 'did not rise');
+    check(r.want > 0 && r.ask < 0 && r.right / r.want > 0.9 && r.right / r.want < 1.01 && r.left / r.ask > 0.9 && r.left / r.ask < 1.01, `right ${r.right} of ${r.want}, left ${r.left} of ${r.ask}`); // the near side follows the stick
+    check(r.rest === 0 && r.most <= 1.301, `at rest ${r.rest}, up to ${r.most} rad/s`);
+    check(r.moved < 0.001 && r.middle < 1e-6 && Math.abs(r.size - 1) < 1e-6, `the user moved ${r.moved}, the middle ${r.middle}, size ${r.size}`);
+    check(r.close === 0 && r.again[0] === 1 && r.again[1] === 0, `tunnel: ${r.close}, then ${r.again}`);
+    check(r.micro[0] > 0.01 && r.micro[1] < 1e-6 && r.micro[2] === 0, `diagram: ${r.micro}`);
+    const { b, c, d } = r.walk;
+    const way = [c.x - b.x, c.z - b.z];
+    check((way[0] * b.fx + way[1] * b.fz) / Math.hypot(...way) > 0.99, 'did not walk forwards');
+    check(d.y > c.y + 0.02, 'did not rise');
     clean(page);
   },
 

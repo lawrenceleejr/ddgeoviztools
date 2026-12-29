@@ -18,7 +18,6 @@ class Hand {
     this.select = 0; // time the trigger went down away from the panel, or 0
     this.squeeze = false;
     this.moved = false;
-    this.snap = true;
     this.menu = 0; // m, how far away the menu is that this hand moves, or 0
     this.at = new Vector3(); // where on the menu the ray holds it
     this.ray = new Group();
@@ -57,7 +56,7 @@ export class Input {
   reset() {
     for (const h of this.hands) {
       h.source = null; h.tracked = false; h.select = 0; h.squeeze = false; h.moved = false;
-      h.was.length = 0; h.snap = true; h.menu = 0; h.ray.visible = false;
+      h.was.length = 0; h.menu = 0; h.ray.visible = false;
     }
     this.grabbing = 0;
     this.app.panel.setHover(null);
@@ -128,9 +127,11 @@ export class Input {
     } else if (handedness === 'left') {
       if (Math.hypot(x, y) > DEAD) app.walk(x, y, dt);
     } else {
-      if (Math.abs(x) > 0.7 && h.snap) { app.turn(-Math.sign(x) * (Math.PI / 6)); h.snap = false; }
-      if (Math.abs(x) < 0.3) h.snap = true;
-      if (Math.abs(y) > 0.3 && Math.abs(x) < 0.5) app.rise(-y, dt);
+      // One or the other, so that a turn does not lift the user off the floor.
+      const level = Math.abs(x) >= Math.abs(y);
+      const push = level && Math.abs(x) > DEAD && !this.grabbing ? Math.sign(x) * ((Math.abs(x) - DEAD) / (1 - DEAD)) ** 1.5 : 0;
+      app.spin(push, dt);
+      if (!level && Math.abs(y) > 0.3) app.rise(-y, dt);
     }
     for (const i of [4, 5]) {
       const down = !!gamepad.buttons[i]?.pressed;

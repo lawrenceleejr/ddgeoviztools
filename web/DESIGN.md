@@ -114,6 +114,9 @@ draw twice, 90 times a second.
   the light thrown back by 384 lit points. That costs four texture reads a pixel.
   Metal reflects strip lights overhead, and tracks carry their
   own glow, as there is no pass over the finished picture.
+- **The right stick turns the detector** about the collision, softly and at up to 1.3 rad/s,
+  so that every side of the event can be seen from one place. The tunnel goes with it
+  and fades where it would pass through the user.
 - **The panel can be put anywhere.** Its bar, or any part without a button, is held with
   the trigger, the grip or a pinch. By itself it stands clear of a table-top model.
   Over passthrough there is only the table-top scale. It opens with the upper half off
