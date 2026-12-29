@@ -722,6 +722,14 @@ const tests = {
       const left = turned() - right;
       const still = turned(); await t.frames(5);
       const out = { right, want, left, ask: asked - want, rest: turned() - still, most: Math.max(...steps.map(Math.abs)), moved: Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), middle: Math.hypot(w.x - v.x, w.y - v.y, w.z - v.z), size: v.s };
+      // The same push for the same time turns it as far at any frame rate, even or not.
+      const far = (frames) => {
+        const from = turned();
+        for (const dt of frames) spin.call(app, 0.5, dt);
+        do spin.call(app, 0, frames.at(-1)); while (app.spinning);
+        return turned() - from;
+      };
+      out.far = [Array(30).fill(0.01), [0.05, 0.01, 0.05, 0.04, 0.05, 0.02, 0.05, 0.03], [0.004, 0.05, 0.05, 0.05, 0.05, 0.05, 0.046]].map(far);
       // A turned tunnel is not swung through the user.
       const { x, z } = t.eye();
       app.moveWorld(app.world.matrix.makeRotationY(Math.atan2(x, z)));
@@ -743,6 +751,7 @@ const tests = {
     });
     check(r.want > 0 && r.ask < 0 && r.right / r.want > 0.9 && r.right / r.want < 1.01 && r.left / r.ask > 0.9 && r.left / r.ask < 1.01, `right ${r.right} of ${r.want}, left ${r.left} of ${r.ask}`); // the near side follows the stick
     check(r.rest === 0 && r.most <= 1.301, `at rest ${r.rest}, up to ${r.most} rad/s`);
+    r.far.forEach((d) => near(d, 1.3 * 0.5 * 0.3, 0.002, 'turned in 0.3 s'));
     check(r.moved < 0.001 && r.middle < 1e-6 && Math.abs(r.size - 1) < 1e-6, `the user moved ${r.moved}, the middle ${r.middle}, size ${r.size}`);
     check(r.close === 0 && r.again[0] === 1 && r.again[1] === 0, `tunnel: ${r.close}, then ${r.again}`);
     check(r.micro[0] > 0.01 && r.micro[1] < 1e-6 && r.micro[2] === 0, `diagram: ${r.micro}`);
