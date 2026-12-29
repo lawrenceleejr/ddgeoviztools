@@ -94,7 +94,7 @@ export const light = {
   uWedge: { value: Math.PI / 2 }, // opening angle
   uOuter: { value: 5.9 }, // radius of the outermost part shown
   uHaze: { value: 1 }, // light in the air; 0 over passthrough
-  uFine: { value: 1 }, // 2 in a headset; 0 sheds the costly half of the shading
+  uFine: { value: 1 }, // 2 in a headset, 1.8 with less of what is seen only up close; 0 sheds the costly half of the shading
   uPost: { value: 0 }, // 1 when a lens pass does the tone mapping
   uFront: { value: 1e9 }, // how far the event has spread, m; before it, how far the beams have to go, negative
   uKick: { value: 1 }, // 0 for people who asked for less motion: no flash
@@ -191,11 +191,12 @@ float shadow(vec3 s, float spread) {
     s.z -= 0.45 * w;
     float turn = 6.2832 * noise();
     float sum = 0.0;
-    for (int i = 0; i < 12; i++) {
+    int n = uFine > 1.9 ? 12 : 6;
+    for (int i = 0; i < n; i++) {
       float a = float(i) * 2.39996323 + turn;
-      sum += texture(uShadow, vec3(s.xy + w * sqrt((float(i) + 0.5) / 12.0) * vec2(cos(a), sin(a)), s.z));
+      sum += texture(uShadow, vec3(s.xy + w * sqrt((float(i) + 0.5) / float(n)) * vec2(cos(a), sin(a)), s.z));
     }
-    return mix(sum / 12.0, 1.0, uEnds);
+    return mix(sum / float(n), 1.0, uEnds);
   }
   vec4 o = vec4(0.38, 0.92, -0.92, 0.38) * spread;
   return mix(0.25, 0.0, uEnds) * (texture(uShadow, vec3(s.xy + o.xy, s.z)) + texture(uShadow, vec3(s.xy + o.zw, s.z))

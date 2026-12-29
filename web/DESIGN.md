@@ -95,12 +95,16 @@ draw twice, 90 times a second.
   over passthrough it hangs in the room, without the void. The rig and the panel change
   scenes with it. The names are laid out as on the page, from between the eyes, and then
   stand in the room at the distance of their lines.
+- **On entering a headset the collision waits** 2.5 s (`ARRIVE`), so that it is not over
+  before the user has found the detector.
 - **Nothing loads during a session.** Buffers, textures and shaders are on the
   GPU before the Enter buttons appear. A session runs at 72 Hz, which leaves 14 ms a
-  frame for the light. If that is missed for 2 s running, the page raises foveation,
-  then draws the plainer light of the flat page, then simple light (no shafts, single-tap
-  shadows). The size of the picture cannot change during a session, so the next one
-  starts with a smaller picture and all of the light.
+  frame for the light. Under 70 frames a second for 2 s running costs one small step
+  (`STEPS` in `src/vr/stats.js`): more foveation twice, fewer samples in the shadows, the
+  plainer light of the flat page, simple light (no shafts, single-tap shadows). Far under
+  it costs two. Seconds in which the light is gathered do not count. The size of the
+  picture cannot change during a session, so the next one starts with a smaller picture
+  and all of the light.
 - **A headset gets more light than the page** (`uFine` 2). The key stands higher and has
   a cone, so parts throw shadows over one another; shadows soften with the distance to
   what throws them. When the detector has changed, `src/vr/bake.js` gathers into an
@@ -110,7 +114,9 @@ draw twice, 90 times a second.
   own glow, as there is no pass over the finished picture.
 - **The panel can be put anywhere.** Its bar, or any part without a button, is held with
   the trigger, the grip or a pinch. By itself it stands clear of a table-top model.
-  Over passthrough there is only the table-top scale.
+  Over passthrough there is only the table-top scale. It opens with the upper half off
+  and the cut 0.305 m under the user's eyes, measured when the session starts and again
+  by **Recentre**, so it is right for someone sitting, too.
 
 Budgets, checked by `npm run vr:test`: at most 9 draw calls and 200 k triangles
 a view, and under 2 ms of script a frame. The emulator (Meta's IWER) covers

@@ -536,7 +536,8 @@ site is live at <https://lawrenceleejr.github.io/ddgeoviztools/>.
 
 Open <https://lawrenceleejr.github.io/ddgeoviztools/vr/> in the headset's own
 browser and choose **Enter VR** (life size: the detector is 12 m long) or
-**View in your room** (a table-top model over passthrough). There is nothing to install. The same page works with a mouse on a laptop
+**View in your room** (a table-top model over passthrough, with its upper half off and
+the cut a foot below your eyes; **Recentre** sets it to your height again). There is nothing to install. The same page works with a mouse on a laptop
 and by touch on a phone (*Add to Home Screen* opens it full screen). After
 one visit it also opens without a network.
 
@@ -659,4 +660,6 @@ headset on USB and developer mode on: `npm run preview`, then
 `http://localhost:4173/ddgeoviztools/vr/` in the headset.
 
 The panel shows the frame rate, and the page shows a summary of the last
-session: frames per second, share of late frames, longest frame.
+session: frames per second, share of late frames, longest frame, and how far the
+quality was reduced. That happens in small steps while the headset is under 70
+frames a second.

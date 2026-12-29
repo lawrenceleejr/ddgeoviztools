@@ -61,7 +61,12 @@ const _m = new Matrix4();
 const PLACES = {
   life: { scale: 1, world: [0, 0, 0], stand: [9.5, 0, 4], look: [0, 0, 0] },
   table: { scale: 0.1, world: [0, 1.0, 0], stand: [1.35, 0, 0.5], look: [0, 0, 0] },
+  // In the user's own room the upper half is off, and they look down on the cut from
+  // `under` metres above it, sitting or standing.
+  room: { scale: 0.1, under: 0.305, cut: 180, stand: [1.05, 0, 0.3], look: [0, 0, 0] },
 };
+
+const ARRIVE = 2.5; // s from the first sight of the detector in a headset to the collision
 
 class App {
   light = light;
@@ -885,6 +890,10 @@ class App {
       this.bake.on = true;
       this.input.attach(session);
       this.pending = ar ? 'table' : 'life';
+      this.cutBefore = this.cut;
+      if (ar) this.setCut(PLACES.room.cut);
+      this.arriving = true;
+      this.showCurrent(ARRIVE);
       await this.renderer.xr.setSession(session);
       this.renderer.xr.getReferenceSpace().addEventListener('reset', () => { this.pending = this.scaleName; });
       this.stats.setRate(session, 72); // the time goes into the light
@@ -901,12 +910,15 @@ class App {
 
   ended() {
     this.inside.leave(true);
+    const kept = this.roomy && (this.tour.on ? this.tour.saved.cut : this.cut) === PLACES.room.cut; // not one the user chose there
     this.roomy = false;
     this.shadow.setRich(false);
     this.bake.on = false;
     this.tour.end();
+    if (kept) this.setCut(this.cutBefore);
     this.input.reset();
     this.pending = null;
+    this.arriving = false;
     this.panel.visible = false;
     this.studio.setRoom(true, FLAT_FLOOR);
     this.toggleLattice(this.showLattice);
@@ -949,12 +961,14 @@ class App {
           if (this.tour.on) { this.tour.jump = true; this.tour.look(); } else this.place(this.pending);
           this.pending = null;
           this.togglePanel(true);
+          if (this.arriving && !this.tour.on) this.showCurrent(ARRIVE); // from now, not from the press of the button
+          this.arriving = false;
         }
         if (session.visibilityState === 'visible') this.tour.step(dt);
         this.inside.immerse.step(dt);
         if (session.visibilityState === 'visible') this.input.update(dt, frame, space, session);
       }
-      if (this.stats.tick(time, session, this.renderer) && this.panel.visible) this.panel.setFps(this.stats.fps);
+      if (this.stats.tick(time, session, this.renderer, this.bake.busy && !this.inside.on) && this.panel.visible) this.panel.setFps(this.stats.fps);
     } else if (this.orbit.enabled) {
       this.tour.step(dt);
       if (this.opening) this.stepOpening(dt);
@@ -1076,7 +1090,7 @@ class App {
     if (this.inside.immerse.on) { this.inside.immerse.place(); if (this.panel.visible) this.placePanel(); return; }
     if (this.roomy) name = 'table';
     this.setWorld(name);
-    this.standAt(PLACES[name]);
+    this.standAt(PLACES[this.roomy ? 'room' : name]);
     if (this.panel.visible) this.placePanel();
     this.changed();
   }
@@ -1093,7 +1107,7 @@ class App {
   }
 
   setWorld(name) {
-    const { scale, world } = PLACES[name];
+    const { scale, under, world = [0, this.head.y - under, 0] } = PLACES[this.roomy ? 'room' : name];
     this.scaleName = name;
     this.moveWorld(new Matrix4().makeScale(scale, scale, scale).setPosition(...world));
   }
@@ -1193,13 +1207,14 @@ class App {
     this.showCurrent();
   }
 
-  showCurrent() {
+  /** `wait`: seconds until the collision, for someone who has only just come in. */
+  showCurrent(wait = 0) {
     this.events.forEach((e, i) => { e.view.visible = this.showEvent && i === this.eventIndex && !this.opening; });
     light.uKick.value = calm.matches ? 0 : 1;
-    this.events[this.eventIndex]?.view.play(!calm.matches);
+    this.events[this.eventIndex]?.view.play(!calm.matches, wait);
     this.bib.shuffle();
     if (this.inside.on) this.inside.show();
-    else if (calm.matches && this.colliding) this.collide(); // otherwise when the beams meet
+    else if (calm.matches && this.colliding && !wait) this.collide(); // otherwise when the beams meet
     const ev = this.event;
     $('event').textContent = ev ? ev.title || this.eventName : 'No event loaded';
     $('source').replaceChildren(...(ev ? [`${ev.title ? this.eventName : 'event'} ${this.eventIndex + 1} of ${this.events.length} · ${ev.tracks} tracks`,

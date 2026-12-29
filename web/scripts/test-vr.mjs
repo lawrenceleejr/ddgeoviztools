@@ -977,14 +977,52 @@ const tests = {
     const r = await page.evaluate(() => ({ bg: app.scene.background, alpha: app.renderer.getClearAlpha(), marks: app.studio.visible, haze: app.light.uHaze.value, s: app.scaleName, w: t.world(), e: t.eye() }));
     check(r.bg === null && r.alpha === 0 && !r.marks && r.haze === 0, 'something covers the room');
     check(r.s === 'table' && Math.abs(r.w.s - 0.1) < 1e-6, JSON.stringify(r.w));
+    // The upper half is off, and the cut is a foot under the eyes of whoever stands or sits there.
+    const low = await page.evaluate(async () => {
+      const out = [[app.cut, t.eye().y - t.world().y, app.panel.targets.some((b) => b.id === 'cut180')]];
+      xrd.position.set(0.3, 1.15, 0.2); await t.frames();
+      app.place(app.scaleName); await t.frames();
+      const { x, y, z } = t.world(); const e = t.eye();
+      out.push([app.cut, e.y - y, Math.hypot(e.x - x, e.z - z)]);
+      return out;
+    });
+    check(low.every((v) => v[0] === 180 && Math.abs(v[1] - 0.305) < 0.01) && low[0][2] && low[1][2] > 0.8 && low[1][2] < 1.3, JSON.stringify(low));
     if (shots) await page.screenshot({ path: `${shots}/room.png` });
     // Life size belongs to the hall: it would run through the walls here.
     const life = await page.evaluate(async () => { app.place('life'); await t.frames(); return { s: app.scaleName, offered: app.panel.targets.some((b) => b.id === 'life'), table: app.panel.targets.some((b) => b.id === 'table') }; });
     check(life.s === 'table' && !life.offered && life.table, JSON.stringify(life));
     await page.evaluate(async () => { app.exit(); while (app.renderer.xr.isPresenting) await new Promise((r) => setTimeout(r, 20)); });
+    check(await page.evaluate(() => app.cut) === 90, 'the page did not get its own cutaway back');
     await enter(page);
-    check(await page.evaluate(() => app.scaleName === 'life' && app.panel.targets.some((b) => b.id === 'life')), 'life size did not come back in the hall');
+    check(await page.evaluate(() => app.cut === 90 && app.scaleName === 'life' && app.panel.targets.some((b) => b.id === 'life')), 'life size did not come back in the hall');
     clean(page);
+  },
+
+  async 'the collision waits until one has looked around in the headset'() {
+    for (const [id, motion] of [['vr', 'no-preference'], ['ar', 'reduce']]) {
+      const page = await open({ motion });
+      await page.evaluate(() => { app.collide = () => { app.met = (app.met ?? 0) + 1; }; });
+      if (motion !== 'reduce') await page.waitForFunction(() => !app.opening, null, { timeout: 45000 });
+      await page.evaluate(() => { app.met = 0; });
+      await enter(page, id);
+      const r = await page.evaluate(() => {
+        app.renderer.setAnimationLoop(null);
+        const { view } = app.events[app.eventIndex];
+        const out = { start: view.t, early: app.met };
+        const step = (until) => { let s = 0; while (!app.met && s < until) { if (view.update(0.02)) app.collide(); s += 0.02; } return s; };
+        app.showCurrent(2.5); // from its first moment, however many frames this machine has drawn
+        out.dark = app.light.uFront.value < 0;
+        out.wait = step(9);
+        app.met = 0;
+        app.stepEvent(1); // the next one comes at once
+        out.next = app.events[app.eventIndex].view.t;
+        return out;
+      });
+      check(r.start < -1 && r.start >= -2.5 && r.early === 0 && r.dark, `${id}: ${JSON.stringify(r)}`);
+      near(r.wait, 2.5, 0.05, `${id}: the wait`);
+      check(r.next >= -0.6, `${id}: next ${r.next}`);
+      clean(page);
+    }
   },
 
   async 'ten sessions in a row leak nothing and restore the page'() {
@@ -1118,18 +1156,30 @@ const tests = {
       const { stats, light, renderer } = app;
       app.renderer.setAnimationLoop(null);
       const session = { visibilityState: 'visible' };
-      const run = (seconds, ms) => { for (let i = 0; i < (seconds * 1000) / ms; i++) stats.tick(stats.last + ms, session, renderer); };
-      stats.start({ frameRate: 90 }); stats.last = 1000;
+      const run = (seconds, ms, busy) => { for (let i = 0; i < (seconds * 1000) / ms; i++) stats.tick(stats.last + ms, session, renderer, busy); };
+      stats.start({ frameRate: 90 }, renderer); stats.last = 1000;
       const out = [light.uFine.value];
       run(5, 11); out.push(light.uFine.value);      // steady: nothing changes
       run(1.2, 25); run(3, 11); out.push(light.uFine.value); // one bad second: nothing
-      run(5, 25); out.push(light.uFine.value);      // a trend: plainer shadows
+      run(5, 25); out.push(light.uFine.value);      // a trend, and far too slow: the plainer light
       const next = () => { stats.start({ frameRate: 90 }, renderer); stats.last = 1000; out.push(light.uFine.value); };
       next();                                       // a smaller picture, and all of the light again
       run(5, 25); next();                           // still too much: this is what it can do
-      return out.join();
+      // Just under 70 frames a second is a little too slow, and costs a little.
+      Object.assign(stats, { size: 0, from: 0 });
+      const at = [];
+      const see = () => at.push(`${renderer.xr.getFoveation?.() ?? ''}/${light.uFine.value}/${stats.step}`);
+      const begin = (frameRate) => { stats.start({ frameRate }, renderer); stats.last = 1000; };
+      begin(72); run(6, 1000 / 71); see();          // fast enough
+      run(6, 1000 / 68, true); see();               // the light is being gathered: that passes
+      begin(72); run(2.2, 1000 / 68); see(); run(2.1, 1000 / 68); see(); run(2.1, 1000 / 68); see();
+      const { size } = stats;
+      begin(60); run(6, 1000 / 60); see();          // all that this display can show
+      stats.start({}, renderer); stats.last = 1000; run(6, 1000 / 60); see(); // a headset that does not say
+      return { steps: out.join(), little: at.map((x) => x.split('/').slice(1).join(':')).join(), size };
     });
-    check(r === '2,2,2,1,2,1', r);
+    check(r.steps === '2,2,2,1,2,1', JSON.stringify(r));
+    check(r.little === '2:0,2:0,2:1,2:2,1.8:3,2:0,2:0' && r.size === 1, JSON.stringify(r));
   },
 
   async 'on a phone, pinching moves the camera and never the page'() {

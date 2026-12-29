@@ -349,9 +349,10 @@ export class EventView extends Group {
     return new Mesh(g, CUBE);
   }
 
-  /** From the start: with the beams on their way in, or from the collision itself. */
-  play(beams) {
-    this.t = beams ? -LEAD : 0;
+  /** From the start: with the beams on their way in, or from the collision itself.
+   *  `wait`: how long until the collision, if longer than the beams take. */
+  play(beams, wait = 0) {
+    this.t = -Math.max(beams ? LEAD : 0, wait);
     light.uFront.value = front(this.t);
   }
 
