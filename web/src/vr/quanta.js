@@ -225,7 +225,7 @@ void main() {
   float nv = max(dot(n, v), 0.0);
   vec3 f = vTint + (1.0 - vTint) * pow(1.0 - nv, 5.0);
   vec3 c = f * studio(reflect(-v, n), 0.28, 1.0) * 0.8;
-  c += vTint * (KEY_C * max(dot(n, KEY), 0.0) * 0.20 + (FILL_C * (0.6 + 0.4 * n.y) + SKY) * 0.40);
+  c += vTint * (KEY_C * max(dot(n, uKey), 0.0) * 0.20 + (FILL_C * (0.6 + 0.4 * n.y) + SKY) * 0.40);
   c += vTint * vGlow;
   // The fog between.
   float z = length(cameraPosition - vP);

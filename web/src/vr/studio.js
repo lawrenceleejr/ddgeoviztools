@@ -99,10 +99,10 @@ uniform float uTime, uHaze, uWedge;
 attribute vec3 aSeed;
 varying float vLit;
 ${CAMERA_LOCAL}
-const vec3 KEY = ${glsl(KEY_DIRECTION)};
+uniform vec3 uKey;
 float beam(vec3 p, vec3 at, float w) {
   vec3 q = p - at;
-  q -= KEY * dot(q, KEY);
+  q -= uKey * dot(q, uKey);
   return exp(-0.5 * dot(q, q) / (w * w));
 }
 void main() {

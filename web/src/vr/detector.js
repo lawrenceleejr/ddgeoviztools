@@ -214,6 +214,7 @@ void main() {
 
 const FRAG = /* glsl */ `
 ${LIGHT}
+uniform sampler2D uSkin;
 varying vec3 vP, vEye, vN, vS, vColor;
 varying vec3 vFinish;
 varying float vLine, vU, vLit;
@@ -238,17 +239,31 @@ void main() {
     n = normalize(n + g * inversesqrt(dot(g, g) + 1e-20) * sign(dot(cross(px, py), n)) * edge * 0.75 * crisp);
   }
   vec3 v = normalize(vEye - vP);
-  float occ = open(vP, normalize(vN));
+  float rough = vFinish.x;
+  if (uFine > 1.5) {
+    // Brushed metal, seen from close by.
+    float r = length(vP.xy);
+    vec2 uv = abs(vN.z) > 0.7 ? vP.xy : abs(dot(vN.xy, vP.xy)) > 0.7 * r ? vec2(vP.z, atan(vP.y, vP.x) * r) : vec2(r, vP.z);
+    vec2 mark = texture(uSkin, uv * 1.3).rg * 2.0 - 1.0;
+    float wide = texture(uSkin, uv * 0.21).g * 2.0 - 1.0;
+    vec3 across = abs(vN.z) > 0.7 ? vec3(1.0, 0.0, 0.0) : abs(dot(vN.xy, vP.xy)) > 0.7 * r ? vec3(0.0, 0.0, 1.0) : vec3(vP.xy / max(r, 1e-3), 0.0);
+    n = normalize(n + across * mark.x * 0.035);
+    rough *= 1.0 + 0.16 * mark.x + 0.10 * wide + 0.08 * mark.y;
+    // A normal that turns within a pixel would glitter as the head moves: take a rougher surface.
+    vec3 nx = dFdx(n), ny = dFdy(n);
+    rough = sqrt(rough * rough + min(0.35 * (dot(nx, nx) + dot(ny, ny)), 0.12));
+  }
+  float occ = baked(vP, normalize(vN), reflect(-v, n), rough, open(vP, normalize(vN)));
   float sh = 0.0;
   vec2 q = abs(vS.xy - 0.5); // pieces can leave the shadow map
-  if (dot(vN, KEY) > 0.0) sh = max(q.x, q.y) < 0.495 ? shadow(vS, 0.0016) : 1.0;
+  if (dot(vN, uKey) > 0.0) sh = max(q.x, q.y) < 0.495 ? shadow(vS, 0.0016) : 1.0;
   vec3 albedo = vColor;
   if (vFinish.z * uFine > 0.5) {
     // Interference in the wafer's oxide: the hue turns with the viewing angle.
     float path = 1.15 * sqrt(1.0 - 0.45 * (1.0 - pow(abs(dot(n, v)), 2.0)));
     albedo *= 1.0 + vec3(0.22, 0.14, 0.26) * cos(6.2832 * (path * vec3(1.0, 1.18, 1.42) + vec3(0.30, 0.05, -0.30)));
   }
-  vec3 c = shade(vP, n, v, albedo, vFinish.x, vFinish.y, sh, occ) * (1.0 - 0.72 * line) * vLit * (1.0 + 0.9 * uEnds);
+  vec3 c = shade(vP, n, v, albedo, rough, vFinish.y, sh, occ) * (1.0 - 0.72 * line) * vLit * (1.0 + 0.9 * uEnds);
   gl_FragColor = vec4(expose(c + haze(vEye, vP)), 1.0);
   gl_FragColor.rgb += grain();
 }`;

@@ -1,9 +1,22 @@
-// Frame timing. Starts at 90 Hz; if a headset cannot hold it, sheds load in
-// steps instead of stuttering: full foveation, then simpler light, then 72 Hz.
+// Frame timing. If a headset cannot keep up, it sheds load in steps instead of stuttering:
+// full foveation, then plainer shadows, then simple light. The size of the picture cannot
+// change during a session, so the next one starts with a smaller picture and full light.
 import { light } from './light.js';
 
+const SCALE = [1.3, 1.0]; // of the size the headset recommends
+const SHARP = [0.3, 0.7]; // foveation
+
 export class FrameStats {
-  start(session) {
+  small = 0; // 1 once the large picture has been too much
+  level = 2; // of the light: what this headset can keep up with, as far as is known
+
+  start(session, renderer) {
+    if (renderer) {
+      renderer.xr.setFramebufferScaleFactor(SCALE[this.small]);
+      renderer.xr.setFoveation(SHARP[this.small]);
+    }
+    this.large = !this.small;
+    this.plain = this.level < 2;
     this.last = 0;
     this.frames = 0;
     this.slow = 0;
@@ -14,7 +27,7 @@ export class FrameStats {
     this.window = { t: 0, n: 0, slow: 0 };
     this.strikes = 0;
     this.step = 0;
-    light.uFine.value = this.simple ? 0 : 1; // what the last session learnt
+    light.uFine.value = this.level;
     this.rate = session.frameRate || 72;
   }
 
@@ -47,16 +60,14 @@ export class FrameStats {
   }
 
   shed(session, renderer) {
-    if (this.step === 0) renderer.xr.setFoveation(1);
-    else if (this.step === 1) { this.simple = true; light.uFine.value = 0; }
-    else if (this.step === 2) this.setRate(session, 72);
-    else return;
-    this.step++;
+    if (this.step++ === 0) { renderer.xr.setFoveation(1); return; }
+    if (light.uFine.value > 0) { light.uFine.value--; this.plain = true; }
+    if (this.large) this.small = 1; else this.level = light.uFine.value;
   }
 
   summary() {
     if (!this.frames) return '';
     const fps = (this.frames * 1000) / this.time;
-    return `Last session: ${fps.toFixed(0)} fps of ${this.rate.toFixed(0)}, ${((100 * this.slow) / this.frames).toFixed(1)} % late frames, longest ${this.worst.toFixed(0)} ms.${this.simple ? ' Lighting was simplified to keep up.' : ''}`;
+    return `Last session: ${fps.toFixed(0)} fps of ${this.rate.toFixed(0)}, ${((100 * this.slow) / this.frames).toFixed(1)} % late frames, longest ${this.worst.toFixed(0)} ms.${this.plain ? ' Lighting was simplified to keep up.' : ''}`;
   }
 }

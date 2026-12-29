@@ -761,6 +761,98 @@ const tests = {
     clean(page);
   },
 
+  async 'the menu clears the table-top model, and a hand can move it'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      t.slowClock();
+      app.place('table'); await t.frames();
+      const inv = app.rig.matrixWorld.clone();
+      const v = app.head.clone();
+      const seen = (x, y, z, m) => { // as angles from the head: to the left, up
+        v.set(x, y, z).applyMatrix4(m).applyMatrix4(inv.copy(app.rig.matrixWorld).invert()).sub(app.head);
+        return [Math.atan2(-v.x, -v.z), Math.atan2(v.y, Math.hypot(v.x, v.z)), v.length()];
+      };
+      // The right edge of the menu against the left edge of the detector.
+      const right = Math.min(...[-0.344, 0, 0.344].map((y) => seen(0.28, y, 0, app.panel.matrixWorld)[0]));
+      let left = -9;
+      for (let i = 0; i < 48; i++) for (const z of [-5.9, 5.9]) left = Math.max(left, seen(5.9 * Math.cos(i * Math.PI / 24), 5.9 * Math.sin(i * Math.PI / 24), z, app.world.matrix)[0]);
+      // Take it by the bar and carry it to the right.
+      const R = xrd.controllers.right;
+      const at = () => app.panel.position.toArray();
+      const from = { x: 0.2, y: 1.2, z: -0.1 };
+      const bar = v.clone().set(0, -0.37, 0).applyMatrix4(app.panel.matrixWorld).applyMatrix4(inv.copy(app.rig.matrixWorld).invert());
+      const out = {};
+      const event = app.eventIndex; const cut = app.cut; const world = t.world();
+      for (const [name, hold] of [['trigger', 'trigger'], ['grip', 'squeeze']]) {
+        t.point(R, from, bar); await t.frames();
+        out[`${name}Bar`] = app.panel.bar.scale.x > 1;
+        const a = at();
+        R.updateButtonValue(hold, 1); await t.frames();
+        const b = at();
+        const to = { x: bar.x + 0.5, y: bar.y + 0.2, z: bar.z };
+        t.point(R, from, to); await t.frames();
+        const c = at();
+        R.updateButtonValue(hold, 0); await t.frames();
+        t.point(R, from, { x: 0.2, y: 1.2, z: 5 }); await t.frames();
+        out[name] = [Math.hypot(...a.map((x, i) => x - b[i])), Math.hypot(...b.map((x, i) => x - c[i])), Math.hypot(...c.map((x, i) => x - at()[i]))];
+        // Hidden and shown again it is where it was put.
+        app.togglePanel(false); app.togglePanel(true); await t.frames();
+        out[`${name}Again`] = Math.hypot(...c.map((x, i) => x - at()[i]));
+        app.spots = {}; app.placePanel();
+      }
+      const w = t.world();
+      return { ...out, gap: right - left, same: event === app.eventIndex && cut === app.cut && w.x === world.x && w.s === world.s };
+    });
+    check(r.gap > 0, `the menu covers the model by ${-r.gap} rad`);
+    for (const k of ['trigger', 'grip']) {
+      check(r[`${k}Bar`], 'the bar does not show that it can be held');
+      near(r[k][0], 0, 0.01, `${k}: jump on taking hold`);
+      check(r[k][1] > 0.3, `${k}: the menu did not follow: ${r[k][1]}`);
+      near(r[k][2], 0, 1e-3, `${k}: moved after letting go`);
+      near(r[`${k}Again`], 0, 0.01, `${k}: not where it was left`);
+    }
+    check(r.same, 'moving the menu did something else as well');
+    clean(page);
+    return `${r.gap.toFixed(2)} rad between them`;
+  },
+
+  async 'a headset gets softer shadows and baked light, and the page gets its own back'() {
+    const page = await open({ full: true });
+    await page.evaluate(() => { app.stats.shed = () => {}; }); // software drawing would give the light up
+    await enter(page);
+    // Drawn in software, 48 pictures of the hall for the 48 directions would take a minute
+    // and starve the test beside this one. The light is gathered without them.
+    await page.evaluate(() => { app.scene.visible = false; });
+    await page.waitForFunction(() => app.light.uBaked.value === 1, null, { timeout: 60000 });
+    await page.evaluate(async () => { app.scene.visible = true; await t.frames(1); });
+    const r = await page.evaluate(async () => {
+      const { renderer, bake, light } = app;
+      app.renderer.setAnimationLoop(null);
+      // The grid at two places: in the opening one sees the room, in the iron one does not.
+      const at = (x, y, z) => {
+        const [i, j, k] = [x, y, z].map((c) => Math.floor((c / 12.8 + 0.5) * 80));
+        const px = new Uint16Array(4);
+        renderer.readRenderTargetPixels(bake.grid, i + 80 * (k % 9), j + 80 * Math.floor(k / 9), 1, 1, px);
+        const h = px[3]; const e = (h >> 10) & 31; // a half float
+        return e ? 2 ** (e - 15) * (1 + (h & 1023) / 1024) : (h & 1023) / 2 ** 24;
+      };
+      return { open: at(3, 3, 0), solid: at(-3.6, -3.6, 0), fine: light.uFine.value, key: light.uKey.value.y, calls: renderer.info.render.calls };
+    });
+    check(r.open > 0.3 && r.open <= 1 && r.solid < 0.05, `sees ${r.open} of the room in the opening, ${r.solid} in the iron`);
+    check(r.fine === 2 && r.calls <= 48, JSON.stringify(r));
+    const after = await page.evaluate(async () => {
+      app.exit();
+      await new Promise((ok) => { const f = () => (app.renderer.xr.isPresenting || app.orbit.enabled === false ? setTimeout(f, 20) : ok()); f(); });
+      app.frame(app.last + 16);
+      const { uFine, uBaked, uKey } = app.light;
+      return { fine: uFine.value, baked: uBaked.value, key: uKey.value.y };
+    });
+    check(after.fine === 1 && after.baked === 0 && after.key < r.key, JSON.stringify(after));
+    clean(page);
+    return `${r.calls} draws for two eyes`;
+  },
+
   async 'bare hands: pinch presses and recalls the panel'() {
     const page = await open();
     await page.evaluate(() => { xrd.primaryInputMode = 'hand'; });
@@ -803,6 +895,12 @@ const tests = {
     check(r.bg === null && r.alpha === 0 && !r.marks && r.haze === 0, 'something covers the room');
     check(r.s === 'table' && Math.abs(r.w.s - 0.1) < 1e-6, JSON.stringify(r.w));
     if (shots) await page.screenshot({ path: `${shots}/room.png` });
+    // Life size belongs to the hall: it would run through the walls here.
+    const life = await page.evaluate(async () => { app.place('life'); await t.frames(); return { s: app.scaleName, offered: app.panel.targets.some((b) => b.id === 'life'), table: app.panel.targets.some((b) => b.id === 'table') }; });
+    check(life.s === 'table' && !life.offered && life.table, JSON.stringify(life));
+    await page.evaluate(async () => { app.exit(); while (app.renderer.xr.isPresenting) await new Promise((r) => setTimeout(r, 20)); });
+    await enter(page);
+    check(await page.evaluate(() => app.scaleName === 'life' && app.panel.targets.some((b) => b.id === 'life')), 'life size did not come back in the hall');
     clean(page);
   },
 
@@ -942,11 +1040,13 @@ const tests = {
       const out = [light.uFine.value];
       run(5, 11); out.push(light.uFine.value);      // steady: nothing changes
       run(1.2, 25); run(3, 11); out.push(light.uFine.value); // one bad second: nothing
-      run(5, 25); out.push(light.uFine.value);      // a trend: simpler light
-      stats.start({ frameRate: 90 }); out.push(light.uFine.value);
+      run(5, 25); out.push(light.uFine.value);      // a trend: plainer shadows
+      const next = () => { stats.start({ frameRate: 90 }, renderer); stats.last = 1000; out.push(light.uFine.value); };
+      next();                                       // a smaller picture, and all of the light again
+      run(5, 25); next();                           // still too much: this is what it can do
       return out.join();
     });
-    check(r === '1,1,1,0,0', r);
+    check(r === '2,2,2,1,2,1', r);
   },
 
   async 'on a phone, pinching moves the camera and never the page'() {

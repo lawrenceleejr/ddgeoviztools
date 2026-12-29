@@ -17,6 +17,7 @@ import { Inside, NEAREST } from './inside.js';
 import { Input } from './input.js';
 import { FrameStats } from './stats.js';
 import { light, Shadow } from './light.js';
+import { Bake } from './bake.js';
 import { Studio } from './studio.js';
 import { Lens, Still } from './lens.js';
 import { Lattice, girth } from './lattice.js';
@@ -71,8 +72,6 @@ class App {
     this.renderer.info.autoReset = false; // one frame is several passes
     this.renderer.xr.enabled = true;
     this.renderer.xr.setReferenceSpaceType('local-floor');
-    this.renderer.xr.setFramebufferScaleFactor(1.1);
-    this.renderer.xr.setFoveation(0.5);
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.renderer.setAnimationLoop(null);
@@ -111,6 +110,7 @@ class App {
     this.guide.layers.set(OVERLAY);
     this.scene.add(this.guide);
     this.shadow = new Shadow(this.detector);
+    this.bake = new Bake(this.detector);
     this.lattice = new Lattice();
     this.beams = new Beams();
     this.bib = new Bib();
@@ -244,6 +244,11 @@ class App {
       $(id).onclick = () => this.start(mode);
     }
     $('noxr').hidden = !($('vr').hidden && $('ar').hidden);
+    if ($('noxr').hidden) { // a headset: its own shaders, too
+      this.shadow.prepare(this.renderer);
+      this.bake.prepare(this.renderer);
+      for (const { view } of this.events) this.renderer.compile(view, this.camera, this.scene);
+    }
     this.embed();
   }
 
@@ -870,13 +875,17 @@ class App {
       this.orbit.enabled = false;
       this.scene.background = ar ? null : VOID;
       this.studio.setRoom(!ar, 0);
+      this.roomy = ar;
+      this.spots = {};
       this.lattice.visible = this.showLattice && !ar; // it would run through the walls
-      this.stats.start(session);
+      this.stats.start(session, this.renderer);
+      this.shadow.setRich(true);
+      this.bake.on = true;
       this.input.attach(session);
       this.pending = ar ? 'table' : 'life';
       await this.renderer.xr.setSession(session);
       this.renderer.xr.getReferenceSpace().addEventListener('reset', () => { this.pending = this.scaleName; });
-      this.stats.setRate(session, 90);
+      this.stats.setRate(session, 72); // the time goes into the light
     } catch (e) {
       console.error(e);
       if (session) await session.end().catch(() => {});
@@ -889,6 +898,9 @@ class App {
   exit() { this.renderer.xr.getSession()?.end().catch(() => {}); }
 
   ended() {
+    this.roomy = false;
+    this.shadow.setRich(false);
+    this.bake.on = false;
     this.tour.end();
     this.input.reset();
     this.pending = null;
@@ -957,7 +969,7 @@ class App {
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     light.uNear.value = Math.min(1, _v.length() / 16);
     if (!calm.matches) light.uTime.value += dt;
-    const met = this.events[this.eventIndex]?.view.update(dt);
+    const met = this.events[this.eventIndex]?.view.update(dt, !!session && light.uFine.value > 0);
     if (met && this.colliding) this.collide();
     this.beams.visible = this.colliding && !calm.matches && light.uFront.value < 1e8;
     this.bib.update(this.events[this.eventIndex]?.view.t, this.colliding);
@@ -994,7 +1006,10 @@ class App {
   draw(lens, dt = 0) {
     const { renderer, stage: scene, camera, labels } = this;
     renderer.info.reset();
-    if (!this.inside.on) this.shadow.update(renderer);
+    if (!this.inside.on) {
+      const changed = this.shadow.update(renderer);
+      this.bake.step(renderer, dt, changed, !this.tour.on);
+    }
     this.rig.updateMatrixWorld();
     labels.uniforms.uFlat.value = renderer.xr.isPresenting ? 0 : 1;
     if (!lens) { renderer.render(scene, camera); return; }
@@ -1054,6 +1069,7 @@ class App {
 
   /** Set the detector down at a scale and stand the user in front of it. */
   place(name) {
+    if (this.roomy) name = 'table';
     this.setWorld(name);
     this.standAt(PLACES[name]);
     if (this.panel.visible) this.placePanel();
@@ -1106,13 +1122,49 @@ class App {
     this.rig.updateMatrixWorld();
   }
 
+  roomy = false; // the user's own room is around the detector
+  spots = {}; // where the user has put the menu, for each scale and for the tour: [to the left, m from the head, up]
+
+  /** The menu where the user last put it, or within reach of the eye, below and left
+   *  of the view of the detector. */
   placePanel() {
-    // Within reach of the eye, below and left of the view of the detector.
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    const yaw = this.rig.rotation.y + this.headYaw() + (this.tour.on ? 0.74 : 0.6);
-    this.panel.position.set(head.x - Math.sin(yaw) * 0.95, head.y - 0.22, head.z - Math.cos(yaw) * 0.95);
+    const [left, far, up] = this.spots[this.tour.on ? 'tour' : this.scaleName] ?? [this.tour.on ? 0.74 : this.besideModel(head), 0.95, -0.22];
+    const yaw = this.rig.rotation.y + this.headYaw() + left;
+    this.panel.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
     this.panel.lookAt(head);
     this.panel.updateMatrixWorld();
+  }
+
+  /** How far to the left the menu clears a model that is within arm's reach. */
+  besideModel(head) {
+    const usual = 0.6;
+    if (_v.setFromMatrixPosition(this.world.matrix).distanceTo(head) - 6 * this.world.matrix.getMaxScaleOnAxis() > 2) return usual;
+    const ahead = this.rig.rotation.y + this.headYaw();
+    let edge = 0;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 12) * Math.PI;
+      _v.set(6 * Math.cos(a), 6 * Math.sin(a), i % 2 ? 6 : -6).applyMatrix4(this.world.matrix).sub(head);
+      const left = Math.atan2(-_v.x, -_v.z) - ahead;
+      edge = Math.max(edge, Math.atan2(Math.sin(left), Math.cos(left)));
+    }
+    return Math.min(1.3, Math.max(usual, edge + 0.34)); // half the menu, and a little air
+  }
+
+  /** A hand carries the menu at the end of its ray. It turns to face the user. */
+  carryPanel(origin, dir, far, at) {
+    const { panel } = this;
+    const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
+    const to = _w.copy(dir).multiplyScalar(far).add(origin);
+    // Turn first and then bring the point that is held to the ray; twice, as one changes the other.
+    for (let i = 0; i < 2; i++) {
+      panel.lookAt(head);
+      panel.position.copy(to).sub(_v.copy(at).applyQuaternion(panel.quaternion));
+    }
+    panel.updateMatrixWorld();
+    const { x, y, z } = _v.copy(panel.position).sub(head);
+    const left = Math.atan2(-x, -z) - this.rig.rotation.y - this.headYaw();
+    this.spots[this.tour.on ? 'tour' : this.scaleName] = [left, Math.hypot(x, z), y];
   }
 
   // ── actions, shared by the page, the panel and the controllers ──────────
