@@ -244,6 +244,11 @@ class App {
       $(id).onclick = () => this.start(mode);
     }
     $('noxr').hidden = !($('vr').hidden && $('ar').hidden);
+    if ($('noxr').hidden) { // a headset: its own shaders, too
+      this.shadow.prepare(this.renderer);
+      this.bake.prepare(this.renderer);
+      for (const { view } of this.events) this.renderer.compile(view, this.camera, this.scene);
+    }
     this.embed();
   }
 

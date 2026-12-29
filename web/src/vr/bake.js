@@ -116,6 +116,16 @@ void main() {
     return scene;
   }
 
+  /** Compile while the page waits, so that nothing stops when a session starts. */
+  prepare(renderer) {
+    const back = renderer.getRenderTarget();
+    for (const [target, scene, camera] of [[this.view, this.outline, this.eye], [this.lit[0], this.lamp, KEY_CAMERA], [this.grid, this.sum, this.plain]]) {
+      renderer.setRenderTarget(target);
+      renderer.compile(scene, camera);
+    }
+    renderer.setRenderTarget(back);
+  }
+
   /** `still` is false while parts are on the move: then the plainer estimate serves. */
   step(renderer, dt, changed, still) {
     const { uGrid, uBaked } = light;

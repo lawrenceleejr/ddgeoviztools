@@ -85,9 +85,21 @@ draw twice, 90 times a second.
   nothing more is downloaded. On a screen the camera flies; in a headset only the
   model moves, because moving the viewer makes people ill.
 - **Nothing loads during a session.** Buffers, textures and shaders are on the
-  GPU before the Enter buttons appear. If 90 Hz is missed for 2 s running, the
-  page raises foveation, then simplifies the light (no shafts, single-tap
-  shadows), then drops to 72 Hz.
+  GPU before the Enter buttons appear. A session runs at 72 Hz, which leaves 14 ms a
+  frame for the light. If that is missed for 2 s running, the page raises foveation,
+  then draws the plainer light of the flat page, then simple light (no shafts, single-tap
+  shadows). The size of the picture cannot change during a session, so the next one
+  starts with a smaller picture and all of the light.
+- **A headset gets more light than the page** (`uFine` 2). The key stands higher and has
+  a cone, so parts throw shadows over one another; shadows soften with the distance to
+  what throws them. When the detector has changed, `src/vr/bake.js` gathers into an
+  80³ grid how much of the room each place can see (48 directions, one a frame) and
+  the light thrown back by 384 lit points. That costs four texture reads a pixel.
+  Metal is faintly brushed and reflects strip lights overhead, and tracks carry their
+  own glow, as there is no pass over the finished picture.
+- **The panel can be put anywhere.** Its bar, or any part without a button, is held with
+  the trigger, the grip or a pinch. By itself it stands clear of a table-top model.
+  Over passthrough there is only the table-top scale.
 
 Budgets, checked by `npm run vr:test`: at most 9 draw calls and 200 k triangles
 a view, and under 2 ms of script a frame. The emulator (Meta's IWER) covers

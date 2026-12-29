@@ -375,6 +375,13 @@ export class Shadow {
     this.stale = true;
   }
 
+  prepare(renderer) {
+    const back = renderer.getRenderTarget();
+    renderer.setRenderTarget(block);
+    renderer.compile(this.first, this.camera);
+    renderer.setRenderTarget(back);
+  }
+
   /** For a headset: a finer map, and how near to the lamp things are. */
   setRich(on) {
     this.rich = on;
