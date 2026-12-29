@@ -165,7 +165,7 @@ const tests = {
     near(start.x, 9.5, 0.1, 'x'); near(start.z, 4, 0.1, 'z'); near(start.y, 1.7, 0.1, 'eye height');
     check((start.fx * -9.5 + start.fz * -4) / Math.hypot(9.5, 4) > 0.98, 'not facing the detector');
     if (shots) await page.screenshot({ path: `${shots}/life.png` });
-    // The headset's own recentre gesture.
+    // The headset's own recenter gesture.
     const again = await page.evaluate(async () => {
       xrd.position.set(-0.5, 1.6, 0.9); xrd.quaternion.set(0, 0, 0, 1);
       await t.frames();
@@ -173,7 +173,7 @@ const tests = {
       await t.frames();
       return t.eye();
     });
-    near(again.x, 9.5, 0.1, 'x after recentre'); near(again.z, 4, 0.1, 'z after recentre');
+    near(again.x, 9.5, 0.1, 'x after recenter'); near(again.z, 4, 0.1, 'z after recenter');
     clean(page);
   },
 
@@ -804,7 +804,7 @@ const tests = {
         R.position.set(0.2, 1.5, -0.1); await t.frames();
         R.updateButtonValue('squeeze', 0); await t.frames();
         out.lift = at()[13] - a[13];
-        // Recentre brings it back in front.
+        // Recenter brings it back in front.
         app.place(app.scaleName);
         out.again = Math.abs(at()[13] - a[13]);
         xrd.controllers.left.updateAxes('thumbstick', 0, -1); await t.frames(6); xrd.controllers.left.updateAxes('thumbstick', 0, 0); await t.frames();
@@ -870,7 +870,7 @@ const tests = {
       const R = xrd.controllers.right;
       const at = () => app.panel.position.toArray();
       const from = { x: 0.2, y: 1.2, z: -0.1 };
-      const bar = v.clone().set(0, -0.37, 0).applyMatrix4(app.panel.matrixWorld).applyMatrix4(inv.copy(app.rig.matrixWorld).invert());
+      const bar = app.panel.bar.position.clone().applyMatrix4(app.panel.matrixWorld).applyMatrix4(inv.copy(app.rig.matrixWorld).invert());
       const out = {};
       const event = app.eventIndex; const cut = app.cut; const world = t.world();
       for (const [name, hold] of [['trigger', 'trigger'], ['grip', 'squeeze']]) {
@@ -992,7 +992,18 @@ const tests = {
       out.push([app.cut, e.y - y, Math.hypot(e.x - x, e.z - z)]);
       return out;
     });
-    check(low.every((v) => v[0] === 180 && Math.abs(v[1] - 0.305) < 0.01) && low[0][2] && low[1][2] > 0.8 && low[1][2] < 1.3, JSON.stringify(low));
+    check(low.every((v) => v[0] === 180 && Math.abs(v[1] - 0.305) < 0.01) && low[0][2] && low[1][2] > 0.7 && low[1][2] < 0.87, JSON.stringify(low));
+    // The menu hangs over the cut, handle and all, and past the end of the model.
+    const menu = await page.evaluate(() => {
+      const { panel, world } = app;
+      const v = panel.position.clone();
+      const at = (x, y) => v.set(x, y, 0).applyMatrix4(panel.matrixWorld).clone();
+      const low = Math.min(at(-0.28, -0.4).y, at(0.28, -0.4).y) - world.matrix.elements[13];
+      const across = [at(-0.28, 0), at(0.28, 0)].map((q) => Math.abs(q.applyMatrix4(world.matrix.clone().invert()).z));
+      const words = panel.targets.map((b) => b.id);
+      return { low, across, words };
+    });
+    check(menu.low > 0 && Math.max(...menu.across) > 6 && menu.words.includes('home'), JSON.stringify(menu));
     if (shots) await page.screenshot({ path: `${shots}/room.png` });
     // Life size belongs to the hall: it would run through the walls here.
     const life = await page.evaluate(async () => { app.place('life'); await t.frames(); return { s: app.scaleName, offered: app.panel.targets.some((b) => b.id === 'life'), table: app.panel.targets.some((b) => b.id === 'table') }; });

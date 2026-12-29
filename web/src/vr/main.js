@@ -62,8 +62,11 @@ const PLACES = {
   life: { scale: 1, world: [0, 0, 0], stand: [9.5, 0, 4], look: [0, 0, 0] },
   table: { scale: 0.1, world: [0, 1.0, 0], stand: [1.35, 0, 0.5], look: [0, 0, 0] },
   // In the user's own room the upper half is off, and they look down on the cut from
-  // `under` metres above it, sitting or standing.
-  room: { scale: 0.1, under: 0.305, cut: 180, stand: [1.05, 0, 0.3], look: [0, 0, 0] },
+  // `under` metres above it, sitting or standing. Near enough to lean over it without
+  // a step, which could lead out of the space that the headset has been told is free.
+  room: { scale: 0.1, under: 0.305, cut: 180, stand: [0.756, 0, 0.216], look: [0, 0, 0],
+    // The menu past the left end of the model and above the cut, so neither hides the other.
+    menu: [0.92, 0.95, 0.13] },
 };
 
 const ARRIVE = 2.5; // s from the first sight of the detector in a headset to the collision
@@ -1151,7 +1154,7 @@ class App {
    *  of the view of the detector. */
   placePanel() {
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    const [left, far, up] = this.spots[this.scenery] ?? [{ tour: 0.74, inside: 1.08 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22];
+    const [left, far, up] = this.spots[this.scenery] ?? (this.roomy && this.scenery === 'table' ? PLACES.room.menu : null) ?? [{ tour: 0.74, inside: 1.08 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22];
     const yaw = this.rig.rotation.y + this.headYaw() + left;
     this.panel.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
     this.panel.lookAt(head);

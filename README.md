@@ -537,7 +537,7 @@ site is live at <https://lawrenceleejr.github.io/ddgeoviztools/>.
 Open <https://lawrenceleejr.github.io/ddgeoviztools/vr/> in the headset's own
 browser and choose **Enter VR** (life size: the detector is 12 m long) or
 **View in your room** (a table-top model over passthrough, with its upper half off and
-the cut a foot below your eyes; **Recentre** sets it to your height again). There is nothing to install. The same page works with a mouse on a laptop
+the cut a foot below your eyes; **Recenter** sets it to your height again). There is nothing to install. The same page works with a mouse on a laptop
 and by touch on a phone (*Add to Home Screen* opens it full screen). After
 one visit it also opens without a network.
 

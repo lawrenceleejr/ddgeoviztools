@@ -12,14 +12,14 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 export const STOPS = [
   {
     name: 'The MAIA detector',
-    text: 'MAIA is a design for a detector at a 10 TeV muon collider. The name stands for Muon Accelerator Instrumented Apparatus. This tour takes it apart and rebuilds it from the centre outwards.',
+    text: 'MAIA is a design for a detector at a 10 TeV muon collider. The name stands for Muon Accelerator Instrumented Apparatus. This tour takes it apart and rebuilds it from the center outward.',
     facts: [['Diameter', '11.8 m'], ['Length', '11.9 m']],
     size: [7.4, 6.4], at: [0, 0, 0], from: [52, 24],
   },
   {
     name: 'Vertex detector',
     parts: ['beampipe', 'vertex'],
-    text: 'This is the part closest to the collision. Its pixels are 25 µm square, small enough to tell whether a particle came from the collision or from something that decayed a few millimetres away. The beam pipe inside it is beryllium.',
+    text: 'This is the part closest to the collision. Its pixels are 25 µm square, small enough to tell whether a particle came from the collision or from something that decayed a few millimeters away. The beam pipe inside it is beryllium.',
     facts: [['Barrel', '4 layers, r 30 to 104 mm'], ['Disks', '4 on each side'], ['Sensors', '50 µm thick']],
     size: [0.6, 0.26], at: [0, 0, 0], from: [66, 26],
   },
