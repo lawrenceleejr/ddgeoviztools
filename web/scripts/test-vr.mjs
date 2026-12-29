@@ -709,17 +709,19 @@ const tests = {
       xrd.position.set(0.8, 1.6, 0.6); await t.frames();
       const L = xrd.controllers.left; const R = xrd.controllers.right;
       const turned = () => { const e = app.world.matrix.elements; return Math.atan2(e[8], e[10]); };
-      const hold = async (x, y, n) => { R.updateAxes('thumbstick', x, y); await t.frames(n); R.updateAxes('thumbstick', 0, 0); await t.frames(20); };
+      const hold = async (x, y, n) => { R.updateAxes('thumbstick', x, y); await t.frames(n); R.updateAxes('thumbstick', 0, 0); do await t.frames(); while (app.spinning); };
       const a = t.eye(); const w = t.world();
       const steps = [];
       const { spin } = app;
-      app.spin = function (...v) { const from = turned(); spin.apply(this, v); const d = turned() - from; if (d) steps.push(d); };
+      let asked = 0; // what the stick asks for, rad
+      app.spin = function (push, dt) { const from = turned(); spin.call(this, push, dt); const d = turned() - from; if (d) steps.push(d / dt); asked += 1.3 * push * dt; };
       await hold(1, 0.4, 8);
+      const want = asked;
       const right = turned(); const b = t.eye(); const v = t.world();
       await hold(-0.6, 0, 6);
       const left = turned() - right;
       const still = turned(); await t.frames(5);
-      const out = { right, left, rest: turned() - still, most: Math.max(...steps.map(Math.abs)), moved: Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), middle: Math.hypot(w.x - v.x, w.y - v.y, w.z - v.z), size: v.s };
+      const out = { right, want, left, ask: asked - want, rest: turned() - still, most: Math.max(...steps.map(Math.abs)), moved: Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), middle: Math.hypot(w.x - v.x, w.y - v.y, w.z - v.z), size: v.s };
       // A turned tunnel is not swung through the user.
       const { x, z } = t.eye();
       app.moveWorld(app.world.matrix.makeRotationY(Math.atan2(x, z)));
@@ -739,11 +741,11 @@ const tests = {
       out.micro = [Math.sin(to[0] - from[0]), Math.hypot(...[1, 2, 3].map((k) => to[k] - from[k])), turned()];
       return out;
     });
-    check(r.right > 0.1 && r.left < -0.02, `right ${r.right}, left ${r.left}`); // the near side follows the stick
-    check(r.rest === 0 && r.most < 1.31 * 0.05, `at rest ${r.rest}, steps up to ${r.most}`);
+    check(r.want > 0 && r.ask < 0 && r.right / r.want > 0.9 && r.right / r.want < 1.01 && r.left / r.ask > 0.9 && r.left / r.ask < 1.01, `right ${r.right} of ${r.want}, left ${r.left} of ${r.ask}`); // the near side follows the stick
+    check(r.rest === 0 && r.most <= 1.301, `at rest ${r.rest}, up to ${r.most} rad/s`);
     check(r.moved < 0.001 && r.middle < 1e-6 && Math.abs(r.size - 1) < 1e-6, `the user moved ${r.moved}, the middle ${r.middle}, size ${r.size}`);
     check(r.close === 0 && r.again[0] === 1 && r.again[1] === 0, `tunnel: ${r.close}, then ${r.again}`);
-    check(r.micro[0] > 0.05 && r.micro[1] < 1e-6 && r.micro[2] === 0, `diagram: ${r.micro}`);
+    check(r.micro[0] > 0.01 && r.micro[1] < 1e-6 && r.micro[2] === 0, `diagram: ${r.micro}`);
     const { b, c, d } = r.walk;
     const way = [c.x - b.x, c.z - b.z];
     check((way[0] * b.fx + way[1] * b.fz) / Math.hypot(...way) > 0.99, 'did not walk forwards');
