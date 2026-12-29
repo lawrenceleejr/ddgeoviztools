@@ -870,7 +870,7 @@ const tests = {
       const R = xrd.controllers.right;
       const at = () => app.panel.position.toArray();
       const from = { x: 0.2, y: 1.2, z: -0.1 };
-      const bar = v.clone().set(0, -0.37, 0).applyMatrix4(app.panel.matrixWorld).applyMatrix4(inv.copy(app.rig.matrixWorld).invert());
+      const bar = app.panel.bar.position.clone().applyMatrix4(app.panel.matrixWorld).applyMatrix4(inv.copy(app.rig.matrixWorld).invert());
       const out = {};
       const event = app.eventIndex; const cut = app.cut; const world = t.world();
       for (const [name, hold] of [['trigger', 'trigger'], ['grip', 'squeeze']]) {
