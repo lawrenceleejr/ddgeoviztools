@@ -37,7 +37,7 @@ const PULL = 1.3; // s, a long focus pull after a tap
 // To something about as far away as what is sharp already it takes much less, down
 // to a quarter of a second. From a third further or nearer it takes all its time.
 const pullTime = (from, to) => 0.25 + (PULL - 0.25) * Math.min(1, Math.abs(Math.log(to / from)) / 0.3) ** 0.7;
-const NEARLY = 0.1; // rad, how close to the beam counts as looking along it
+const NEARLY = 0.25; // rad, how close to the beam counts as looking along it; the view of the tunnel is at 0.3
 const HUNT = 0.5; // s more for a long pull, in which it makes sure of the focus
 const BLIND = 2; // s with nothing sharp in view, before the focus goes back to the collision
 const GIVE = 0.35; // how much the view turns with the hand that shows how, 1 being a real finger
@@ -541,16 +541,16 @@ class App {
 
   grip = false; // a hand is on the camera
   lined = 0; // s for which the camera has been nearly along the beam
-  strayed = true; // it has been away from there since the last time
+  strayed = Infinity; // rad, how far it has been from there since the last time
 
   /** A camera left nearly along the beam goes all the way. Turned away from there it
-   *  is let go, and only tried again once it has been somewhere else. */
+   *  is let go, and only tried again once it has been somewhere else or is on its way back. */
   lineUp(off, dt) {
-    if (off > NEARLY) this.strayed = true;
-    if (this.xy) this.strayed = false;
+    this.strayed = this.xy ? 0 : Math.max(this.strayed, off);
+    const again = this.strayed > NEARLY || (this.strayed > 0.05 && off < 0.6 * this.strayed);
     const { orbit } = this;
     const busy = this.xy || this.glide || this.opening || this.inside.on || this.tour.on || orbit.autoRotate;
-    this.lined = !busy && this.strayed && off < NEARLY && orbit.getDistance() > 3 ? this.lined + dt : 0;
+    this.lined = !busy && again && off < NEARLY && orbit.getDistance() > 3 ? this.lined + dt : 0;
     if (this.lined < 1 || this.grip) return;
     const { x, y } = orbit.target;
     this.glideTo(new Spherical(orbit.getDistance(), Math.PI / 2, this.camera.position.z > orbit.target.z ? 0 : Math.PI), new Vector3(x, y, 0), 0.6);

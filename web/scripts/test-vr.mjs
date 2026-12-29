@@ -1167,10 +1167,11 @@ const tests = {
       const at = () => [app.xy, app.camera.flat, Math.round(app.camera.position.length()), Math.sign(app.camera.position.z)].join();
       const out = {};
       go(0.1);
-      stand(9); go(3); out.wide = at();
-      stand(4); go(0.8); out.early = at();
+      stand(17); go(3); out.wide = at(); // as far as the view of the tunnel
+      stand(12); go(0.8); out.early = at();
       go(1.5); out.there = `${at()},${app.cut},${app.camera.position.x.toFixed(3)}`;
-      stand(3); go(3); out.left = `${at()},${app.cut}`; // turned a little: it stays there
+      stand(8); go(3); out.left = `${at()},${app.cut}`; // turned a little: it stays there
+      stand(4); go(2.4); out.back = at(); // and back
       stand(20); go(0.1); stand(4, -1); go(2.4); out.behind = at();
       stand(20); go(1.5);
       app.orbit.dispatchEvent({ type: 'start' }); stand(4); go(2); out.held = at();
@@ -1178,7 +1179,7 @@ const tests = {
       stand(20); go(1.5); app.orbit.autoRotate = true; app.orbit.autoRotateSpeed = 0; stand(4); go(2); out.drifting = at();
       return out;
     });
-    const want = { wide: 'false,0,14,1', early: 'false,0,14,1', there: 'true,1,14,1,0,0.000', left: 'false,0,14,1,90', behind: 'true,1,14,-1', held: 'false,0,14,1', released: 'true,1,14,1', drifting: 'false,0,14,1' };
+    const want = { wide: 'false,0,14,1', early: 'false,0,14,1', there: 'true,1,14,1,0,0.000', left: 'false,0,14,1,90', back: 'true,1,14,1', behind: 'true,1,14,-1', held: 'false,0,14,1', released: 'true,1,14,1', drifting: 'false,0,14,1' };
     check(JSON.stringify(r) === JSON.stringify(want), JSON.stringify(r));
     clean(page);
   },
