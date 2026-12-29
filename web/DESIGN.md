@@ -84,6 +84,11 @@ draw twice, 90 times a second.
   (barrel, either end, tracker layer), so the detector stays one draw call and
   nothing more is downloaded. On a screen the camera flies; in a headset only the
   model moves, because moving the viewer makes people ill.
+- **The collision in a headset** (`src/vr/immerse.js`): nobody is moved through anything.
+  The hall goes dark for a quarter of a second and the diagram is in front of the user;
+  over passthrough it hangs in the room, without the void. The rig and the panel change
+  scenes with it. The names are laid out as on the page, from between the eyes, and then
+  stand in the room at the distance of their lines.
 - **Nothing loads during a session.** Buffers, textures and shaders are on the
   GPU before the Enter buttons appear. A session runs at 72 Hz, which leaves 14 ms a
   frame for the light. If that is missed for 2 s running, the page raises foveation,

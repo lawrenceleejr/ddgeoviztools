@@ -1137,7 +1137,7 @@ class App {
    *  of the view of the detector. */
   placePanel() {
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    const [left, far, up] = this.spots[this.scenery] ?? [{ tour: 0.74, inside: 0.95 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22];
+    const [left, far, up] = this.spots[this.scenery] ?? [{ tour: 0.74, inside: 1.08 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22];
     const yaw = this.rig.rotation.y + this.headYaw() + left;
     this.panel.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
     this.panel.lookAt(head);
