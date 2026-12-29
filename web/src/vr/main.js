@@ -19,7 +19,7 @@ import { FrameStats } from './stats.js';
 import { light, Shadow } from './light.js';
 import { Studio } from './studio.js';
 import { Lens, Still } from './lens.js';
-import { Lattice } from './lattice.js';
+import { Lattice, girth } from './lattice.js';
 import { Beams } from './beams.js';
 import { Bib } from './bib.js';
 import { Eye } from './eye.js';
@@ -550,12 +550,29 @@ class App {
     const again = this.strayed > NEARLY || (this.strayed > 0.05 && off < 0.6 * this.strayed);
     const { orbit } = this;
     const busy = this.xy || this.glide || this.opening || this.inside.on || this.tour.on || orbit.autoRotate;
-    this.lined = !busy && again && off < NEARLY && orbit.getDistance() > 3 ? this.lined + dt : 0;
+    const within = this.inMachine();
+    if (!within) this.wasOut = true;
+    if (this.xy) this.wasOut = false;
+    const { x, y, z } = orbit.target;
+    if (within && this.wasOut && !busy) this.lined += 2.5 * dt; // there is no doubt about that one, so it takes less long
+    else this.lined = !busy && again && off < NEARLY && orbit.getDistance() > 3 ? this.lined + dt : 0;
     if (this.lined < 1 || this.grip) return;
-    const { x, y } = orbit.target;
-    this.glideTo(new Spherical(orbit.getDistance(), Math.PI / 2, this.camera.position.z > orbit.target.z ? 0 : Math.PI), new Vector3(x, y, 0), 0.6);
+    const lost = Math.abs(z) > 3; // looking at something in the tunnel: come back to the detector
+    this.glideTo(new Spherical(lost ? this.fitting() : orbit.getDistance(), Math.PI / 2, this.camera.position.z > orbit.target.z ? 0 : Math.PI), within || lost ? new Vector3() : new Vector3(x, y, 0), 0.6);
     this.xy = true;
     if (!this.apart) this.wedge = this.cut;
+  }
+
+  wasOut = true; // the camera has been outside the machine since the last time
+
+  /** Is the camera inside the magnets, with the point where they vanish in the picture? */
+  inMachine() {
+    const { camera, lattice, orbit } = this;
+    const { x, y, z } = camera.position;
+    if (!lattice.visible || Math.hypot(x, y) > girth(z)) return false;
+    _v.set(0, 0, Math.sign(orbit.target.z - z)).transformDirection(camera.matrixWorldInverse);
+    const m = camera.projectionMatrix.elements;
+    return _v.z < 0 && Math.abs((m[0] * _v.x + m[8] * _v.z) / _v.z) < 1 && Math.abs((m[5] * _v.y + m[9] * _v.z) / _v.z) < 1;
   }
 
   /** Back to the solid detector at once. */

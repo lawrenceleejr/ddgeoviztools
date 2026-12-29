@@ -1184,6 +1184,39 @@ const tests = {
     clean(page);
   },
 
+  async 'a camera inside the magnets that looks along them goes to the x–y view'() {
+    const page = await open({ motion: 'no-preference' });
+    const r = await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      app.renderer.render = () => {};
+      app.lensOn = false;
+      app.lattice.visible = app.showLattice = true;
+      app.setCut(90);
+      app.hold();
+      const go = (s) => { for (let i = 0; i < Math.round(s / 0.05); i++) app.frame(app.last + 50); };
+      const stand = (from, to) => { app.orbit.target.set(...to); app.camera.position.set(...from); };
+      const at = () => [app.xy, app.camera.flat, app.orbit.target.length() < 1e-6, Math.sign(app.camera.position.z), app.camera.position.length() > 14].join();
+      const away = () => { stand([12, 6, 10], [0, 0, 0]); go(1.5); };
+      const out = {};
+      go(0.1);
+      stand([0.2, 0.1, 14], [-0.3, -0.2, 12.6]); go(2.2); out.close = at(); // 17° off, 1.5 m from what it looks at
+      stand([0.5, 0, app.camera.position.z], [0, 0, 0]); go(2); out.left = at(); // turned a little, and in a magnet still
+      away();
+      stand([0.2, 0.1, -14], [-0.3, -0.2, -12.6]); go(2.2); out.behind = at();
+      away();
+      stand([0.2, 0.1, 14], [3, 0.1, 13]); go(2.2); out.across = at(); // the point where it vanishes is out of the picture
+      away();
+      stand([1.6, 0.1, 14], [1.1, 0.1, 12.6]); go(2.2); out.beside = at();
+      away();
+      app.lattice.visible = app.showLattice = false;
+      stand([0.2, 0.1, 14], [-0.3, -0.2, 12.6]); go(2.2); out.hidden = at();
+      return out;
+    });
+    const want = { close: 'true,1,true,1,true', left: 'false,0,true,1,true', behind: 'true,1,true,-1,true', across: 'false,0,false,1,true', beside: 'false,0,false,1,true', hidden: 'false,0,false,1,true' };
+    check(JSON.stringify(r) === JSON.stringify(want), JSON.stringify(r));
+    clean(page);
+  },
+
   async 'with nothing sharp in view the focus goes back to the collision, and hunts a little'() {
     const page = await open({ motion: 'no-preference', full: true, query: '?lens' });
     await page.setViewportSize({ width: 320, height: 220 });
