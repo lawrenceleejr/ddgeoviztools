@@ -660,4 +660,6 @@ headset on USB and developer mode on: `npm run preview`, then
 `http://localhost:4173/ddgeoviztools/vr/` in the headset.
 
 The panel shows the frame rate, and the page shows a summary of the last
-session: frames per second, share of late frames, longest frame.
+session: frames per second, share of late frames, longest frame, and how far the
+quality was reduced. That happens in small steps while the headset is under 70
+frames a second.
