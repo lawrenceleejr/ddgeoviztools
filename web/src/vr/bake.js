@@ -126,9 +126,12 @@ void main() {
     renderer.setRenderTarget(back);
   }
 
+  busy = false; // gathering, which takes time from the frames meanwhile
+
   /** `still` is false while parts are on the move: then the plainer estimate serves. */
   step(renderer, dt, changed, still) {
     const { uGrid, uBaked } = light;
+    this.busy = this.on && still && (changed || this.i < DIRECTIONS);
     if (!this.on) { uBaked.value = 0; this.i = 0; return; }
     if (changed || !still) this.i = 0;
     const done = this.i === DIRECTIONS;

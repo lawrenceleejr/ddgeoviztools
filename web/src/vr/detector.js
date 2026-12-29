@@ -240,7 +240,7 @@ void main() {
   }
   vec3 v = normalize(vEye - vP);
   float rough = vFinish.x;
-  if (uFine > 1.5) {
+  if (uFine > 1.9) {
     // Brushed metal, seen from close by.
     float r = length(vP.xy);
     vec2 uv = abs(vN.z) > 0.7 ? vP.xy : abs(dot(vN.xy, vP.xy)) > 0.7 * r ? vec2(vP.z, atan(vP.y, vP.x) * r) : vec2(r, vP.z);

@@ -61,6 +61,9 @@ const _m = new Matrix4();
 const PLACES = {
   life: { scale: 1, world: [0, 0, 0], stand: [9.5, 0, 4], look: [0, 0, 0] },
   table: { scale: 0.1, world: [0, 1.0, 0], stand: [1.35, 0, 0.5], look: [0, 0, 0] },
+  // In the user's own room the upper half is off, and they look down on the cut from
+  // `under` metres above it, sitting or standing.
+  room: { scale: 0.1, under: 0.305, cut: 180, stand: [1.05, 0, 0.3], look: [0, 0, 0] },
 };
 
 class App {
@@ -885,6 +888,8 @@ class App {
       this.bake.on = true;
       this.input.attach(session);
       this.pending = ar ? 'table' : 'life';
+      this.cutBefore = this.cut;
+      if (ar) this.setCut(PLACES.room.cut);
       await this.renderer.xr.setSession(session);
       this.renderer.xr.getReferenceSpace().addEventListener('reset', () => { this.pending = this.scaleName; });
       this.stats.setRate(session, 72); // the time goes into the light
@@ -901,10 +906,12 @@ class App {
 
   ended() {
     this.inside.leave(true);
+    const kept = this.roomy && (this.tour.on ? this.tour.saved.cut : this.cut) === PLACES.room.cut; // not one the user chose there
     this.roomy = false;
     this.shadow.setRich(false);
     this.bake.on = false;
     this.tour.end();
+    if (kept) this.setCut(this.cutBefore);
     this.input.reset();
     this.pending = null;
     this.panel.visible = false;
@@ -954,7 +961,7 @@ class App {
         this.inside.immerse.step(dt);
         if (session.visibilityState === 'visible') this.input.update(dt, frame, space, session);
       }
-      if (this.stats.tick(time, session, this.renderer) && this.panel.visible) this.panel.setFps(this.stats.fps);
+      if (this.stats.tick(time, session, this.renderer, this.bake.busy && !this.inside.on) && this.panel.visible) this.panel.setFps(this.stats.fps);
     } else if (this.orbit.enabled) {
       this.tour.step(dt);
       if (this.opening) this.stepOpening(dt);
@@ -1076,7 +1083,7 @@ class App {
     if (this.inside.immerse.on) { this.inside.immerse.place(); if (this.panel.visible) this.placePanel(); return; }
     if (this.roomy) name = 'table';
     this.setWorld(name);
-    this.standAt(PLACES[name]);
+    this.standAt(PLACES[this.roomy ? 'room' : name]);
     if (this.panel.visible) this.placePanel();
     this.changed();
   }
@@ -1093,7 +1100,7 @@ class App {
   }
 
   setWorld(name) {
-    const { scale, world } = PLACES[name];
+    const { scale, under, world = [0, this.head.y - under, 0] } = PLACES[this.roomy ? 'room' : name];
     this.scaleName = name;
     this.moveWorld(new Matrix4().makeScale(scale, scale, scale).setPosition(...world));
   }
