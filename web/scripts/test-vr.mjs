@@ -821,7 +821,11 @@ const tests = {
     const page = await open({ full: true });
     await page.evaluate(() => { app.stats.shed = () => {}; }); // software drawing would give the light up
     await enter(page);
+    // Drawn in software, 48 pictures of the hall for the 48 directions would take a minute
+    // and starve the test beside this one. The light is gathered without them.
+    await page.evaluate(() => { app.scene.visible = false; });
     await page.waitForFunction(() => app.light.uBaked.value === 1, null, { timeout: 60000 });
+    await page.evaluate(async () => { app.scene.visible = true; await t.frames(1); });
     const r = await page.evaluate(async () => {
       const { renderer, bake, light } = app;
       app.renderer.setAnimationLoop(null);
