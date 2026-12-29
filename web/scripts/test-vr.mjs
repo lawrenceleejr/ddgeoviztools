@@ -96,7 +96,8 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
     app.studio.visible = full;
     app.lattice.visible = full;
     for (const m of app.bib.children) m.visible = full; // thousands of specks, for seconds
-    if (!full) app.shadow.update = () => {};
+    // Baking the light takes 48 drawings of the detector; it has a test of its own.
+    if (!full) { app.shadow.update = () => {}; app.bake.step = () => {}; }
     const resize = app.resize.bind(app);
     app.resize = () => { resize(); if (full || app.renderer.xr.isPresenting) return; app.renderer.setPixelRatio(1); app.renderer.setSize(160, 100, false); };
     app.resize();
@@ -1911,6 +1912,8 @@ const tests = {
 
   async 'script time per frame is a small part of 11 ms'() {
     const page = await open({ full: true });
+    // An ordinary frame, not one of the 48 after the detector has changed.
+    await page.evaluate(() => { app.bake.step = () => {}; });
     await enter(page);
     const r = await page.evaluate(async () => {
       const times = [];
