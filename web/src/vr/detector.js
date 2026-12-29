@@ -238,7 +238,13 @@ void main() {
     n = normalize(n + g * inversesqrt(dot(g, g) + 1e-20) * sign(dot(cross(px, py), n)) * edge * 0.75 * crisp);
   }
   vec3 v = normalize(vEye - vP);
-  float occ = open(vP, normalize(vN));
+  float rough = vFinish.x;
+  if (uFine > 1.5) {
+    // A normal that turns within a pixel would glitter as the head moves: take a rougher surface.
+    vec3 nx = dFdx(n), ny = dFdy(n);
+    rough = sqrt(rough * rough + min(0.35 * (dot(nx, nx) + dot(ny, ny)), 0.12));
+  }
+  float occ = baked(vP, normalize(vN), reflect(-v, n), rough, open(vP, normalize(vN)));
   float sh = 0.0;
   vec2 q = abs(vS.xy - 0.5); // pieces can leave the shadow map
   if (dot(vN, KEY) > 0.0) sh = max(q.x, q.y) < 0.495 ? shadow(vS, 0.0016) : 1.0;
@@ -248,7 +254,7 @@ void main() {
     float path = 1.15 * sqrt(1.0 - 0.45 * (1.0 - pow(abs(dot(n, v)), 2.0)));
     albedo *= 1.0 + vec3(0.22, 0.14, 0.26) * cos(6.2832 * (path * vec3(1.0, 1.18, 1.42) + vec3(0.30, 0.05, -0.30)));
   }
-  vec3 c = shade(vP, n, v, albedo, vFinish.x, vFinish.y, sh, occ) * (1.0 - 0.72 * line) * vLit * (1.0 + 0.9 * uEnds);
+  vec3 c = shade(vP, n, v, albedo, rough, vFinish.y, sh, occ) * (1.0 - 0.72 * line) * vLit * (1.0 + 0.9 * uEnds);
   gl_FragColor = vec4(expose(c + haze(vEye, vP)), 1.0);
   gl_FragColor.rgb += grain();
 }`;

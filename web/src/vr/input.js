@@ -19,7 +19,8 @@ class Hand {
     this.squeeze = false;
     this.moved = false;
     this.snap = true;
-    this.distance = 0;
+    this.menu = 0; // m, how far away the menu is that this hand moves, or 0
+    this.at = new Vector3(); // where on the menu the ray holds it
     this.ray = new Group();
     const line = new Mesh(new CylinderGeometry(0.0012, 0.0012, 1, 6).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x9a8f84 }));
     this.line = line;
@@ -48,15 +49,15 @@ export class Input {
     const hand = (e) => this.hands.find((h) => h.source === e.inputSource);
     session.addEventListener('selectstart', (e) => this.press(hand(e)));
     session.addEventListener('selectend', (e) => this.release(hand(e)));
-    session.addEventListener('squeezestart', (e) => { const h = hand(e); if (h) h.squeeze = true; });
-    session.addEventListener('squeezeend', (e) => { const h = hand(e); if (h) h.squeeze = false; });
+    session.addEventListener('squeezestart', (e) => { const h = hand(e); if (h && !this.take(h)) h.squeeze = true; });
+    session.addEventListener('squeezeend', (e) => { const h = hand(e); if (h) { h.squeeze = false; h.menu = 0; } });
     session.addEventListener('inputsourceschange', () => this.reset());
   }
 
   reset() {
     for (const h of this.hands) {
       h.source = null; h.tracked = false; h.select = 0; h.squeeze = false; h.moved = false;
-      h.was.length = 0; h.snap = true; h.ray.visible = false;
+      h.was.length = 0; h.snap = true; h.menu = 0; h.ray.visible = false;
     }
     this.grabbing = 0;
     this.app.panel.setHover(null);
@@ -65,11 +66,24 @@ export class Input {
   press(h) {
     if (!h) return;
     const hit = h.tracked && this.app.panel.hit(h.origin, h.dir);
-    if (hit) hit.target?.run();
+    if (hit?.target) hit.target.run();
+    else if (hit) this.take(h);
     else { h.select = performance.now(); h.moved = false; }
   }
 
+  /** Take hold of the menu where the ray meets its bar, or any part without a button. */
+  take(h) {
+    const hit = h.tracked && this.app.panel.hit(h.origin, h.dir);
+    if (!hit) return false;
+    for (const o of this.hands) o.menu = 0;
+    h.menu = hit.distance;
+    h.at.copy(h.origin).addScaledVector(h.dir, hit.distance);
+    this.app.panel.worldToLocal(h.at);
+    return true;
+  }
+
   release(h) {
+    if (h) h.menu = 0;
     if (!h?.select) return;
     // A tap anywhere brings the panel back; a held trigger drags the detector.
     if (!h.moved && performance.now() - h.select < TAP_MS) this.app.togglePanel(true);
@@ -102,13 +116,16 @@ export class Input {
       if (source.gamepad) this.pad(h, source, dt);
     }
     this.point();
+    for (const h of this.hands) if (h.menu && h.tracked) app.carryPanel(h.origin, h.dir, h.menu, h.at);
     this.drag();
   }
 
   pad(h, { gamepad, handedness }, dt) {
     const { app } = this;
     const [, , x = 0, y = 0] = gamepad.axes;
-    if (handedness === 'left') {
+    if (h.menu) { // the stick brings the menu nearer or sends it away
+      if (Math.abs(y) > DEAD) h.menu = Math.min(3, Math.max(0.35, h.menu * (1 - 1.2 * y * dt)));
+    } else if (handedness === 'left') {
       if (Math.hypot(x, y) > DEAD) app.walk(x, y, dt);
     } else {
       if (Math.abs(x) > 0.7 && h.snap) { app.turn(-Math.sign(x) * (Math.PI / 6)); h.snap = false; }
@@ -128,16 +145,19 @@ export class Input {
 
   point() {
     let hover = null;
+    let bar = false;
     for (const h of this.hands) {
       if (!h.tracked) continue;
-      const hit = h.select || h.squeeze ? null : this.app.panel.hit(h.origin, h.dir);
+      const hit = h.select || h.squeeze || h.menu ? null : this.app.panel.hit(h.origin, h.dir);
       h.dot.visible = !!hit;
       if (hit) {
         hover = hit.target ?? hover;
+        bar ||= hit.bar;
         h.dot.position.set(0, 0, -hit.distance);
       }
-      h.line.scale.z = hit ? hit.distance : 0.25;
+      h.line.scale.z = h.menu || (hit ? hit.distance : 0.25);
     }
+    this.app.panel.setBar(bar, this.hands.some((h) => h.menu));
     this.app.panel.setHover(hover);
   }
 
@@ -167,7 +187,7 @@ export class Input {
     }
     if (!held.length) return;
     const from = Math.hypot(grab.world.elements[0], grab.world.elements[1], grab.world.elements[2]);
-    const s = Math.min(2, Math.max(0.02, (from * now.d) / grab.d)) / from;
+    const s = Math.min(app.roomy ? 0.25 : 2, Math.max(0.02, (from * now.d) / grab.d)) / from;
     _q.setFromAxisAngle(UP, now.yaw - grab.yaw);
     _m.compose(now.p, _q, _s.setScalar(s)).multiply(_t.makeTranslation(-grab.p.x, -grab.p.y, -grab.p.z)).multiply(grab.world);
     app.moveWorld(_m);

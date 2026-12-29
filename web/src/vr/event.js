@@ -2,7 +2,7 @@
 // hits as cubes whose volume is proportional to energy. Three draw calls.
 import {
   BufferGeometry, BufferAttribute, InstancedBufferGeometry, InstancedBufferAttribute,
-  BoxGeometry, Mesh, ShaderMaterial, Group, Vector3, GreaterDepth, DoubleSide,
+  BoxGeometry, Mesh, ShaderMaterial, Group, Vector3, GreaterDepth, DoubleSide, CustomBlending, OneFactor,
 } from 'three';
 import { light, LIGHT, CAMERA_LOCAL } from './light.js';
 
@@ -136,7 +136,8 @@ uniform mat4 uToLight;
 uniform highp sampler2DShadow uShadow;
 uniform highp float uEnds;
 varying vec3 vP, vEye, vSide, vAxis, vGlint, vColor;
-varying float vArc, vAcross, vSh, vThin;
+varying float vArc, vAcross, vSh, vThin, vHalo;
+uniform float uHalo;
 ${CAMERA_LOCAL}
 const vec3 LAMP = vec3(0.56036, 0.66042, 0.50032);
 void main() {
@@ -144,6 +145,7 @@ void main() {
   // so tracks stay crisp from across the hall and at table scale.
   float far = -(modelViewMatrix * vec4(position, 1.0)).z / length(modelMatrix[0].xyz);
   // Fine as a hair at the collision, where they crowd, and full by 1.4 m out.
+  vHalo = 0.0;
   float taper = mix(0.28, 1.0, min(length(position) / 1.4, 1.0));
   vEye = cameraLocal();
   vec3 v = normalize(vEye - position);
@@ -153,7 +155,10 @@ void main() {
   vSide = across > 1e-4 ? side / across : normalize(cross(aAxis, abs(aAxis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
   vAcross = aArc.z;
   vAxis = aAxis;
-  vP = position + vSide * aArc.z * max(aArc.y, far * 0.0012) * taper;
+  float wide = max(aArc.y, far * 0.0012) * taper;
+  // The glow around a wire: wider, and fainter where the wire is thinner than it is drawn.
+  vHalo = uHalo * taper * min(1.0, 0.35 + aArc.y / (far * 0.0012));
+  vP = position + vSide * aArc.z * (uHalo > 0.0 ? wide * 5.0 + far * 0.004 : wide);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
   gl_Position.z -= uEnds * 0.1 * gl_Position.w; // over a section, as on a drawing
   // A wire two pixels wide has no room for a highlight: it would break into
@@ -175,7 +180,7 @@ vec3 round_(vec3 v) {
 }`;
 
 const WIRE = new ShaderMaterial({
-  uniforms: light,
+  uniforms: { ...light, uHalo: { value: 0 } },
   vertexShader: WIRE_VERT,
   fragmentShader: /* glsl */ `
 ${METAL}
@@ -195,7 +200,7 @@ void main() {
 // Where a tracker module hides a track, a faint line carries on: a gap would
 // read as a broken track.
 const HIDDEN = new ShaderMaterial({
-  uniforms: light,
+  uniforms: { ...light, uHalo: { value: 0 } },
   vertexShader: WIRE_VERT,
   fragmentShader: /* glsl */ `
 uniform float uFront, uPost;
@@ -208,6 +213,29 @@ void main() {
   transparent: true,
   depthWrite: false,
   depthFunc: GreaterDepth,
+  side: DoubleSide,
+});
+
+// There is no pass over the finished picture in a headset to make bright things glow,
+// so the wires bring their own.
+const HALO = new ShaderMaterial({
+  uniforms: { ...light, uHalo: { value: 1 } },
+  vertexShader: WIRE_VERT,
+  fragmentShader: /* glsl */ `
+uniform float uFront;
+varying float vArc, vAcross, vHalo;
+varying vec3 vColor;
+void main() {
+  if (vArc > uFront) discard;
+  float x = 1.0 - vAcross * vAcross;
+  float hot = uFront > 1e8 ? 0.0 : exp((vArc - uFront) * 2.0);
+  gl_FragColor = vec4((vColor * vec3(1.05, 1.0, 0.92) * 0.13 + vec3(0.30, 0.22, 0.14) * hot) * vHalo * x * x * x, 0.0);
+}`,
+  transparent: true,
+  depthWrite: false,
+  blending: CustomBlending,
+  blendSrc: OneFactor,
+  blendDst: OneFactor,
   side: DoubleSide,
 });
 
@@ -263,7 +291,9 @@ export class EventView extends Group {
     this.reach = 0;
     if (event.lines.length) {
       const wires = this.wires(event.lines);
-      this.add(wires, new Mesh(wires.geometry, HIDDEN));
+      this.halo = new Mesh(wires.geometry, HALO);
+      this.halo.visible = false;
+      this.add(wires, new Mesh(wires.geometry, HIDDEN), this.halo);
     }
     if (event.hits.length) this.add(this.cubes(event.hits));
     for (const c of this.children) c.frustumCulled = false;
@@ -326,7 +356,8 @@ export class EventView extends Group {
   }
 
   /** True when the beams meet. */
-  update(dt) {
+  update(dt, glow = false) {
+    if (this.halo) this.halo.visible = glow;
     const before = this.t;
     this.t += dt;
     if (light.uFront.value > 1e8) return false;

@@ -1,6 +1,6 @@
-# ddgeoviztools
-
 **See MAIA in 3D: <https://lawrenceleejr.github.io/ddgeoviztools/vr/>** (laptop, phone or VR headset)
+
+# ddgeoviztools
 
 CLI tools for working with ddsim/DD4hep GDML detector geometries:
 
@@ -536,7 +536,7 @@ site is live at <https://lawrenceleejr.github.io/ddgeoviztools/>.
 
 Open <https://lawrenceleejr.github.io/ddgeoviztools/vr/> in the headset's own
 browser and choose **Enter VR** (life size: the detector is 12 m long) or
-**View in your room** (a 1:10 model over passthrough). There is nothing to install. The same page works with a mouse on a laptop
+**View in your room** (a table-top model over passthrough). There is nothing to install. The same page works with a mouse on a laptop
 and by touch on a phone (*Add to Home Screen* opens it full screen). After
 one visit it also opens without a network.
 
@@ -545,6 +545,7 @@ one visit it also opens without a network.
 | Press a panel button | point, trigger | point, pinch |
 | Move the detector | hold grip | hold a pinch |
 | Scale it | hold both grips, pull apart | pinch with both hands |
+| Move the menu | point at the bar under it, hold trigger or grip | point at the bar, hold a pinch |
 | Walk · turn, rise | left stick · right stick | walk in the room |
 | Next, previous event | A, B | panel |
 | Cutaway on, off | X | panel |

@@ -54,7 +54,28 @@ void main() {
   float near = smoothstep(9.0, 4.0, length(vP.xz * vec2(1.0, 0.8)) + max(-vP.y - 5.9, 0.0));
   float occ = 1.0 - 0.7 * near * step(5.9, -vP.y);
   vec3 stone = mix(vec3(0.054, 0.051, 0.050), vec3(0.75, 0.52, 0.30), trim);
-  vec3 c = shade(vP * 4.0 + vec3(0.0, 99.0, 0.0), vec3(0.0, 1.0, 0.0), v, stone, mix(0.30, 0.34, trim), trim, sh, occ) * pool;
+  vec3 seen = vec3(0.0);
+  if (uFine > 1.5) {
+    // The detector in the polish: where the reflected ray meets its barrel or its ends.
+    vec3 d = vec3(-v.x, v.y, -v.z);
+    float a = max(dot(d.xy, d.xy), 1e-4);
+    float b = dot(vP.xy, d.xy);
+    float disc = b * b - a * (dot(vP.xy, vP.xy) - uOuter * uOuter);
+    float t = (-b - sqrt(max(disc, 0.0))) / a;
+    float side = smoothstep(0.0, 6.0, disc) * step(0.0, t) * smoothstep(6.4, 5.6, abs(vP.z + d.z * t));
+    float te = (sign(vP.z) * 5.95 - vP.z) / (abs(d.z) > 1e-3 ? d.z : 1e-3);
+    float end = step(5.95, abs(vP.z)) * step(0.0, te) * smoothstep(uOuter + 0.4, uOuter - 0.4, length(vP.xy + d.xy * te));
+    vec3 q = vP + d * (end > side ? te : t);
+    vec3 m = end > side ? vec3(0.0, 0.0, sign(vP.z)) : vec3(q.xy / uOuter, 0.0);
+    float phi = atan(q.y, q.x);
+    float gap = smoothstep(-0.1, 0.1, phi) * smoothstep(-0.1, 0.1, uWedge - phi) * step(0.1, uWedge);
+    vec3 skin = mix(vec3(0.10), vec3(0.34, 0.20, 0.13), gap);
+    float hit = max(side, end);
+    seen = hit * skin * (KEY_C * max(dot(m, KEY), 0.0) * (1.0 - 0.4 * gap) + FILL_C * max(0.25 + 0.75 * dot(m, FILL), 0.0) + SKY * 2.0);
+    gClear = 1.0 - hit;
+    seen *= 0.05 + 0.75 * pow(1.0 - max(v.y, 0.0), 5.0);
+  }
+  vec3 c = shade(vP * 4.0 + vec3(0.0, 99.0, 0.0), vec3(0.0, 1.0, 0.0), v, stone, mix(0.30, 0.34, trim), trim, sh, occ) * pool + seen;
   c = mix(backdrop(-v), c, smoothstep(30.0, 9.0, r));
   c += haze(vEye, vP);
   gl_FragColor = vec4(expose(c), 1.0);

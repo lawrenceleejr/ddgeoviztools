@@ -3,7 +3,7 @@
 // pointing around costs no texture upload.
 import {
   CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Raycaster, Vector3, Matrix4,
-  LinearMipmapLinearFilter, DoubleSide,
+  LinearMipmapLinearFilter, DoubleSide, Shape, ShapeGeometry,
 } from 'three';
 import { COLORS } from './event.js';
 import { SPEAKER } from './music.js';
@@ -18,6 +18,13 @@ const INK = '#f5eee6';
 const DIM = '#8f877f';
 const SANS = 'Inter, sans-serif';
 const MONO = '"IBM Plex Mono", monospace';
+
+const REST = 0.4; // opacity of the bar when nobody points at it
+
+function pill(w, h) {
+  const r = h / 2;
+  return new Shape().moveTo(-w / 2 + r, -r).lineTo(w / 2 - r, -r).absarc(w / 2 - r, 0, r, -Math.PI / 2, Math.PI / 2).lineTo(-w / 2 + r, r).absarc(-w / 2 + r, 0, r, Math.PI / 2, 1.5 * Math.PI);
+}
 
 export class Panel extends Group {
   constructor(app) {
@@ -45,6 +52,10 @@ export class Panel extends Group {
     this.fps = new Mesh(new PlaneGeometry(128 * M, 24 * M), new MeshBasicMaterial({ map: this.fpsTex }));
     this.fps.position.set((W / 2 - 96) * M, (-H / 2 + 28) * M, 0.0008);
     this.add(this.face, this.rule, this.fps);
+    // The bar under it is a handle, as windows have in a headset.
+    this.bar = new Mesh(new ShapeGeometry(pill(0.15, 0.011), 8), new MeshBasicMaterial({ color: 0xf5eee6, opacity: REST, side: DoubleSide }));
+    this.bar.position.set(0, (-H / 2 - 26) * M, 0);
+    this.add(this.bar);
     // Labels are drawn over the scene; the panel is drawn over them.
     for (const m of this.children) { m.material.transparent = true; m.renderOrder = m === this.face ? 2 : 3; }
     this.ray = new Raycaster();
@@ -126,7 +137,8 @@ export class Panel extends Group {
     };
     row('Cutaway', 222, [0, 45, 90, 135, 180].map((d) => [`cut${d}`, `${d}°`, app.cut === d, () => app.setCut(d)]));
     row('Scale', 270, [
-      ['life', 'Life-size', app.scaleName === 'life', () => app.place('life')],
+      // Over your own room there is only the model: at its real size it would run through the walls.
+      ...(app.roomy ? [] : [['life', 'Life-size', app.scaleName === 'life', () => app.place('life')]]),
       ['table', 'Table-top 1:10', app.scaleName === 'table', () => app.place('table')],
     ]);
     const { wanted, volume } = app.music ?? { volume: 0 };
@@ -164,7 +176,7 @@ export class Panel extends Group {
     if (app.logo) c.drawImage(app.logo, W - L - 44, 552, 44, 54);
 
     rule(618);
-    button('home', 'Recentre', L, H - 26, () => app.place(app.scaleName));
+    button('home', 'Recentre', L, H - 26, () => { app.spots = {}; app.place(app.scaleName); });
     button('hide', 'Hide', L + 136, H - 26, () => app.togglePanel(false));
     button('exit', 'Exit', L + 222, H - 26, () => app.exit());
     text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 8, { size: 10, color: DIM, align: 'right' });
@@ -220,6 +232,12 @@ export class Panel extends Group {
     this.fpsTex.needsUpdate = true;
   }
 
+  /** The bar shows that it can be taken hold of, and that it is. */
+  setBar(near, held) {
+    this.bar.material.opacity = held ? 1 : near ? 0.85 : REST;
+    this.bar.scale.setScalar(near || held ? 1.12 : 1);
+  }
+
   setHover(t, force = false) {
     if (t === this.hover && !force) return;
     this.hover = t;
@@ -241,7 +259,9 @@ export class Panel extends Group {
     if (t <= 0) return null;
     const x = (o.x + d.x * t) / M + W / 2;
     const y = H / 2 - (o.y + d.y * t) / M;
-    if (x < 0 || x > W || y < 0 || y > H) return null;
+    // Around the bar there is room for an unsteady hand.
+    _hit.bar = Math.abs(x - W / 2) < 120 && y > H && y < H + 62;
+    if (!_hit.bar && (x < 0 || x > W || y < 0 || y > H)) return null;
     _hit.distance = t * this.scale.x;
     _hit.target = this.targets.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) ?? null;
     return _hit;
@@ -249,4 +269,4 @@ export class Panel extends Group {
 }
 
 const _d = new Vector3();
-const _hit = { distance: 0, target: null };
+const _hit = { distance: 0, target: null, bar: false };
