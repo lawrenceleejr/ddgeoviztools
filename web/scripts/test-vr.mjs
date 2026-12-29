@@ -940,7 +940,7 @@ const tests = {
       return { open: at(3, 3, 0), solid: at(-3.6, -3.6, 0), fine: light.uFine.value, key: light.uKey.value.y, calls: renderer.info.render.calls };
     });
     check(r.open > 0.3 && r.open <= 1 && r.solid < 0.05, `sees ${r.open} of the room in the opening, ${r.solid} in the iron`);
-    check(r.fine === 2 && r.calls <= 48, JSON.stringify(r));
+    check(r.fine === 1.8 && r.calls <= 48, JSON.stringify(r));
     const after = await page.evaluate(async () => {
       app.exit();
       await new Promise((ok) => { const f = () => (app.renderer.xr.isPresenting || app.orbit.enabled === false ? setTimeout(f, 20) : ok()); f(); });
@@ -1189,7 +1189,7 @@ const tests = {
       const out = [light.uFine.value];
       run(5, 11); out.push(light.uFine.value);      // steady: nothing changes
       run(1.2, 25); run(3, 11); out.push(light.uFine.value); // one bad second: nothing
-      run(5, 25); out.push(light.uFine.value);      // a trend, and far too slow: the plainer light
+      run(5, 25); out.push(light.uFine.value);      // a trend: the plainer light
       const next = () => { stats.start({ frameRate: 90 }, renderer); stats.last = 1000; out.push(light.uFine.value); };
       next();                                       // a smaller picture, and all of the light again
       run(5, 25); next();                           // still too much: this is what it can do
@@ -1206,8 +1206,8 @@ const tests = {
       stats.start({}, renderer); stats.last = 1000; run(6, 1000 / 60); see(); // a headset that does not say
       return { steps: out.join(), little: at.map((x) => x.split('/').slice(1).join(':')).join(), size };
     });
-    check(r.steps === '2,2,2,1,2,1', JSON.stringify(r));
-    check(r.little === '2:0,2:0,2:1,2:2,1.8:3,2:0,2:0' && r.size === 1, JSON.stringify(r));
+    check(r.steps === '1.8,1.8,1.8,1,1.8,1', JSON.stringify(r));
+    check(r.little === '1.8:0,1.8:0,1.8:1,1:2,0:3,1.8:0,1.8:0' && r.size === 1, JSON.stringify(r));
   },
 
   async 'on a phone, pinching moves the camera and never the page'() {

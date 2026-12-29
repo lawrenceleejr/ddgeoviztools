@@ -103,17 +103,16 @@ draw twice, 90 times a second.
 - **Nothing loads during a session.** Buffers, textures and shaders are on the
   GPU before the Enter buttons appear. A session runs at 72 Hz, which leaves 14 ms a
   frame for the light. Under 70 frames a second for 2 s running costs one small step
-  (`STEPS` in `src/vr/stats.js`): more foveation twice, fewer samples in the shadows, the
-  plainer light of the flat page, simple light (no shafts, single-tap shadows). Far under
-  it costs two. Seconds in which the light is gathered do not count. The size of the
+  (`STEPS` in `src/vr/stats.js`): more foveation, the plainer light of the
+  flat page, simple light (no shafts, single-tap shadows). Seconds in which the light is gathered do not count. The size of the
   picture cannot change during a session, so the next one starts with a smaller picture
   and all of the light.
-- **A headset gets more light than the page** (`uFine` 2). The key stands higher and has
+- **A headset gets more light than the page** (`uFine` 1.8). The key stands higher and has
   a cone, so parts throw shadows over one another; shadows soften with the distance to
   what throws them. When the detector has changed, `src/vr/bake.js` gathers into an
   80³ grid how much of the room each place can see (48 directions, one a frame) and
   the light thrown back by 384 lit points. That costs four texture reads a pixel.
-  Metal is faintly brushed and reflects strip lights overhead, and tracks carry their
+  Metal reflects strip lights overhead, and tracks carry their
   own glow, as there is no pass over the finished picture.
 - **The panel can be put anywhere.** Its bar, or any part without a button, is held with
   the trigger, the grip or a pinch. By itself it stands clear of a table-top model.
