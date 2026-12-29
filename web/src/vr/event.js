@@ -114,7 +114,7 @@ vec3 around(vec3 p, vec3 d, float rough, float sh) {
   vec3 skin = wall < 2.0
     ? mix(vec3(0.13, 0.19, 0.30), vec3(0.50, 0.23, 0.11), smoothstep(0.15, 0.6, abs(fract(q.z * 0.37) - 0.5)))
     : vec3(0.32, 0.23, 0.14);
-  vec3 lit = skin * (KEY_C * max(dot(m, KEY), 0.0) + FILL_C * 0.6 + SKY + 0.10);
+  vec3 lit = skin * (KEY_C * max(dot(m, uKey), 0.0) + FILL_C * 0.6 + SKY + 0.10);
   return mix(lit, room, gap);
 }
 vec3 metal(vec3 p, vec3 n, vec3 v, vec3 tint, float rough, float sh) {
@@ -122,7 +122,7 @@ vec3 metal(vec3 p, vec3 n, vec3 v, vec3 tint, float rough, float sh) {
   vec3 f = tint + (1.0 - tint) * pow(1.0 - nv, 5.0);
   vec3 c = f * around(p, reflect(-v, n), rough, sh) * mix(0.55, 1.0, sh);
   // A satin base, so a mirror facing the dark still reads as an object.
-  c += tint * (KEY_C * sh * max(dot(n, KEY), 0.0) * 0.26 + (FILL_C * (0.6 + 0.4 * n.y) + SKY) * 0.35);
+  c += tint * (KEY_C * sh * max(dot(n, uKey), 0.0) * 0.26 + (FILL_C * (0.6 + 0.4 * n.y) + SKY) * 0.35);
   return c;
 }`;
 
@@ -139,7 +139,7 @@ varying vec3 vP, vEye, vSide, vAxis, vGlint, vColor;
 varying float vArc, vAcross, vSh, vThin, vHalo;
 uniform float uHalo;
 ${CAMERA_LOCAL}
-const vec3 LAMP = vec3(0.56036, 0.66042, 0.50032);
+uniform vec3 uKey;
 void main() {
   // Radii are in metres of detector but never thinner than ~2 px on a headset,
   // so tracks stay crisp from across the hall and at table scale.
@@ -164,7 +164,7 @@ void main() {
   // A wire two pixels wide has no room for a highlight: it would break into
   // beads. Shade it as a whole, with the normal that carries the highlight.
   vThin = smoothstep(3.0, 1.4, aArc.y / (far * 0.0012));
-  vec3 h = v + LAMP;
+  vec3 h = v + uKey;
   vGlint = normalize(h - aAxis * dot(h, aAxis) + 1e-5);
   vColor = aColor;
   vArc = aArc.x;

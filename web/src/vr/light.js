@@ -7,11 +7,14 @@
 // changes, and the light shafts are integrated in closed form. In a headset there is
 // more: shadows that soften with distance, and light that is baked (bake.js).
 import {
-  DepthTexture, LessEqualCompare, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, RedFormat,
-  Scene, ShaderMaterial, UnsignedIntType, Vector3, WebGLRenderTarget, DoubleSide, HalfFloatType, LinearMipmapLinearFilter,
+  DepthTexture, LessEqualCompare, LinearFilter, Matrix3, Matrix4, Mesh, NearestFilter, OrthographicCamera, RedFormat,
+  Scene, ShaderMaterial, UnsignedIntType, Vector3, WebGLRenderTarget, DoubleSide, HalfFloatType, LinearMipmapLinearFilter, DataTexture, RepeatWrapping,
 } from 'three';
 
 const KEY = new Vector3(0.56, 0.66, 0.5).normalize();
+// In a headset one walks around the detector and sees its depth, so there the lamp stands
+// higher and the parts throw shadows over one another.
+const HIGH = new Vector3(0.40, 0.80, 0.52).normalize();
 
 // Light in the air: where each soft shaft crosses the detector, its width (the
 // sigma of a Gaussian, m) and its share. Wide enough to overlap, so they read
@@ -43,12 +46,39 @@ export const GRID = { n: 80, tiles: 9, half: 6.4 };
 // Detector coordinates → shadow map (0..1). Orthographic, so it interpolates.
 const toLight = new Matrix4();
 export const KEY_CAMERA = new OrthographicCamera(-SHADOW_HALF, SHADOW_HALF, SHADOW_HALF, -SHADOW_HALF, 1, 30);
-{
-  const cam = KEY_CAMERA;
-  cam.position.copy(KEY).multiplyScalar(15);
-  cam.lookAt(0, 0, 0);
-  cam.updateMatrixWorld();
-  toLight.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+
+/** What tools leave on metal: r the brushing, along v; g wide smudges. It repeats, and has
+ *  mipmaps, so from further away it is gone and never shimmers. */
+function skin() {
+  const N = 256;
+  let s = 11;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const wrap = (i) => (i + N) % N;
+  const blur = (a, rx, ry) => { // box sums, twice
+    for (const [r, dx, dy] of [[rx, 1, 0], [ry, 0, 1], [rx, 1, 0], [ry, 0, 1]]) {
+      const out = new Float32Array(N * N);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        let sum = 0;
+        for (let k = -r; k <= r; k++) sum += a[wrap(j + k * dy) * N + wrap(i + k * dx)];
+        out[j * N + i] = sum / (2 * r + 1);
+      }
+      a = out;
+    }
+    const most = a.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+    return a.map((x) => x / most);
+  };
+  const white = () => Float32Array.from({ length: N * N }, () => rnd() * 2 - 1);
+  const [brush, smudge] = [blur(white(), 0, 14), blur(white(), 10, 10)];
+  const data = new Uint8Array(N * N * 4);
+  for (let i = 0; i < N * N; i++) data.set([128 + 127 * brush[i], 128 + 127 * smudge[i], 0, 255], i * 4);
+  const t = new DataTexture(data, N, N);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
 }
 
 /** Shared by reference: set a value once and every material sees it. */
@@ -56,8 +86,11 @@ export const light = {
   uShadow: { value: target.depthTexture },
   uBlock: { value: block.texture },
   uGrid: { value: null },
+  uSkin: { value: skin() }, // fine marks on metal
   uBaked: { value: 0 }, // 1 when the grid is ready
-  uToLight: { value: new Matrix4().makeTranslation(0.5, 0.5, 0.5).scale(new Vector3(0.5, 0.5, 0.5)).multiply(toLight) },
+  uToLight: { value: new Matrix4() },
+  uKey: { value: new Vector3() }, // towards the key light
+  uKeyFrame: { value: new Matrix3() }, // and its own axes
   uWedge: { value: Math.PI / 2 }, // opening angle
   uOuter: { value: 5.9 }, // radius of the outermost part shown
   uHaze: { value: 1 }, // light in the air; 0 over passthrough
@@ -78,11 +111,23 @@ vec3 cameraLocal() {
 }`;
 
 // A light's own axes as columns: reflections are tested in its frame.
-const frame = (n) => {
+const axes = (n) => {
   const u = new Vector3(n.z, 0, -n.x).normalize();
-  const w = new Vector3().crossVectors(n, u);
-  return `mat3(${[u, w, n].flatMap((a) => a.toArray()).map((a) => a.toFixed(5)).join(', ')})`;
+  return [u, new Vector3().crossVectors(n, u), n].flatMap((a) => a.toArray());
 };
+const frame = (n) => `mat3(${axes(n).map((a) => a.toFixed(5)).join(', ')})`;
+
+function aim(key) {
+  const cam = KEY_CAMERA;
+  cam.position.copy(key).multiplyScalar(15);
+  cam.lookAt(0, 0, 0);
+  cam.updateMatrixWorld();
+  toLight.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  light.uToLight.value.makeTranslation(0.5, 0.5, 0.5).scale(new Vector3(0.5, 0.5, 0.5)).multiply(toLight);
+  light.uKey.value.copy(key);
+  light.uKeyFrame.value.fromArray(axes(key));
+}
+aim(KEY);
 const FILL = new Vector3(0.7071, 0.1294, -0.6952);
 const RIM = new Vector3(-0.6509, 0.5859, -0.4826);
 const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})`;
@@ -92,10 +137,10 @@ uniform highp sampler2DShadow uShadow;
 uniform highp sampler2D uBlock, uGrid;
 uniform float uBaked, uWedge, uOuter, uHaze, uFine, uPost, uFront, uKick, uNear, uEnds, uTime;
 
-const vec3 KEY = ${v3(KEY)};
+uniform vec3 uKey;
+uniform mat3 uKeyFrame;
 const vec3 FILL = ${v3(FILL)};
 const vec3 RIM = ${v3(RIM)};
-const mat3 KEY_M = ${frame(KEY)};
 const mat3 FILL_M = ${frame(FILL)};
 const mat3 RIM_M = ${frame(RIM)};
 const vec3 KEY_C = vec3(1.0, 0.885, 0.745) * 3.1;
@@ -132,8 +177,8 @@ float baked(vec3 p, vec3 n, vec3 r, float rough, float plain) {
   vec4 see = grid(q, 0.0);
   float occ = clamp(see.w + 2.0 * dot(see.xyz, n), 0.0, 1.0);
   gClear = mix(mix(plain, 1.0, 0.25), smoothstep(0.12, 0.75 - 0.2 * rough, see.w + 2.6 * dot(see.xyz, r)), use);
-  gBounce = KEY_C * grid(q, 1.0).rgb * use;
-  return mix(plain, occ, use);
+  gBounce = KEY_C * grid(q, 1.0).rgb * use * 0.7;
+  return mix(plain, occ * mix(occ, 1.0, 0.35), use); // a little deeper than life, as in a photograph
 }
 
 float shadow(vec3 s, float spread) {
@@ -169,13 +214,22 @@ vec3 studio(vec3 d, float rough, float key) {
   float b = 0.03 + 1.5 * rough * rough;
   vec3 c = mix(GROUND, SKY, 0.5 + 0.5 * d.y) * 1.3;
   if (uFine < 0.5) {
-    float k = max(dot(d, KEY), 0.0);
+    float k = max(dot(d, uKey), 0.0);
     k *= k; k *= k;
     return c + KEY_C * key * k * k * 0.8; // one soft highlight, no boxes
   }
-  c += KEY_C * 1.9 * key * box(d * KEY_M, vec2(0.34, 0.5), b);
+  c += KEY_C * 1.9 * key * box(d * uKeyFrame, vec2(0.34, 0.5), b);
   c += FILL_C * 1.4 * box(d * FILL_M, vec2(0.75, 0.45), b);
   c += RIM_C * 1.8 * box(d * RIM_M, vec2(0.13, 0.95), b);
+  if (uFine > 1.5 && d.y > 0.05) {
+    // Rows of strip lights overhead, as over a car in a studio: metal shows its shape by them.
+    vec2 at = d.xz / d.y;
+    float x = at.x * 1.4 + 0.5;
+    float far = b * 1.4 + 0.02 * dot(at, at);
+    float k = abs(fract(x) - 0.5);
+    float row = smoothstep(0.10 + far, 0.10 - min(far, 0.09), k) * 0.2 / (0.2 + far);
+    c += vec3(0.95, 0.97, 1.0) * 1.5 * mix(row, 0.2, smoothstep(0.25, 0.7, far)) * smoothstep(2.6, 1.8, abs(at.x)) * smoothstep(3.4, 2.2, abs(at.y));
+  }
   return c;
 }
 
@@ -208,9 +262,14 @@ vec3 eventLight(vec3 p, vec3 n) {
 
 vec3 shade(vec3 p, vec3 n, vec3 v, vec3 albedo, float rough, float metal, float sh, float occ) {
   float nv = max(dot(n, v), 0.02);
-  vec3 diffuse = KEY_C * sh * max(dot(n, KEY), 0.0)
-               + FILL_C * occ * max(0.25 + 0.75 * dot(n, FILL), 0.0)
-               + RIM_C * occ * max(dot(n, RIM), 0.0)
+  if (uFine > 1.5) {
+    // The lamp has a cone: brightest on the collision, and falling off towards the outside.
+    vec3 q = p - uKey * dot(p, uKey);
+    sh *= 0.35 + 3.0 * exp(-dot(q, q) / 12.0);
+  }
+  vec3 diffuse = KEY_C * sh * max(dot(n, uKey), 0.0)
+               + FILL_C * (uFine > 1.5 ? 1.5 : 1.0) * occ * max(0.25 + 0.75 * dot(n, FILL), 0.0)
+               + RIM_C * (uFine > 1.5 ? 1.7 : 1.0) * occ * max(dot(n, RIM), 0.0)
                + mix(GROUND, SKY, 0.5 + 0.5 * n.y) * 2.0 * occ
                + gBounce
                + eventLight(p, n);
@@ -221,7 +280,7 @@ vec3 shade(vec3 p, vec3 n, vec3 v, vec3 albedo, float rough, float metal, float 
   float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
   vec2 ab = vec2(-1.04, 1.04) * a + r.zw;
   vec3 mirror = gClear < 0.0 ? studio(reflect(-v, n), rough, sh) * mix(occ, 1.0, 0.25)
-    : studio(reflect(-v, n), rough, mix(sh, gClear, 0.5)) * gClear + gBounce * (1.0 - 0.6 * gClear); // not the lamp: what it lights
+    : studio(reflect(-v, n), rough, sh / max(gClear, 0.35)) * mix(gClear, 1.0, 0.15) + gBounce * (1.0 - 0.6 * gClear); // not the lamp: what it lights
   return albedo * (1.0 - 0.75 * metal) * diffuse * 0.42 + (f0 * ab.x + ab.y) * mirror;
 }
 
@@ -234,11 +293,11 @@ const vec3 POWER = vec3(${SHAFTS.map((b) => b.power.toFixed(3)).join(', ')});
 /** Light scattered towards the eye by the shafts between 0 and T, exactly: a
  *  Gaussian beam seen along a line is a Gaussian in t. All three at once. */
 float shafts(vec3 o, vec3 d, float T) {
-  float dk = dot(d, KEY);
+  float dk = dot(d, uKey);
   float A = max(1.0 - dk * dk, 1e-3);
   float od = dot(o, d);
-  float ok = dot(o, KEY);
-  vec3 sk = KEY * SHAFT;
+  float ok = dot(o, uKey);
+  vec3 sk = uKey * SHAFT;
   vec3 qk = ok - sk;                                 // height above each crossing
   vec3 qd = od - d * SHAFT;
   vec3 qq = dot(o, o) - 2.0 * (o * SHAFT) + vec3(${SHAFTS.map((b) => b.at.reduce((t, x) => t + x * x, 0).toFixed(4)).join(', ')});
@@ -265,7 +324,7 @@ vec3 haze(vec3 eye, vec3 p) {
   if (uWedge > 0.1) {
     float s = shafts(eye, d, T);
     // Haze scatters forwards: shafts brighten as you look up into the light.
-    float g = max(dot(d, KEY), 0.0);
+    float g = max(dot(d, uKey), 0.0);
     c += KEY_C * s * 0.0026 * (0.8 + 1.2 * g * g * g) * smoothstep(0.1, 1.2, uWedge);
   }
   return c * uHaze;
@@ -322,6 +381,7 @@ export class Shadow {
     const size = on ? 2 * SHADOW_SIZE : SHADOW_SIZE;
     if (target.width === size) return;
     target.setSize(size, size);
+    aim(on ? HIGH : KEY);
     this.stale = true;
   }
 

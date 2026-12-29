@@ -6,7 +6,7 @@ import {
   AddEquation, BufferAttribute, BufferGeometry, Camera, CustomBlending, DepthTexture, DoubleSide, HalfFloatType, LessEqualCompare,
   LinearFilter, Mesh, NearestFilter, OneFactor, OrthographicCamera, Matrix4, Scene, ShaderMaterial, UnsignedIntType, Vector3, WebGLRenderTarget,
 } from 'three';
-import { GRID, KEY_CAMERA, KEY_DIRECTION, SHADOW_HALF, light } from './light.js';
+import { GRID, KEY_CAMERA, SHADOW_HALF, light } from './light.js';
 
 const DIRECTIONS = 48;
 const POINTS = 8; // lit points a frame
@@ -51,6 +51,7 @@ void main() { gl_FragColor = vec4(uWhat == 0 ? vP : uWhat == 1 ? normalize(vN) :
     }));
 
     const uniforms = {
+      uKey: light.uKey,
       uView: { value: depth }, uClip: this.clip, uToward: { value: new Vector3() }, uFirst: { value: 0 },
       uAt: { value: this.lit[0].texture }, uFacing: { value: this.lit[1].texture }, uColour: { value: this.lit[2].texture },
     };
@@ -63,7 +64,7 @@ void main() { gl_FragColor = vec4(uWhat == 0 ? vP : uWhat == 1 ? normalize(vN) :
 uniform highp sampler2DShadow uView;
 uniform highp sampler2D uAt, uFacing, uColour;
 uniform mat4 uClip;
-uniform vec3 uToward;
+uniform vec3 uToward, uKey;
 uniform int uFirst;
 void main() {
   vec2 at = gl_FragCoord.xy;
@@ -87,8 +88,8 @@ void main() {
     vec3 d = p - texelFetch(uAt, t, 0).xyz;
     float r2 = dot(d, d);
     vec3 facing = texelFetch(uFacing, t, 0).xyz;
-    if (dot(facing, ${`vec3(${KEY_DIRECTION.toArray().map((x) => x.toFixed(5)).join(', ')})`}) < 0.0) facing = -facing;
-    sum += colour * max(dot(facing, d) * inversesqrt(r2 + 1e-4), 0.0) / (r2 + 0.25);
+    if (dot(facing, uKey) < 0.0) facing = -facing;
+    sum += colour * max(dot(facing, d) * inversesqrt(r2 + 1e-4), 0.0) / (r2 + 1.6);
   }
   gl_FragColor = vec4(sum * ${((2 * SHADOW_HALF) ** 2 / (DIRECTIONS * POINTS) / Math.PI).toFixed(5)}, 0.0);
 }`,
