@@ -585,7 +585,7 @@ to 96 views from across the opening of the lens, as many as fit in about a secon
 
 Zoom in on the collision as far as it goes, then keep pushing. The view gives way to the
 collision itself, at 10⁻¹⁸ m: an animated Feynman diagram in 3D of one process that could
-make the event. **Options → Look from → Inside the collision** goes there too, and
+make the event. **Options → Look From → Inside the collision** goes there too, and
 pulling back out returns to the detector. In a headset the X button goes there and back,
 and the diagram can be moved, turned and scaled like the detector.
 

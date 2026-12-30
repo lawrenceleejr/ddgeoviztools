@@ -9,7 +9,7 @@
  "groups": [
   {
    "id": "beampipe",
-   "label": "Beam pipe",
+   "label": "Beam Pipe",
    "rgb": [
     196,
     198,
@@ -36,7 +36,7 @@
   },
   {
    "id": "inner",
-   "label": "Inner tracker",
+   "label": "Inner Tracker",
    "rgb": [
     116,
     140,
@@ -45,7 +45,7 @@
   },
   {
    "id": "outer",
-   "label": "Outer tracker",
+   "label": "Outer Tracker",
    "rgb": [
     104,
     126,
@@ -81,7 +81,7 @@
   },
   {
    "id": "yoke",
-   "label": "Muon detector",
+   "label": "Muon Detector",
    "rgb": [
     112,
     110,

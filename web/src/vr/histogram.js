@@ -54,11 +54,11 @@ export class Columns {
     this.lines = ticks.map((words, i) => ({ power: i, e: make('span', { className: 'tick', textContent: words }) }));
     this.bars = kinds.map(({ name, symbol }, i) => {
       const [bar, number] = [make('i', {}), make('b', {})];
-      const e = make('button', { title: `${name}${kinds[i].hypothetical ? ' (hypothetical)' : ''}: show one`, onclick: () => show(i) }, make('span', { className: 'plot' }, bar, number), make('span', { className: 'name', innerHTML: formula(symbol) }));
+      const e = make('button', { title: `${name}${kinds[i].hypothetical ? ' (Hypothetical)' : ''}: show one`, onclick: () => show(i) }, make('span', { className: 'plot' }, bar, number), make('span', { className: 'name', innerHTML: formula(symbol) }));
       return { e, bar, number, name };
     });
     this.root = root;
-    root.append(make('div', { className: 'lines' }, ...this.lines.map((l) => l.e)), ...this.bars.map((b) => b.e), make('span', { className: 'maybe', innerHTML: `<svg viewBox="0 0 60 8" aria-hidden="true"><path d="${brace(60, 8, 1.3)}" /></svg>hypothetical`, style: `width:calc((100% - 34px) * ${kinds.filter((k) => k.hypothetical).length / kinds.length})` }));
+    root.append(make('div', { className: 'lines' }, ...this.lines.map((l) => l.e)), ...this.bars.map((b) => b.e), make('span', { className: 'maybe', innerHTML: `<svg viewBox="0 0 60 8" aria-hidden="true"><path d="${brace(60, 8, 1.3)}" /></svg>Hypothetical`, style: `width:calc((100% - 34px) * ${kinds.filter((k) => k.hypothetical).length / kinds.length})` }));
   }
 
   update(counts, now, dt) {
@@ -162,7 +162,7 @@ export class Chart extends Group {
     c.shadowBlur = 6;
     c.fillStyle = INK;
     c.font = '500 22px Inter, sans-serif';
-    c.fillText('Events of each kind', X0 + 4, 30);
+    c.fillText('Events of Each Kind', X0 + 4, 30);
     kinds.forEach(({ symbol }, i) => {
       const x = X0 + (i + 0.5) * this.wide;
       const probe = document.createElement('canvas').getContext('2d');
@@ -174,7 +174,7 @@ export class Chart extends Group {
     c.fillStyle = DIM;
     c.font = '400 14px Inter, sans-serif';
     c.textAlign = 'center';
-    c.fillText('hypothetical', X0 + ((maybe + kinds.length) / 2) * this.wide, H - Y0 + 65);
+    c.fillText('Hypothetical', X0 + ((maybe + kinds.length) / 2) * this.wide, H - Y0 + 65);
     const across = (kinds.length - maybe) * this.wide - 22;
     c.save();
     c.translate(W - 11 - across, H - Y0 + 38);

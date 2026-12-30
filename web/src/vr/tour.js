@@ -11,27 +11,27 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 // The numbers are from Tables 1 to 3 of arXiv:2502.00181 and the geometry itself.
 export const STOPS = [
   {
-    name: 'The MAIA detector',
+    name: 'The MAIA Detector',
     text: 'MAIA is a design for a detector at a 10 TeV muon collider. The name stands for Muon Accelerator Instrumented Apparatus. This tour takes it apart and rebuilds it from the center outward.',
     facts: [['Diameter', '11.8 m'], ['Length', '11.9 m']],
     size: [7.4, 6.4], at: [0, 0, 0], from: [52, 24],
   },
   {
-    name: 'Vertex detector',
+    name: 'Vertex Detector',
     parts: ['beampipe', 'vertex'],
     text: 'This is the part closest to the collision. Its pixels are 25 µm square, small enough to tell whether a particle came from the collision or from something that decayed a few millimeters away. The beam pipe inside it is beryllium.',
     facts: [['Barrel', '4 layers, r 30 to 104 mm'], ['Disks', '4 on each side'], ['Sensors', '50 µm thick']],
     size: [0.6, 0.26], at: [0, 0, 0], from: [66, 26],
   },
   {
-    name: 'Inner tracker',
+    name: 'Inner Tracker',
     parts: ['inner'],
     text: 'A charged particle leaves a hit in each silicon layer it crosses. The magnetic field bends its path, and the amount of bending gives its momentum.',
     facts: [['Barrel', '3 layers, r 127 to 554 mm'], ['Disks', '7 on each side'], ['Pixels', '50 µm × 1 mm']],
     size: [4.3, 1.1], at: [0, 0, 0], from: [58, 24],
   },
   {
-    name: 'Outer tracker',
+    name: 'Outer Tracker',
     parts: ['outer'],
     text: 'This works the same way as the inner tracker, with longer pixels. The hits this far out matter most for fast particles, because their paths are almost straight.',
     facts: [['Barrel', '3 layers, r 819 to 1486 mm'], ['Disks', '4 on each side'], ['Pixels', '50 µm × 10 mm']],
@@ -45,28 +45,28 @@ export const STOPS = [
     size: [5.7, 2.4], at: [0, 0, 2.65], from: [60, 22],
   },
   {
-    name: 'Electromagnetic calorimeter',
+    name: 'Electromagnetic Calorimeter',
     parts: ['ecal'],
     text: 'Electrons and photons hit the tungsten plates and turn into showers of lower energy particles. Silicon sensors between the plates measure the energy of each shower.',
     facts: [['Layers', '50'], ['Tungsten', '2.2 mm per layer'], ['Cells', '5.1 mm square']],
     size: [4.2, 3.3], at: [0, 0, 0], from: [54, 26],
   },
   {
-    name: 'Hadronic calorimeter',
+    name: 'Hadronic Calorimeter',
     parts: ['hcal'],
     text: 'Hadrons such as pions and neutrons mostly get through the first calorimeter and are stopped in this one. It has iron plates with plastic scintillator between them, which gives off light when a charged particle crosses it.',
     facts: [['Layers', '75'], ['Iron', '20 mm per layer'], ['Cells', '30 mm square']],
     size: [6.6, 5.6], at: [0, 0, 0], from: [62, 24],
   },
   {
-    name: 'Muon detector',
+    name: 'Muon Detector',
     parts: ['yoke'],
     text: 'Muons get through everything else, so a track this far out is probably a muon. The barrel has four layers of gas chambers with air between them. The air gaps are drawn as solid blocks here.',
     facts: [['Barrel', 'r 4.15 to 5.90 m'], ['Chambers', 'resistive plate']],
     size: [9.6, 7.6], at: [0, 0, 0], from: [50, 24],
   },
   {
-    name: 'Shielding nozzles',
+    name: 'Shielding Nozzles',
     parts: ['nozzle'],
     text: 'Muons in the beam decay on their way here, and the electrons from those decays make a lot of background. These two cones absorb most of it. Each is solid tungsten with a sleeve of borated polyethylene and a thin tungsten layer outside.',
     facts: [['Start', '6 cm from the collision'], ['Angle', '10° from the beam']],
@@ -74,14 +74,14 @@ export const STOPS = [
     alone: true, // the rest goes dim, and it is built slowly
   },
   {
-    name: 'All the parts',
+    name: 'All the Parts',
     text: 'The calorimeters, the muon detector and the nozzles are pulled outwards here so that you can see between them. The trackers and the solenoid are in the middle.',
     facts: [],
     all: true,
     size: [9.8, 7.8], at: [0, 0, 0], from: [58, 27],
   },
   {
-    name: 'A collision',
+    name: 'A Collision',
     text: 'This is one of the example events. The curved lines are charged particles and the small blocks are energy measured in the calorimeters. The pale specks that fade are background from the beams. You can step through the other events after the tour.',
     facts: [],
     event: true,
