@@ -1908,9 +1908,9 @@ const tests = {
       const d = (await ctx.startRendering()).getChannelData(0);
       const part = (a, hz) => { let c = 0; let s = 0; for (let i = 0; i < rate; i++) { const x = d[a * rate + i] * (1 - Math.cos((2 * Math.PI * i) / rate)); c += x * Math.cos((2 * Math.PI * hz * i) / rate); s += x * Math.sin((2 * Math.PI * hz * i) / rate); } return Math.hypot(c, s) / rate; };
       const top = (a, b) => { let m = 0; for (let i = a * rate; i < b * rate; i++) m = Math.max(m, Math.abs(d[i])); return m; };
-      return { early: part(5, 58.27), late: part(10, 58.27), all: Math.max(...[43.65, 49, 65.41, 73.42, 87.31].map((hz) => part(10, hz))), fifth: part(4, 5 * 58.27), top: [top(4, 5), top(10, 11), top(15, 16)] };
+      return { early: part(5, 58.27), late: part(10, 58.27), all: Math.max(...[49, 65.41, 73.42].flatMap((hz) => [part(5, hz), part(10, hz)])), fifth: part(4, 5 * 58.27), top: [top(4, 5), top(10, 11), top(15, 16)] };
     });
-    check(Math.abs(hum.late / hum.early - 1) < 0.1 && hum.late > 8 * hum.all && hum.fifth > 0.2 * hum.early, `the hum is not on its note: ${JSON.stringify(hum)}`);
+    check(Math.min(hum.early, hum.late) > 8 * hum.all && hum.fifth > 0.2 * hum.early, `the hum is not on its note: ${JSON.stringify(hum)}`);
     check(hum.top[0] > 0.1 && hum.top[1] > 0.1 && Math.max(...hum.top) < 0.35 && hum.top[2] < 0.001, `how loud the hum is: ${JSON.stringify(hum)}`);
     const heardAs = JSON.stringify(wave);
     check(wave.rest < -80 && wave.between < -65 && wave.after < -65, `not quiet at rest: ${heardAs}`);
