@@ -4,7 +4,7 @@ html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
 #error { -webkit-user-select: text; user-select: text; }
 /* STIX Two Math, cut down to the signs of the diagrams, and with letters that have their bar or
    tilde in them (scripts/math-font.py). OFL: public/fonts/stix-two-math-OFL.txt. */
-@font-face { font-family: 'STIX Two Math'; font-display: block; src: url('/fonts/stix-two-math-maia-3.woff2') format('woff2'); }
+@font-face { font-family: 'STIX Two Math'; font-display: block; src: url('/fonts/stix-two-math-maia-4.woff2') format('woff2'); }
 html, body { height: 100%; overflow: hidden; touch-action: none; overscroll-behavior: none; background: #0a0a0b; }
 body { color: #f5eee6; font: 400 16px/1.5 Inter, sans-serif; }
 #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
@@ -231,8 +231,9 @@ textarea {
 #r-clock sup, #r-counts sup { font-size: 0.75em; line-height: 0; }
 #run .row { margin-top: 10px; }
 .running .enter, .running #noxr, .running #session, .running .event, .inside #run { display: none; }
-#r-chart { position: relative; display: flex; margin: 10px 0 12px; padding: 0 0 14px 34px; }
+#r-chart { position: relative; display: flex; margin: 10px 0 12px; padding: 0 0 23px 34px; }
 #r-chart .maybe { position: absolute; right: 0; bottom: 0; text-align: center; font-size: 11px; line-height: 14px; color: #c9c0b7; }
+#r-chart .maybe svg { display: block; width: calc(100% - 8px); max-width: 80px; margin: 0 auto 1px; fill: currentColor; }
 #r-chart button { flex: 1 1 0; min-width: 0; margin: 0; padding: 0; text-decoration: none; }
 #r-chart .plot { position: relative; display: block; height: 172px; border-bottom: 1px solid rgba(255, 255, 255, 0.4); }
 /* A gap at each power of ten. */
@@ -244,7 +245,7 @@ textarea {
 #r-chart b { position: absolute; left: -10px; right: -10px; bottom: 3px; font: 400 11px/1.2 'IBM Plex Mono', monospace; color: #c9c0b7; }
 #r-chart .now b { color: #fff; }
 #r-chart .name { display: block; font-size: 14px; line-height: 28px; white-space: nowrap; }
-#r-chart .lines { position: absolute; left: 0; width: 26px; bottom: 42px; }
+#r-chart .lines { position: absolute; left: 0; width: 26px; bottom: 51px; }
 #r-chart .tick { position: absolute; right: 0; bottom: -7px; font: 400 10px/14px 'IBM Plex Mono', monospace; color: #a89f96; }
 @media (max-aspect-ratio: 1/1) { #run { right: 24px; width: auto; } #r-note { min-height: 0; } }
 @media (max-width: 700px) and (orientation: portrait) { #run { transition: opacity 0.2s, visibility 0.2s; } body.options #run { opacity: 0; visibility: hidden; } #r-chart .plot { height: 150px; } }
