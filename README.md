@@ -642,7 +642,7 @@ The detector is described in [arXiv:2502.00181](https://arxiv.org/abs/2502.00181
 ### A custom domain
 
 The site works at the root of a domain without changes. For
-`maiavr.muoncollider.us`: add a DNS `CNAME` record `maiavr` →
+`maia.muoncollider.us`: add a DNS `CNAME` record `maia` →
 `lawrenceleejr.github.io`, set the domain under *Settings → Pages → Custom
 domain*, and turn on *Enforce HTTPS* once GitHub offers it (WebXR needs HTTPS).
 The old addresses then redirect.

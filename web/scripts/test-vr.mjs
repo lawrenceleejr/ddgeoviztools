@@ -1995,7 +1995,7 @@ const tests = {
       return { logo: shown('.title img'), link: shown('#credit a'), href: document.querySelector('#credit a').href, credit: shown('#credit small') && document.querySelector('#credit small').textContent, full: shown('#bigger'), controls: shown('footer') || shown('#vr') };
     });
     check(seen.logo && seen.link && seen.full && !seen.controls, `embed layout: ${JSON.stringify(seen)}`);
-    check(seen.href === 'https://maiavr.muoncollider.us/' && seen.credit === 'Lawrence Lee (UTK)', 'link or credit');
+    check(seen.href === 'https://maia.muoncollider.us/' && seen.credit === 'Lawrence Lee (UTK)', 'link or credit');
     const distance = await frame.evaluate(() => app.orbit.getDistance());
     await page.mouse.move(300, 300);
     await page.mouse.wheel(0, 240);
@@ -2018,14 +2018,14 @@ const tests = {
     const page = await open();
     const at = new URL(URL_);
     // The custom domain, served from the files the sub-path server has.
-    await page.context().route('https://maiavr.muoncollider.us/**', async (r) => {
+    await page.context().route('https://maia.muoncollider.us/**', async (r) => {
       const u = new URL(r.request().url());
       const res = await fetch(`${at.origin}/ddgeoviztools${u.pathname}`);
       await r.fulfill({ status: res.status, contentType: res.headers.get('content-type') ?? undefined, body: Buffer.from(await res.arrayBuffer()) });
     });
-    await page.goto('https://maiavr.muoncollider.us/');
+    await page.goto('https://maia.muoncollider.us/');
     await page.waitForFunction(() => document.body?.dataset.ready, null, { timeout: 60000 });
-    check(page.url() === 'https://maiavr.muoncollider.us/vr/' && await page.evaluate(() => app.events.length === 10), `opened ${page.url()}`);
+    check(page.url() === 'https://maia.muoncollider.us/vr/' && await page.evaluate(() => app.events.length === 10), `opened ${page.url()}`);
     clean(page);
   },
 
