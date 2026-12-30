@@ -1911,7 +1911,7 @@ const tests = {
       return { early: part(5, 58.27), late: part(10, 58.27), all: Math.max(...[49, 65.41, 73.42].flatMap((hz) => [part(5, hz), part(10, hz)])), fifth: part(4, 5 * 58.27), top: [top(4, 5), top(10, 11), top(15, 16)] };
     });
     check(Math.min(hum.early, hum.late) > 8 * hum.all && hum.fifth > 0.2 * hum.early, `the hum is not on its note: ${JSON.stringify(hum)}`);
-    check(hum.top[0] > 0.1 && hum.top[1] > 0.1 && Math.max(...hum.top) < 0.35 && hum.top[2] < 0.001, `how loud the hum is: ${JSON.stringify(hum)}`);
+    check(hum.top[0] > 0.05 && hum.top[1] > 0.05 && Math.max(...hum.top) < 0.15 && hum.top[2] < 0.001, `how loud the hum is: ${JSON.stringify(hum)}`);
     const heardAs = JSON.stringify(wave);
     check(wave.rest < -80 && wave.between < -65 && wave.after < -65, `not quiet at rest: ${heardAs}`);
     check(wave.lens > -54 && wave.servo > -54 && wave.lens < -34 && wave.servo < -34 && wave.peak < 0.25, `level: ${heardAs}`);
