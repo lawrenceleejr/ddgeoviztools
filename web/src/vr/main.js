@@ -418,11 +418,14 @@ class App {
     const free = new Set(); // fingers on the picture
     const held = new Map(); // and on something that can be pressed
     let pinched = false;
-    const give = (e) => {
+    const sliding = 250; // ms after which a slider keeps its finger
+    const give = ({ e, at, input, value }) => {
+      if (input && performance.now() - at > sliding) return;
       held.delete(e.pointerId);
       const { pointerId, pointerType, isPrimary, clientX, clientY } = e;
       canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId, pointerType, isPrimary, clientX, clientY, button: 0, buttons: 1 }));
       canvas.setPointerCapture(pointerId);
+      if (input && input.value !== value) { input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); }
       free.add(pointerId);
       pinched = true;
     };
@@ -430,11 +433,12 @@ class App {
       if (e.pointerType !== 'touch') return;
       if (!free.size && !held.size) pinched = false;
       if (e.target === canvas) { for (const h of [...held.values()]) give(h); free.add(e.pointerId); return; }
-      if (!e.target.closest?.('header, footer, #tour, #run, #inside') || e.target.matches('input')) return; // a slider keeps its finger
-      held.set(e.pointerId, e);
+      if (!e.target.closest?.('header, footer, #tour, #run, #inside')) return;
+      const input = e.target.matches('input') ? e.target : null;
+      held.set(e.pointerId, { e, at: performance.now(), input, value: input?.value });
       if (free.size + held.size > 1) for (const h of [...held.values()]) give(h);
     }, true);
-    addEventListener('pointermove', (e) => { if (held.has(e.pointerId)) held.set(e.pointerId, e); }, true);
+    addEventListener('pointermove', (e) => { const h = held.get(e.pointerId); if (h) h.e = e; }, true);
     for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { free.delete(e.pointerId); held.delete(e.pointerId); }, true);
     // Then the button was not pressed.
     addEventListener('click', (e) => { if (pinched && e.detail) { e.preventDefault(); e.stopPropagation(); } pinched = false; }, true);

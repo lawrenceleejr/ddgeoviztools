@@ -1386,10 +1386,13 @@ const tests = {
     const state = () => page.evaluate(() => ({ d: app.orbit.getDistance(), turn: app.orbit.getAzimuthalAngle(), page: visualViewport.scale, wide: document.documentElement.scrollWidth <= innerWidth }));
     const before = await state();
     check(before.wide, 'the page is wider than the phone');
+    const cut = await page.evaluate(() => app.cut);
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
     const seen = [];
-    for (const y of [420, 125, 780]) { // over the detector, the title's buttons, the controls
+    for (const y of [420, 125, 780]) { // over the detector, the title's buttons, the slider
+      await page.evaluate((d) => { app.hold(); app.camera.position.setLength(d); }, before.d);
+      await page.waitForTimeout(100);
       await touch('touchStart', [[180, y], [210, y]]);
       for (let k = 1; k <= 6; k++) await touch('touchMove', [[180 - 6 * k, y], [210 + 6 * k, y]]);
       await touch('touchEnd', []);
@@ -1397,8 +1400,8 @@ const tests = {
       seen.push(await state());
       near(seen.at(-1).page, 1, 1e-3, `pinch at ${y} zoomed the page`);
     }
-    check(seen[0].d < before.d * 0.8, `pinch did not bring the camera closer: ${before.d} → ${seen[0].d}`);
-    check(seen[1].d < seen[0].d && seen[2].d < seen[1].d, `not over the title or the controls: ${seen.map((s) => s.d)}`);
+    check(await page.evaluate(() => app.cut) === cut, 'a pinch moved the slider');
+    check(seen.every((s) => s.d < before.d * 0.8), `pinch did not bring the camera closer: ${before.d} → ${seen.map((s) => s.d)}`);
     // Over the words of a run, of the tour and of the collision, and with fingers on their buttons.
     const on = async (what, a, b) => {
       await page.evaluate(() => { app.hold(); app.glide = null; app.orbit.enableDamping = false; app.camera.position.setLength(14); });
