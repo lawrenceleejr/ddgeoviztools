@@ -175,6 +175,7 @@ class App {
     this.orbit.addEventListener('end', () => { this.grip = false; });
     this.tapping(canvas);
     this.inside.listen(canvas);
+    this.pinching(canvas);
     addEventListener('pointerdown', () => { this.touched = true; }, { capture: true, once: true });
     this.options = new Options(this);
     this.setCut(90);
@@ -411,6 +412,37 @@ class App {
   pullTime = PULL;
   arrive = 1; // the share of that time until it is there, before it makes sure
   hunt = 0; // how much it does so, 0..1
+
+  /** Two fingers move the camera wherever they come down, on a button too. */
+  pinching(canvas) {
+    const free = new Set(); // fingers on the picture
+    const held = new Map(); // and on something that can be pressed
+    let pinched = false;
+    const sliding = 250; // ms after which a slider keeps its finger
+    const give = ({ e, at, input, value }) => {
+      if (input && performance.now() - at > sliding) return;
+      held.delete(e.pointerId);
+      const { pointerId, pointerType, isPrimary, clientX, clientY } = e;
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId, pointerType, isPrimary, clientX, clientY, button: 0, buttons: 1 }));
+      canvas.setPointerCapture(pointerId);
+      if (input && input.value !== value) { input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); }
+      free.add(pointerId);
+      pinched = true;
+    };
+    addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      if (!free.size && !held.size) pinched = false;
+      if (e.target === canvas) { for (const h of [...held.values()]) give(h); free.add(e.pointerId); return; }
+      if (!e.target.closest?.('header, footer, #tour, #run, #inside')) return;
+      const input = e.target.matches('input') ? e.target : null;
+      held.set(e.pointerId, { e, at: performance.now(), input, value: input?.value });
+      if (free.size + held.size > 1) for (const h of [...held.values()]) give(h);
+    }, true);
+    addEventListener('pointermove', (e) => { const h = held.get(e.pointerId); if (h) h.e = e; }, true);
+    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { free.delete(e.pointerId); held.delete(e.pointerId); }, true);
+    // Then the button was not pressed.
+    addEventListener('click', (e) => { if (pinched && e.detail) { e.preventDefault(); e.stopPropagation(); } pinched = false; }, true);
+  }
 
   /** A tap that is not a drag or a pinch chooses what is sharp. */
   tapping(canvas) {
