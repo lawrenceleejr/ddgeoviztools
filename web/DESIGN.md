@@ -80,6 +80,9 @@ draw twice, 90 times a second.
   Several can be there at once, so each carries its own clock. The background loops in the shader
   and costs no upload. The hum is a square wave that is up a tenth of the time, a blip for each
   bunch. The crossing rate of 30 kHz (a 10 km ring) nine octaves down is a B♭; with music it holds the bass of the chord.
+- **The flat page keeps up with the screen** (`src/vr/pace.js`): when frames come late, the picture behind the lens
+  is made of fewer pixels, in steps from 100 % to 58 % of the width. Labels are drawn on top at full size. Only if
+  that is not enough does the lens go. `?lens` turns all of this off.
 - **The histogram** (`src/vr/histogram.js`) has a log scale, a count on each bar, and gaps in the bars for the
   powers of ten in place of grid lines. In a headset its numbers are quads from one texture of digits.
 - **The ten example events are drawn, not simulated** (`src/vr/generate.js`, `scripts/make-events.mjs`):

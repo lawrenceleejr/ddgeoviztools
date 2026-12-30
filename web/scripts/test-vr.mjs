@@ -1313,13 +1313,28 @@ const tests = {
   async 'the lens draws, keeps out of the headset, and yields if slow'() {
     const page = await open({ query: '', full: true });
     const r = await page.evaluate(async () => {
-      const on = app.lensOn;
-      const size = app.lens.sharp.width === app.renderer.domElement.width;
-      app.lensOn = true; app.slow = 0; app.seen = undefined;
-      for (let t = 1; t < 60; t++) app.watch(t * 100);
-      return { on, size, off: !app.lensOn, post: app.light.uPost.value };
+      app.renderer.setAnimationLoop(null);
+      const wide = () => app.lens.sharp.width / app.renderer.domElement.width;
+      const { pace, bib } = app;
+      let at = 0;
+      const fresh = () => { app.lensOn = true; Object.assign(pace, { level: 0, slow: 0, strikes: 0, easy: 0, wait: 15000, since: 1e9, rest: 0, window: { t: 0, n: 0 } }); app.sizeLens(); app.seen = at; };
+      const go = (seconds, ms) => { for (let t = 0; t < seconds * 1000; t += ms) app.watch(at += ms); return wide(); };
+      const out = {};
+      fresh(); out.even = go(5, 16.7);
+      out.once = [go(0.75, 25), go(3, 16.7)];   // a short hitch is nothing
+      out.late = go(1.6, 25);                   // but this gets fewer pixels
+      out.later = go(1.6, 25);
+      out.back = go(32, 16.7);                  // and all of them again when there is time
+      out.again = [go(1.6, 25), go(16, 16.7)];  // too much for it, so it waits longer the next time
+      fresh(); go(10, 33.4); out.saving = [wide(), go(20, 33.4), app.lensOn]; // 30 a second and no more: nothing to be gained
+      fresh(); go(6, 100);
+      out.end = [app.lensOn, app.light.uPost.value, bib.share < 1];
+      app.setCut(app.cut); app.draw(false);
+      return out;
     });
-    check(r.size && r.off && r.post === 0, JSON.stringify(r));
+    check(r.even === 1 && r.once.join() === '1,1' && r.late < 0.9 && r.later < r.late && r.back === 1 && r.again[0] < 0.9 && r.again[1] < 0.9, `the size of the picture: ${JSON.stringify(r)}`);
+    check(r.saving.join() === '1,1,true' && r.end.join() === 'false,0,true', `slower still: ${JSON.stringify(r)}`);
+    await page.evaluate(() => app.renderer.setAnimationLoop((time, frame) => app.frame(time, frame)));
     await enter(page);
     const inside = await page.evaluate(async () => {
       let used = 0;
