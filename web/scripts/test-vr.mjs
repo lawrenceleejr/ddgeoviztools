@@ -19,7 +19,9 @@ if (shots) mkdirSync(shots, { recursive: true });
 
 const server = await preview({ root: fileURLToPath(new URL('..', import.meta.url)), preview: { port: 4179, strictPort: false }, logLevel: 'error' });
 const URL_ = `${server.resolvedUrls.local[0]}vr/`;
-const browser = await chromium.launch({
+/** Tests that run side by side have a browser each: in one, all pages draw through one process,
+ *  and a page with much to draw keeps the others waiting. */
+const launch = () => chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
     '--disable-features=LocalNetworkAccessChecks'], // another site may frame this local server
@@ -62,12 +64,13 @@ function inPage() {
   };
 }
 
-const contexts = new AsyncLocalStorage();
+const here = new AsyncLocalStorage(); // the browser of a test, and what it opened there
 
 async function open({ sw = 'block', route, full = !!shots, query = '?nolens', phone = false, motion = 'reduce' } = {}) {
+  const { browser, contexts } = here.getStore();
   const context = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 400 } }), serviceWorkers: sw, reducedMotion: motion });
   const page = await context.newPage();
-  contexts.getStore().push(context);
+  contexts.push(context);
   page.setDefaultTimeout(20000);
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
@@ -2313,14 +2316,16 @@ let failed = 0;
 const t0 = Date.now();
 // Every page draws in software, so more at once than the machine can carry only makes them time out.
 await Promise.all(Array.from({ length: Number(opt('workers') ?? 4) }, async () => {
+  if (!queue.length) return;
+  const browser = await launch();
   for (let job; (job = queue.shift());) {
     const [name, run] = job;
     const s = Date.now();
-    const mine = [];
+    const contexts = [];
     let late;
     try {
       const note = await Promise.race([
-        contexts.run(mine, run),
+        here.run({ browser, contexts }, run),
         new Promise((_, no) => { late = setTimeout(no, LIMIT * 1000, new Error(`not done after ${LIMIT} s`)); }),
       ]);
       console.log(`ok    ${name}${note ? ` — ${note}` : ''}  (${((Date.now() - s) / 1000).toFixed(1)} s)`);
@@ -2331,10 +2336,10 @@ await Promise.all(Array.from({ length: Number(opt('workers') ?? 4) }, async () =
     }
     clearTimeout(late);
     // A finished page would go on drawing and slow the others down.
-    await Promise.all(mine.map((c) => c.close().catch(() => {})));
+    await Promise.all(contexts.map((c) => c.close().catch(() => {})));
   }
+  await browser.close();
 }));
 console.log(`\n${failed ? `${failed} failed` : 'all passed'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-await browser.close();
 await server.close();
 process.exit(failed ? 1 : 0);
