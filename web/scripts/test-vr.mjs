@@ -821,7 +821,7 @@ const tests = {
       // It is heard while it turns, faster for a stronger push, and not otherwise.
       let heard = [];
       const { foley } = app.music;
-      app.music.foley = { move: (lens, servo) => heard.push([lens, servo]), thud() {}, out: { gain: { setTargetAtTime() {} } } };
+      app.music.foley = { move: (lens, servo) => heard.push([lens, servo]), hum() {}, thud() {}, out: { gain: { setTargetAtTime() {} } } };
       const listen = async (x) => {
         heard = [];
         R.updateAxes('thumbstick', x, 0); await t.frames(20);
