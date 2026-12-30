@@ -29,7 +29,7 @@ h1 { font: 300 clamp(26px, 6.4vw, 41px)/1.05 'Inter Tight', Inter, sans-serif; l
 .title a { display: block; pointer-events: auto; }
 .title img { display: block; }
 p:empty { display: none; }
-#status, .press, #noxr, #session, .dim { color: #a89f96; }
+#status, .press, #session, .dim { color: #a89f96; }
 #error { color: #ff9b7a; }
 button, .row a {
   font: 500 16px Inter, sans-serif; color: inherit; background: none; border: 0;
@@ -42,7 +42,7 @@ button:hover { text-decoration-color: #fff; }
   min-height: 44px; min-width: 88px; margin-right: 4px; padding: 0 18px; white-space: nowrap; touch-action: manipulation;
   text-decoration: none; background: rgba(28, 26, 25, 0.72); border: 1px solid rgba(255, 255, 255, 0.32); border-radius: 8px;
 }
-/* An event's name between the buttons that change it, and the one that starts a run. */
+/* The buttons that change the event, its name, and the button that starts a run. */
 .event { display: flex; align-items: center; gap: 12px; }
 .event .key, #run .key { flex: none; width: 44px; min-width: 0; min-height: 44px; margin: 0; padding: 0; display: grid; place-items: center; }
 .event p { line-height: 1.3; min-width: 17ch; }
@@ -56,6 +56,11 @@ button:hover { text-decoration-color: #fff; }
 @media (hover: hover) { .key:hover:enabled { border-color: #f5eee6; } }
 :focus-visible, .file:focus-within { outline: 2px solid #f5eee6; outline-offset: 4px; }
 .enter button { font-size: 24px; }
+.enter { display: flex; flex-wrap: wrap; align-items: center; }
+#noxr { opacity: 0.5; margin-left: -8px; }
+#next { margin-left: -4px; }
+#needs { animation: say 5s both; }
+@keyframes say { from, to { opacity: 0; } 5%, 90% { opacity: 1; } }
 .press label { display: inline; margin: 0; pointer-events: auto; cursor: pointer; }
 .press svg { fill: #f5eee6; vertical-align: -1.5px; margin: 0 1px; }
 [hidden] { display: none !important; }
@@ -141,8 +146,8 @@ textarea {
 @media (max-width: 700px) {
   /* Everything to the full width of the phone. */
   footer { column-gap: 12px; }
-  .event { flex: 1 1 100%; justify-content: space-between; }
-  .event p { text-align: center; min-width: 0; }
+  .event { flex: 1 1 100%; }
+  .event p { flex: 1; min-width: 0; }
   #source { font-size: 12px; }
   #source .hits, #source .whose { display: none; }
   footer .cut { flex: 1 1 100%; }
@@ -153,11 +158,10 @@ textarea {
   #options { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 56vh; height: 56dvh; border-radius: 20px 20px 0 0; }
   #options .top { position: relative; padding-top: 20px; touch-action: none; }
   #options .top::before { content: ''; position: absolute; top: 8px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: rgba(255, 255, 255, 0.45); }
-  footer, .enter, .press, #noxr, #session { transition: opacity 0.2s, visibility 0.2s; }
-  body.options footer, body.options .enter, body.options .press, body.options #noxr, body.options #session { opacity: 0; visibility: hidden; }
+  footer, .enter, .press, #needs, #session { transition: opacity 0.2s, visibility 0.2s; }
+  body.options footer, body.options .enter, body.options .press, body.options #needs, body.options #session { opacity: 0; visibility: hidden; }
 }
 
-@media (max-height: 640px) { #noxr { display: none; } }
 
 /* The tour: words beside the detector, or below it on a phone. */
 #tour { position: fixed; z-index: 1; left: max(24px, env(safe-area-inset-left)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--foot, 48px) + 10px); width: min(400px, 38vw); }
@@ -175,7 +179,7 @@ textarea {
 @media (max-height: 640px) and (min-aspect-ratio: 1/1) { #t-text { font-size: 14px; } #tour h2 { font-size: 24px; margin: 0 0 6px; } }
 #tour button:disabled { color: #a89f96; text-decoration-color: transparent; cursor: default; }
 #tour .key:disabled { border-color: rgba(255, 255, 255, 0.14); }
-.touring .enter, .touring .press, .touring #noxr, .touring #session, .touring .event, .touring .cut, .touring #open { display: none; }
+.touring .enter, .touring .press, .touring #needs, .touring #session, .touring .event, .touring .cut, .touring #open { display: none; }
 @media (max-width: 700px) {
   #tour .row .key { flex: 1 1 0; min-width: 0; padding: 0 6px; margin: 0; }
   #tour #t-end { margin: 0 0 0 8px; }
@@ -210,7 +214,7 @@ textarea {
 #inside math { font-family: 'STIX Two Math', math, serif; }
 #i-formula { font-size: 17px; line-height: 1.6; white-space: nowrap; }
 #i-text { font-size: 15px; margin-top: 8px; }
-.inside .enter, .inside .press, .inside #noxr, .inside #session, .inside .cut { display: none; }
+.inside .enter, .inside .press, .inside #needs, .inside #session, .inside .cut { display: none; }
 @media (max-aspect-ratio: 1/1) {
   #inside { right: 24px; width: auto; }
 }
@@ -232,7 +236,7 @@ textarea {
 #r-clock span { font-family: 'IBM Plex Mono', monospace; }
 #r-clock sup, #r-counts sup { font-size: 0.75em; line-height: 0; }
 #run .row { margin-top: 10px; }
-.running .enter, .running .press, .running #noxr, .running #session, .running .event, .inside #run { display: none; }
+.running .enter, .running .press, .running #needs, .running #session, .running .event, .inside #run { display: none; }
 #r-chart { position: relative; display: flex; margin: 10px 0 12px; padding: 0 0 23px 34px; }
 #r-chart .maybe { position: absolute; right: 0; bottom: 0; text-align: center; font-size: 11px; line-height: 14px; color: #c9c0b7; }
 #r-chart .maybe svg { display: block; width: calc(100% - 8px); max-width: 80px; margin: 0 auto 1px; fill: currentColor; }
@@ -265,7 +269,7 @@ textarea {
 .embed .title { gap: 10px; }
 .embed .title img { width: 31px; height: 38px; }
 .embed h1 { font-size: clamp(16px, 4.4vw, 24px); }
-.embed footer, .embed .enter, .embed .press, .embed #noxr, .embed #session, .embed #options { display: none; }
+.embed footer, .embed .enter, .embed .press, .embed #needs, .embed #session, .embed #options { display: none; }
 .embed #credit { position: fixed; z-index: 1; left: 14px; right: 14px; bottom: 6px; display: flex; align-items: baseline; gap: 10px; font-size: 13px; pointer-events: none; }
 #credit a, #credit button { pointer-events: auto; font-size: 13px; color: inherit; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 4px; }
 #credit button { margin: 0 0 0 auto; padding: 10px 0; white-space: nowrap; }

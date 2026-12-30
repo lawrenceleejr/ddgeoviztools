@@ -265,6 +265,14 @@ class App {
       $(id).onclick = () => this.start(mode);
     }
     $('noxr').hidden = !($('vr').hidden && $('ar').hidden);
+    $('noxr').onclick = () => { // what is missing, for a few seconds
+      const say = $('needs');
+      clearTimeout(this.needs);
+      say.textContent = '';
+      void say.offsetWidth; // so that it fades in again
+      say.textContent = 'For VR, open this page in a VR headset.';
+      this.needs = setTimeout(() => { say.textContent = ''; }, 5000);
+    };
     if ($('noxr').hidden) { // a headset: its own shaders, too
       this.shadow.prepare(this.renderer);
       this.bake.prepare(this.renderer);
