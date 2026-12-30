@@ -222,17 +222,19 @@ export class Music {
     this.hushed = false; // a view inside another page keeps quiet
     try { Object.assign(this, JSON.parse(localStorage.getItem(KEY))); } catch { /* private window */ }
     const touches = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
-    const first = (e) => {
-      if (this.wanted && !e.target.closest?.('#music')) this.sound();
-      if (this.ctx) for (const type of touches) removeEventListener(type, first, true);
-    };
-    for (const type of touches) addEventListener(type, first, true);
-    document.addEventListener('visibilitychange', () => this.sound());
+    // Not only the first: a phone stops the sound when the page is left or a call comes in,
+    // and often starts it again only from a touch.
+    const touch = (e) => { if (this.wanted && !this.sounding && !e.target.closest?.('#music')) this.sound(); };
+    for (const type of touches) addEventListener(type, touch, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { this.moved = performance.now(); this.sound(); });
+    addEventListener('pageshow', (e) => { if (e.persisted) this.sound(); });
   }
 
   /** On, though it may still have to wait for the first touch. The button shows this. */
   get wanted() { return this.on && !this.hushed; }
   get playing() { return !!this.ctx && this.wanted; }
+  /** As far as the browser tells, and its clock shows. */
+  get sounding() { return !!this.ctx && !this.stuck && this.ctx.state === 'running' && this.quick.state === 'running'; }
 
   /** Some browsers let a page they know play from the start. Find out, and do so. */
   async greet() {
@@ -257,6 +259,7 @@ export class Music {
   /** Make what is heard match what is wanted. */
   sound(may = navigator.userActivation?.isActive ?? true) {
     const want = this.wanted && !document.hidden;
+    if (this.stuck && want && may) this.drop();
     if (!this.ctx) {
       if (!want || !may) return;
       this.ctx = new AudioContext({ latencyHint: 'playback' });
@@ -265,31 +268,51 @@ export class Music {
       this.quick = new AudioContext({ latencyHint: 'interactive' });
       this.foley = new Foley(this.quick);
       this.next = this.ctx.currentTime + 0.1;
+      this.moved = performance.now();
       this.changed();
     }
     const { ctx, band } = this;
     clearTimeout(this.rest);
     // Slider steps should sound even, so loudness follows the square.
     band.out.gain.cancelScheduledValues(ctx.currentTime);
-    band.out.gain.setTargetAtTime(want ? this.volume ** 2 * FULL : 0, ctx.currentTime, want ? 0.5 : 0.25);
+    band.out.gain.setTargetAtTime(want ? this.volume ** 2 * FULL : 0, ctx.currentTime, want ? 0.5 : document.hidden ? 0.04 : 0.25);
     this.foley.out.gain.setTargetAtTime(want && this.effects ? this.volume ** 2 * FULL : 0, this.quick.currentTime, 0.02);
     if (want) {
       ctx.resume().catch(() => {});
       this.quick.resume().catch(() => {});
-      this.timer ??= setInterval(() => this.compose(), 500);
+      this.timer ??= (this.moved = performance.now(), setInterval(() => { this.compose(); this.listen(); }, 500));
       this.compose();
     } else {
-      this.rest = setTimeout(() => { clearInterval(this.timer); this.timer = null; ctx.suspend().catch(() => {}); this.quick.suspend().catch(() => {}); }, 1200);
+      this.rest = setTimeout(() => { clearInterval(this.timer); this.timer = null; ctx.suspend().catch(() => {}); this.quick.suspend().catch(() => {}); }, document.hidden ? 200 : 1200); // a phone soon stops a page that is left
     }
+  }
+
+  /** A phone may say that it plays while nothing moves. Then stop and start it; if that is
+   *  no help, the next touch makes it all anew. */
+  listen() {
+    const now = performance.now();
+    const clocks = [this.ctx, this.quick].map((c) => c.currentTime);
+    if (document.hidden || !this.wanted || clocks.every((c, i) => c !== this.clocks?.[i])) { this.moved = now; this.stuck = this.nudged = false; }
+    this.clocks = clocks;
+    if (now - this.moved > 900 && !this.nudged) {
+      this.nudged = true;
+      for (const c of [this.ctx, this.quick]) c.suspend().then(() => (this.wanted && !document.hidden ? c.resume() : null)).catch(() => {});
+    }
+    this.stuck = now - this.moved > 2400;
+  }
+
+  drop() {
+    clearInterval(this.timer);
+    clearTimeout(this.rest);
+    for (const c of [this.ctx, this.quick]) c.close().catch(() => {});
+    this.ctx = this.quick = this.band = this.foley = this.timer = this.clocks = null;
+    this.stuck = this.nudged = false;
   }
 
   compose() {
     if (this.next < this.ctx.currentTime) this.next = this.ctx.currentTime + 0.1; // slept through a bar
-    while (this.next < this.ctx.currentTime + AHEAD) { this.band.chord(this.next); this.basses = [...(this.basses ?? []).slice(-1), [this.next, this.band.low]]; this.next += BAR; }
+    while (this.next < this.ctx.currentTime + AHEAD) { this.band.chord(this.next); this.next += BAR; }
   }
-
-  /** The bass note that is heard, or slid to, now. */
-  get bass() { return this.basses?.findLast(([t]) => t + 1.6 < this.ctx.currentTime)?.[1]; }
 
   /** The same music as a buffer, to be listened to or measured. */
   async render(seconds, sampleRate = 32000) {

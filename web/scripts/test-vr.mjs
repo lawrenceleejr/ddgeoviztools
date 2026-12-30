@@ -82,7 +82,7 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
   // that no page a test opens by itself starves the others.
   if (!full) await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.25 }));
   await page.addInitScript(inPage);
-  await page.goto(`${URL_}${query}`);
+  await page.goto(`${URL_}${query}`, { timeout: 45000 }); // as in `again`: others may be loading, too
   // Alone a page is ready in 2 s, but beside others it compiles its shaders on a share of a core.
   await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error, null, { timeout: 45000 });
   await page.evaluate((full) => {
@@ -1897,21 +1897,21 @@ const tests = {
       return { rest: level(0, 0.9), lens: level(1.4, 1.9), between: level(2.8, 3.1), servo: level(3.9, 4.3), after: level(5.5, 6),
         slow: ticks(3.2, 3.6), fast: ticks(3.8, 4.4), ring: ticks(1.3, 2), peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
     });
-    // The machine of a physics run hums on a note, goes to the next with the music, and stops.
+    // The machine of a physics run hums on one note, as the rate of crossings is always the same, and stops.
     const hum = await page.evaluate(async () => {
       const rate = 24000;
       const ctx = new OfflineAudioContext(1, rate * 16, rate);
       const f = new (Object.getPrototypeOf(app.music.foley).constructor)(ctx);
       f.out.gain.value = 1;
       const at = (t, act) => ctx.suspend(t).then(() => { act(); ctx.resume(); });
-      at(0.128, () => f.hum(true, 34)); at(5.12, () => f.hum(true, 38)); at(11.52, () => f.hum(false));
+      for (let k = 1; k < 12; k++) at(k * 0.96, () => f.hum(true)); at(11.52, () => f.hum(false));
       const d = (await ctx.startRendering()).getChannelData(0);
       const part = (a, hz) => { let c = 0; let s = 0; for (let i = 0; i < rate; i++) { const x = d[a * rate + i] * (1 - Math.cos((2 * Math.PI * i) / rate)); c += x * Math.cos((2 * Math.PI * hz * i) / rate); s += x * Math.sin((2 * Math.PI * hz * i) / rate); } return Math.hypot(c, s) / rate; };
       const top = (a, b) => { let m = 0; for (let i = a * rate; i < b * rate; i++) m = Math.max(m, Math.abs(d[i])); return m; };
-      return { b: [part(4, 58.27), part(4, 73.42)], d: [part(10, 58.27), part(10, 73.42)], fifth: part(4, 5 * 58.27), top: [top(4, 5), top(10, 11), top(15, 16)], bass: app.music.bass ?? 34 };
+      return { early: part(5, 58.27), late: part(10, 58.27), all: Math.max(...[49, 65.41, 73.42].flatMap((hz) => [part(5, hz), part(10, hz)])), fifth: part(4, 5 * 58.27), top: [top(4, 5), top(10, 11), top(15, 16)] };
     });
-    check(hum.b[0] > 8 * hum.b[1] && hum.d[1] > 8 * hum.d[0] && hum.fifth > 0.3 * hum.b[0], `the hum is not on its notes: ${JSON.stringify(hum)}`);
-    check(hum.top[0] > 0.1 && hum.top[1] > 0.1 && Math.max(...hum.top) < 0.35 && hum.top[2] < 0.001 && hum.bass >= 34 && hum.bass <= 46, `how loud the hum is: ${JSON.stringify(hum)}`);
+    check(Math.min(hum.early, hum.late) > 8 * hum.all && hum.fifth > 0.2 * hum.early, `the hum is not on its note: ${JSON.stringify(hum)}`);
+    check(hum.top[0] > 0.1 && hum.top[1] > 0.1 && Math.max(...hum.top) < 0.35 && hum.top[2] < 0.001, `how loud the hum is: ${JSON.stringify(hum)}`);
     const heardAs = JSON.stringify(wave);
     check(wave.rest < -80 && wave.between < -65 && wave.after < -65, `not quiet at rest: ${heardAs}`);
     check(wave.lens > -54 && wave.servo > -54 && wave.lens < -34 && wave.servo < -34 && wave.peak < 0.25, `level: ${heardAs}`);
@@ -2141,6 +2141,50 @@ const tests = {
       return { tones, peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
     });
     check(heard.tones.every((t) => t > 2) && heard.peak > 0.05 && heard.peak < 0.85, `heard ${JSON.stringify(heard)}`);
+    clean(page);
+  },
+
+  async 'sound comes back after the page was left'() {
+    const page = await open();
+    await page.waitForFunction(() => app.music.sounding);
+    await page.evaluate(() => {
+      app.run.start();
+      window.leave = (away) => { Object.defineProperty(document, 'hidden', { get: () => away, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
+      window.old = app.music.ctx;
+      leave(true);
+    });
+    await page.waitForFunction(() => app.music.ctx.state === 'suspended' && app.music.quick.state === 'suspended', null, { timeout: 20000 });
+    await page.evaluate(() => leave(false));
+    await page.waitForFunction(() => app.music.sounding && app.music.foley.out.gain.value > 0, null, { timeout: 20000 });
+    // A phone that starts it again only from a touch.
+    await page.evaluate(() => {
+      window.touched = false;
+      const { resume } = AudioContext.prototype;
+      AudioContext.prototype.resume = function () { return touched ? resume.call(this) : new Promise(() => {}); };
+      Object.defineProperty(navigator, 'userActivation', { get: () => ({ isActive: touched }) });
+      addEventListener('pointerdown', () => { touched = true; }, true);
+      leave(true);
+    });
+    await page.waitForFunction(() => app.music.ctx.state === 'suspended' && app.music.quick.state === 'suspended', null, { timeout: 20000 });
+    await page.evaluate(() => leave(false));
+    await page.waitForTimeout(500);
+    check(await page.evaluate(() => !app.music.sounding && app.music.wanted), 'it needed no touch');
+    await page.mouse.click(640, 300);
+    await page.waitForFunction(() => app.music.sounding, null, { timeout: 20000 });
+    check(await page.evaluate(() => app.music.wanted && app.run.on), 'the touch did something else');
+    // One that says it plays, but does not.
+    await page.evaluate(() => { for (const c of [app.music.ctx, app.music.quick]) { const { currentTime } = c; Object.defineProperty(c, 'currentTime', { get: () => currentTime }); } window.old = app.music.ctx; });
+    await page.waitForFunction(() => app.music.stuck, null, { timeout: 20000 });
+    check(await page.evaluate(() => app.music.ctx === old), 'made anew without a touch');
+    await page.mouse.click(640, 300);
+    await page.waitForFunction(() => app.music.ctx !== old && old.state === 'closed' && app.music.sounding && app.music.foley.beam && app.music.foley.out.gain.value > 0, null, { timeout: 20000 });
+    // Muted, it stays so, whatever is touched.
+    await page.click('#music');
+    await page.waitForFunction(() => app.music.ctx.state === 'suspended', null, { timeout: 20000 });
+    await page.evaluate(() => { leave(true); leave(false); });
+    await page.mouse.click(640, 300);
+    await page.waitForTimeout(400);
+    check(await page.evaluate(() => app.music.ctx.state === 'suspended' && !app.music.wanted), 'played though muted');
     clean(page);
   },
 
