@@ -6,8 +6,10 @@
 // up and down sounds like an animal. And one deep thud for a collision, so low
 // that it takes headphones to hear it well.
 const GIVE = 0.12; // how much higher the pitch is at full speed
-const [BLIP, SOFTER, HUM] = [0.1, 0.7, 0.09]; // of a physics run: how long a blip is, how loud every other one, and all
-const CROSSING = 58.27; // blips a second: 30 kHz nine octaves down, on the nearest note, a B♭
+const [BLIP, SOFTER, HUM] = [0.1, 0.7, 0.078]; // of a physics run: how long a blip is, how loud every other one, and all
+const CROSSING = 3e4 / 2 ** 9; // blips a second: the 30 kHz of a physics run nine octaves down, which is close to a B♭
+// How loud what is 30 kHz a whole number of octaves down is besides, from 469 Hz to 3750 Hz: more would whistle.
+const OCTAVES = { 8: 0.07, 16: 0.1, 32: 0.05, 64: 0.025 };
 
 /** A struck part: `modes` are [frequency, loudness, how fast it dies away]. */
 function struck(ctx, modes) {
@@ -123,7 +125,7 @@ export class Foley {
 
   /** The machine during a physics run: a blip for each bunch, that is a square wave which is
    *  up for a tenth of the time. At 30 kHz nobody could hear it; nine octaves below that it is
-   *  close to a B♭, which is what it is tuned to. The rate of crossings does not change, so
+   *  close to a B♭. The octaves between, up towards 30 kHz, are brought out. The rate of crossings does not change, so
    *  neither does the note, whatever the music does. It winds up and down. */
   hum(on) {
     const { ctx } = this;
@@ -147,12 +149,20 @@ export class Foley {
         o.start(t);
         return o;
       });
-      this.beam = { out, notes };
+      this.octaves ??= (() => {
+        const imag = Float32Array.from({ length: 65 }, (_, n) => OCTAVES[n] ?? 0);
+        return new PeriodicWave(ctx, { real: new Float32Array(65), imag, disableNormalization: true });
+      })();
+      const high = new OscillatorNode(ctx, { periodicWave: this.octaves, frequency: CROSSING * 0.6 });
+      high.frequency.setTargetAtTime(CROSSING, t, 0.5);
+      high.connect(out);
+      high.start(t);
+      this.beam = { out, notes, high };
     } else if (!on && this.beam) {
-      const { out, notes } = this.beam;
+      const { out, notes, high } = this.beam;
       out.gain.cancelScheduledValues(t);
       out.gain.setTargetAtTime(0, t, 0.45);
-      for (const o of notes) { o.frequency.cancelScheduledValues(t); o.frequency.setTargetAtTime(CROSSING * 0.27, t, 0.6); o.stop(t + 3); }
+      for (const o of [...notes, high]) { o.frequency.cancelScheduledValues(t); o.frequency.setTargetAtTime(CROSSING * (o === high ? 0.54 : 0.27), t, 0.6); o.stop(t + 3); }
       this.beam = null;
     }
   }
