@@ -11,7 +11,7 @@ import { drawFormula, formula } from './quanta.js';
 import { pill } from './panel.js';
 
 const LOWEST = -0.35; // where the bars stand, as a power of ten: one event is to be seen
-const FEWEST = 4; // powers of ten that are always there
+const FEWEST = 2; // powers of ten that are always there
 const INK = '#f5eee6';
 const DIM = '#b5aca3';
 const MONO = '"IBM Plex Mono", monospace';
@@ -21,10 +21,10 @@ const ticks = ['1', '10', '100', '1000', '10k', '100k', '1.0M', '10M', '100M'];
 
 /** The highest value that has to fit, as a power of ten. It moves softly. */
 class Scale {
-  top = FEWEST + 0.4;
+  top = FEWEST + 0.3;
 
   step(counts, dt) {
-    const want = Math.max(FEWEST, Math.log10(Math.max(1, ...counts))) + 0.4;
+    const want = Math.max(FEWEST, Math.log10(Math.max(1, ...counts))) + 0.3;
     this.top += (want - this.top) * Math.min(1, dt * 1.5);
     return this;
   }
@@ -36,23 +36,23 @@ class Scale {
 
 /** On the page. Each bar is a button that shows one such event. */
 export class Columns {
-  scale = new Scale();
+  axis = new Scale();
 
   constructor(root, kinds, show) {
     const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
     this.lines = ticks.map((words, i) => ({ power: i, e: make('span', { className: 'tick', textContent: words }) }));
     this.bars = kinds.map(({ name, symbol }, i) => {
       const [bar, number] = [make('i', {}), make('b', {})];
-      const e = make('button', { title: `${name}: show one`, onclick: () => show(i) }, make('span', { className: 'plot' }, bar, number), make('span', { className: 'name', innerHTML: formula(symbol) }));
+      const e = make('button', { title: `${name}${kinds[i].hypothetical ? ' (hypothetical)' : ''}: show one`, onclick: () => show(i) }, make('span', { className: 'plot' }, bar, number), make('span', { className: 'name', innerHTML: formula(symbol) }));
       return { e, bar, number, name };
     });
     this.root = root;
-    root.append(make('div', { className: 'lines' }, ...this.lines.map((l) => l.e)), ...this.bars.map((b) => b.e));
+    root.append(make('div', { className: 'lines' }, ...this.lines.map((l) => l.e)), ...this.bars.map((b) => b.e), make('span', { className: 'maybe', textContent: 'hypothetical', style: `width:calc((100% - 34px) * ${kinds.filter((k) => k.hypothetical).length / kinds.length})` }));
   }
 
   update(counts, now, dt) {
     if (!this.root.offsetHeight) return; // the options are closed
-    const scale = this.scale.step(counts, dt);
+    const scale = this.axis.step(counts, dt);
     const tall = this.bars[0].e.firstChild.clientHeight;
     for (const { e, power } of this.lines) {
       const at = scale.at(power);
@@ -78,7 +78,7 @@ export class Columns {
 const M = 0.001; // metres per unit
 const [W, H] = [640, 430];
 const [X0, Y0, TALL] = [66, 60, 290]; // where the bars begin, from the lower left corner, and how high they can be
-const GLYPHS = '0123456789.kMhmin of beam,x';
+const GLYPHS = '0123456789.,kM crossings';
 
 /** Letters of one width from one texture. Changing them uploads a few numbers and no picture. */
 class Type extends Mesh {
@@ -135,7 +135,7 @@ class Type extends Mesh {
 const GOLD = [0.86, 0.66, 0.40];
 
 export class Chart extends Group {
-  scale = new Scale();
+  axis = new Scale();
 
   constructor(kinds) {
     super();
@@ -154,9 +154,14 @@ export class Chart extends Group {
       const x = X0 + (i + 0.5) * this.wide;
       const probe = document.createElement('canvas').getContext('2d');
       c.fillStyle = INK;
-      drawFormula(c, symbol, x - (drawFormula(probe, symbol, 0, 0, 25) - 3) / 2, H - Y0 + 33, 25);
+      drawFormula(c, symbol, x - (drawFormula(probe, symbol, 0, 0, 22) - 3) / 2, H - Y0 + 31, 22);
     });
+    // What nobody has seen yet says so.
+    const maybe = kinds.findIndex((k) => k.hypothetical);
     c.fillStyle = DIM;
+    c.font = '400 14px Inter, sans-serif';
+    c.textAlign = 'center';
+    c.fillText('hypothetical', X0 + ((maybe + kinds.length) / 2) * this.wide, H - Y0 + 51);
     c.fillRect(X0, H - Y0, W - X0, 1);
     const map = new CanvasTexture(canvas);
     map.colorSpace = 'srgb';
@@ -194,9 +199,9 @@ void main() {
     this.found = { distance: 0, target: null, bar: true };
   }
 
-  update(counts, now, dt, minutes) {
+  update(counts, now, dt, crossings) {
     if (!this.visible) return;
-    const scale = this.scale.step(counts, dt);
+    const scale = this.axis.step(counts, dt);
     const { position, aBar } = this.bars.geometry.attributes;
     const { type, wide, lit } = this;
     type.begin();
@@ -213,7 +218,7 @@ void main() {
       }
       if (count) type.put(short(count), x, Y0 + high + 7, 18, 0.5, i === now ? [1, 0.95, 0.86] : [0.80, 0.74, 0.66]);
     });
-    type.put(`${clock(minutes)} of beam`, W - 4, H - 30, 17, 1, [0.62, 0.58, 0.54]);
+    type.put(`${(Math.floor(crossings / 1000) * 1000).toLocaleString('en-US')} crossings`, W - 4, H - 30, 17, 1, [0.62, 0.58, 0.54]);
     type.end();
     position.needsUpdate = aBar.needsUpdate = true;
   }
@@ -238,6 +243,3 @@ void main() {
 }
 const _o = new Vector3();
 const _d = new Vector3();
-
-/** Minutes as 3 h 20 min. */
-export const clock = (m) => (m < 60 ? `${Math.floor(m)} min` : `${Math.floor(m / 60)} h ${String(Math.floor(m % 60)).padStart(2, '0')} min`);

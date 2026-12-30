@@ -197,6 +197,6 @@ export class Options {
         el('td', { textContent: e.view.event.tracks }),
         el('td', { textContent: e.view.event.energy.toFixed(0) }))));
     }
-    [...$('events').rows].forEach((r, i) => r.cells[0].firstChild.setAttribute('aria-pressed', i === app.eventIndex));
+    [...$('events').rows].forEach((r, i) => r.cells[0].firstChild.setAttribute('aria-pressed', i === app.eventIndex && !app.run.on));
   }
 }

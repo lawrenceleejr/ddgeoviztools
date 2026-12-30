@@ -163,13 +163,13 @@ export const PROCESSES = {
       ['bbar', T1, [0.6, 1.75, -1.75], 2.9, 4, { out: 1 }], ['W-', T1, [-0.4, 1.95, -0.75], 2.9, 4, { out: 1 }], ['b', T2, [-0.6, 1.75, 1.75], 2.9, 4, { out: 1 }], ['W+', T2, [0.4, 1.95, 0.75], 2.9, 4, { out: 1 }]],
   },
   'mumu>wino': {
-    name: 'A wino-like WIMP', formula: 'mu+ mu- > X+ X- > X0 pi+ X0 pi-',
-    text: 'If dark matter is a WIMP like the wino, it weighs about 2.8 TeV and has a charged partner that is barely heavier. The partner flies some 10 cm, through a few layers of silicon, and becomes the WIMP. Its track disappears.',
+    name: 'A hypothetical wino-like WIMP', formula: 'mu+ mu- > X+ X- > X0 pi+ X0 pi-',
+    text: 'Nobody has seen a WIMP. If dark matter is one like the wino, it weighs about 2.8 TeV and has a charged partner that is barely heavier. The partner flies some 10 cm, through a few layers of silicon, and becomes the WIMP. Its track disappears.',
     legs: partners,
   },
   'mumu>higgsino': {
-    name: 'A higgsino-like WIMP', formula: 'mu+ mu- > X+ X- > X0 pi+ X0 pi-',
-    text: 'A WIMP like the higgsino weighs about 1.1 TeV. Its charged partner flies some 3 cm, as far as the innermost layer of silicon, and becomes the WIMP. What is left to see is a short track and a soft pion.',
+    name: 'A hypothetical higgsino-like WIMP', formula: 'mu+ mu- > X+ X- > X0 pi+ X0 pi-',
+    text: 'If dark matter is a WIMP like the higgsino instead, it weighs about 1.1 TeV. Its charged partner flies some 3 cm, as far as the innermost layer of silicon, and becomes the WIMP. What is left to see is a short track and a soft pion.',
     legs: partners,
   },
   // For a file that does not say.

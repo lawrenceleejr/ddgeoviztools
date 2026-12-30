@@ -9,7 +9,7 @@ import { COLORS } from './event.js';
 import { SPEAKER } from './music.js';
 import { STOPS } from './tour.js';
 import { drawFormula, PROCESSES } from './quanta.js';
-import { SEEN, spell } from './run.js';
+import { SEEN, often } from './run.js';
 
 const TOTAL = STOPS.length;
 const W = 560;
@@ -294,13 +294,13 @@ export class Panel extends Group {
   drawRun(c, text, button, rule, [cutRow, scaleRow]) {
     const { run } = this.app;
     text(run.playing ? 'Physics run' : 'Physics run, paused', L, 58, { size: 17, color: DIM });
-    text('600 times as fast as in reality', W - L, 58, { size: 15, color: DIM, align: 'right' });
+    text('in real time', W - L, 58, { size: 15, color: DIM, align: 'right' });
     this.live.visible = true;
     this.tellRun();
     rule(216);
     text('Show one', L, 252, { size: 16, color: DIM });
     const rows = Math.ceil(SEEN.length / 2);
-    SEEN.forEach(({ name }, i) => button(`see${i}`, name, L + Math.floor(i / rows) * 250, 292 + (i % rows) * 42, () => run.show(i), { w: 212 }));
+    SEEN.forEach(({ name }, i) => button(`see${i}`, name, L + Math.floor(i / rows) * 250, 292 + (i % rows) * 42, () => run.show(i, true), { w: 212 }));
     rule(492);
     cutRow(530);
     scaleRow(574);
@@ -326,7 +326,7 @@ export class Panel extends Group {
     if (process) {
       c.fillStyle = INK;
       drawFormula(c, process.formula, 0, 68, 25);
-      say(`One every ${spell(SEEN[kind].every)}`, 98, 17, DIM);
+      say(often(SEEN[kind]), 98, 17, DIM);
       if (SEEN[kind].note) say(SEEN[kind].note, 121, 15, DIM);
     } else say('Most crossings leave nothing but background.', 64, 17, DIM);
     this.liveTex.needsUpdate = true;

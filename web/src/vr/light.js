@@ -97,7 +97,6 @@ export const light = {
   uFine: { value: 1 }, // 1.8 in a headset; 2 with finer shadows and brushed metal, for the icon; 0 sheds the costly half of the shading
   uPost: { value: 0 }, // 1 when a lens pass does the tone mapping
   uFront: { value: 1e9 }, // how far the event has spread, m; before it, how far the beams have to go, negative
-  uTail: { value: 0 }, // how far the event is gone again, m, when the next one of a physics run is due
   uKick: { value: 1 }, // 0 for people who asked for less motion: no flash
   uNear: { value: 1 }, // the flash is for the eye at home; less of it for one close by, down to 0
   uEnds: { value: 0 }, // 1 when both ends of the detector are out of the way, for the view along the beam
@@ -136,7 +135,7 @@ const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})
 export const LIGHT = /* glsl */ `
 uniform highp sampler2DShadow uShadow;
 uniform highp sampler2D uBlock, uGrid;
-uniform float uBaked, uWedge, uOuter, uHaze, uFine, uPost, uFront, uTail, uKick, uNear, uEnds, uTime;
+uniform float uBaked, uWedge, uOuter, uHaze, uFine, uPost, uFront, uKick, uNear, uEnds, uTime;
 
 uniform vec3 uKey;
 uniform mat3 uKeyFrame;

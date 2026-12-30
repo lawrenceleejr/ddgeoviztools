@@ -1014,8 +1014,8 @@ class App {
     if (session) this.clearTunnel(_v);
     if (!calm.matches) light.uTime.value += dt;
     const { run } = this;
-    if (run.on && !(session && session.visibilityState !== 'visible')) run.step(dt);
-    const met = this.shot?.update(dt, !!session && light.uFine.value > 0);
+    if (run.on && !(session && session.visibilityState !== 'visible')) run.step(dt, !!session && light.uFine.value > 0);
+    const met = !run.on && this.shot?.update(dt, !!session && light.uFine.value > 0);
     if (met && this.colliding) this.collide();
     const { steady } = this.beams;
     steady.value = run.on && !calm.matches ? Math.min(1, Math.max(0, steady.value + (run.playing ? dt : -dt) * 1.4)) : 0;
@@ -1219,7 +1219,7 @@ class App {
   placeChart() {
     const { chart } = this.run;
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    const [left, far, up] = this.spots[`${this.scenery} chart`] ?? [-this.besideModel(head, -1), 1.15, this.roomy ? -0.12 : 0.02];
+    const [left, far, up] = this.spots[`${this.scenery} chart`] ?? [-Math.max(this.scaleName === 'life' ? 0.9 : 0, this.besideModel(head, -1)), 1.05, this.roomy ? -0.12 : 0];
     const yaw = this.rig.rotation.y + this.headYaw() + left;
     chart.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
     chart.lookAt(head);
