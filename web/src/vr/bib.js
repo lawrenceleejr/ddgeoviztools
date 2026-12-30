@@ -6,7 +6,8 @@
 // is the physics.
 //
 // During a physics run (run.js) there is no end to it: each hit comes and goes again and
-// again, somewhere else around the beam each time, until the run is paused.
+// again, somewhere else around the beam each time, until the run is paused. Hits that come back
+// sooner are as many to the eye, so it takes fewer of them.
 //
 // One pool of hits, made once. Each collision turns it, mirrors it and leaves a
 // third of it out, so that no two look the same and nothing is uploaded.
@@ -17,6 +18,7 @@ import {
 import { light, LIGHT, CAMERA_LOCAL } from './light.js';
 
 const N = { nozzle: 20000, barrel: 7600, endcap: 3600, tracker: 1300, hcal: 260 };
+const RUN = 0.6; // the share of the hits that a run needs
 export const LASTS = 4.2; // s after the collision, when the last one is gone
 
 // Where the silicon is, m: [radius, half length] and [z, inner radius, outer radius].
@@ -81,6 +83,8 @@ export class Bib extends Group {
       return g;
     };
     const hits = shower();
+    // In any order, so that the first ones are a fair sample.
+    for (let i = hits.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [hits[i], hits[j]] = [hits[j], hits[i]]; }
     const inside = specks(hits.filter((h) => h[5]));
     const outside = specks(hits.filter((h) => !h[5]));
     this.uniforms = { ...light, uAge: { value: 0 }, uTurn: { value: 0 }, uFlip: { value: 1 }, uSeed: { value: 0 }, uRun: { value: 0 }, uFrom: { value: 0 }, uStop: { value: 1e9 } };
@@ -104,7 +108,7 @@ void main() {
   float left = 1.0 - smoothstep(end - 0.7, end, uAge);
   float turn = uTurn;
   if (uRun > 0.5) {
-    float period = 1.3 + 1.9 * fract(aWhen.z * 37.3);
+    float period = 1.22 + 0.28 * fract(aWhen.z * 37.3); // hardly longer than one lasts
     float phase = fract(aWhen.z * 91.7 + uSeed) * period;
     float n = floor((min(uAge, uStop) + phase) / period);
     float born = n * period - phase;
@@ -167,6 +171,11 @@ void main() {
     }
   }
 
+  share = 1; // of the hits, on a machine that falls behind
+
+  /** How many are drawn. */
+  count(share) { for (const { geometry: g } of this.children) g.instanceCount = Math.round(g.attributes.aHit.count * share); }
+
   /** Another one of the many that there could have been. */
   shuffle() {
     const { uTurn, uFlip, uSeed } = this.uniforms;
@@ -180,6 +189,7 @@ void main() {
     this.visible = there && t < LASTS;
     this.uniforms.uAge.value = Math.max(0, t);
     this.uniforms.uRun.value = 0;
+    if (this.visible) this.count(1);
   }
 
   /** All the time, as in a physics run. */
@@ -187,5 +197,6 @@ void main() {
     this.visible = there && clock < until + 7;
     const { uAge, uRun, uFrom, uStop } = this.uniforms;
     [uAge.value, uRun.value, uFrom.value, uStop.value] = [clock, 1, since, until];
+    this.count(RUN * this.share);
   }
 }

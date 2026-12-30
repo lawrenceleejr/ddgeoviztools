@@ -70,6 +70,7 @@ export class Run {
   view = null; // and that event, or the last one
   seen = []; // those that can be seen: { kind, view, age, going }, the last one last
   pool = []; // [kind, view]
+  frames = 0;
   past = [];
 
   constructor(app) {
@@ -151,7 +152,7 @@ export class Run {
 
   step(dt, glow = false) {
     this.clock += dt * (this.app.calm.matches ? 0.3 : 1);
-    if (this.todo.length) this.make(); // one a frame
+    if (this.todo.length && !(this.frames = (this.frames + 1) % 3)) this.make(); // now and then, as each takes a moment
     this.seen.forEach((e, i) => {
       const last = i === this.seen.length - 1;
       e.age += dt;
@@ -175,7 +176,7 @@ export class Run {
       if (last && last.view !== this.view && this.told > (SEEN[this.kind].fb < RARE ? 7 : 1.2)) this.about(last);
     }
     this.chart.update(this.counts, this.kind, dt, this.time * CROSSINGS);
-    this.columns.update(this.counts, this.kind, dt);
+    if (this.app.options.isOpen) this.columns.update(this.counts, this.kind, dt);
     this.tick();
   }
 
@@ -184,7 +185,7 @@ export class Run {
     seedWith(Math.floor(Math.random() * 2 ** 31));
     const e = new Event(SEEN[kind].name, process);
     draw(e);
-    const view = new EventView(parseEvent(e.json(0)));
+    const view = new EventView(parseEvent(e.json(0), 0.065));
     view.visible = false;
     this.app.world.add(view);
     this.pool.push([kind, view]);
@@ -231,7 +232,7 @@ export class Run {
   place() { for (const [, view] of this.pool) view.visible = this.app.showEvent && this.seen.some((e) => e.view === view); }
 
   tick() {
-    const n = Math.floor((this.time * CROSSINGS) / 1000) * 1000;
+    const n = Math.floor(this.time * 8) * (CROSSINGS / 8); // eight times a second: each change is laid out and drawn
     if (n === this.said || this.app.renderer.xr.isPresenting) return;
     this.said = n;
     $('r-crossings').textContent = n.toLocaleString('en-US');

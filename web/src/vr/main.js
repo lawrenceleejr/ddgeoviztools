@@ -11,6 +11,7 @@ import { Labels } from './labels.js';
 import { knock } from './haptics.js';
 import { slider, fill } from './slider.js';
 import { ease, MOVE } from './ease.js';
+import { Pace } from './pace.js';
 import { Panel } from './panel.js';
 import { Guide } from './guide.js';
 import { Inside, NEAREST } from './inside.js';
@@ -180,9 +181,8 @@ class App {
     this.setWorld('life');
     this.studio.setRoom(true, FLAT_FLOOR);
     this.lensOn = !query.has('nolens');
-    this.keepLens = query.has('lens');
+    this.keepLens = this.steady = query.has('lens'); // as good as it can be, however long it takes
     this.fine = true;
-    this.slow = 0;
     this.focus = calm.matches ? 0 : 4; // the opening focus pull starts here
     this.showCurrent();
     this.resize();
@@ -634,7 +634,7 @@ class App {
 
   nameParts() { this.labels.visible = this.showLabels && (this.cut > 0 || this.labels.axis > 0) && !this.tour?.on; }
 
-  setLens(on) { this.lensOn = this.keepLens = on; this.slow = 0; this.changed(); }
+  setLens(on) { this.lensOn = this.keepLens = on; this.pace.slow = 0; this.changed(); }
   setFine(on) { this.fine = on; light.uFine.value = on ? 1 : 0; this.changed(); }
   setHaze(on) { this.studio.haze = on; this.studio.setRoom(true, FLAT_FLOOR); this.changed(); }
 
@@ -1102,16 +1102,21 @@ class App {
 
   sizeLens() {
     const { width, height } = this.renderer.domElement;
-    this.lens.setSize(width, height);
+    const { size, taps, share } = this.pace;
+    this.lens.setSize(Math.round(width * size), Math.round(height * size));
+    this.lens.bokeh.uniforms.uTaps.value = taps;
+    this.bib.share = share;
   }
 
-  /** The flat page gives up its lens on a machine that cannot keep up. */
+  pace = new Pace();
+
+  /** The flat page draws fewer pixels on a machine that falls behind, and gives up its lens if that is not enough. */
   watch(time) {
     const ms = time - (this.seen ?? time);
     this.seen = time;
-    if (!this.lensOn || this.keepLens || ms <= 0 || ms > 1000 || document.hidden) return;
-    this.slow = Math.max(0, this.slow + (ms > 34 ? ms : -ms));
-    if (this.slow > 2000) { this.lensOn = false; this.changed(); }
+    if (!this.lensOn || this.steady || ms <= 0 || ms > 1000 || document.hidden) return;
+    if (this.pace.tick(ms)) this.sizeLens();
+    if (this.pace.slow > 2000 && !this.keepLens) { this.lensOn = false; this.changed(); }
   }
 
   head = new Vector3(0, 1.6, 0); // in rig space
