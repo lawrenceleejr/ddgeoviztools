@@ -23,6 +23,8 @@ import { Lens, Still } from './lens.js';
 import { Lattice, girth } from './lattice.js';
 import { Beams } from './beams.js';
 import { Bib } from './bib.js';
+import { Soft } from './soft.js';
+import { Run } from './run.js';
 import { Eye } from './eye.js';
 import { Music } from './music.js';
 import { Options } from './options.js';
@@ -124,7 +126,8 @@ class App {
     this.lattice = new Lattice();
     this.beams = new Beams();
     this.bib = new Bib();
-    this.world.add(this.detector, this.lattice, this.beams, this.bib, this.labels);
+    this.soft = new Soft();
+    this.world.add(this.detector, this.lattice, this.beams, this.bib, this.soft, this.labels);
     this.studio = new Studio(this.world);
     this.scene.add(this.studio);
     this.lens = new Lens();
@@ -138,6 +141,7 @@ class App {
     this.cut = 90;
     this.scaleName = 'life';
     this.tour = new Tour(this, calm.matches);
+    this.run = new Run(this);
     this.panel = new Panel(this);
     this.panel.visible = false;
     this.scene.add(this.panel);
@@ -186,7 +190,7 @@ class App {
 
     // Upload every buffer, texture and shader now: nothing may hitch later.
     for (const e of this.events) e.view.visible = true;
-    this.panel.visible = this.beams.visible = this.bib.visible = true;
+    this.panel.visible = this.beams.visible = this.bib.visible = this.soft.visible = this.run.chart.visible = true;
     this.guide.visible = coarse.matches;
     for (const h of this.input.hands) h.ray.visible = true;
     this.inside.immerse.veil.visible = true;
@@ -201,7 +205,7 @@ class App {
     this.focus = calm.matches ? 0 : 4;
     for (const h of this.input.hands) h.ray.visible = false;
     this.inside.immerse.veil.visible = false;
-    this.panel.visible = this.guide.visible = false;
+    this.panel.visible = this.guide.visible = this.soft.visible = this.run.chart.visible = false;
     this.showCurrent();
     await this.page();
 
@@ -245,6 +249,10 @@ class App {
         if (e.key === 'Escape' && !document.fullscreenElement) this.tour.end();
         if (e.key === ' ' && !e.target.matches?.('button')) { e.preventDefault(); this.tour.play(); }
       }
+      if (this.run.on && !this.inside.on && !this.renderer.xr.isPresenting) {
+        if (e.key === 'Escape' && !this.options.isOpen && !document.fullscreenElement) this.run.end();
+        if (e.key === ' ' && !e.target.matches?.('button, input')) { e.preventDefault(); this.run.play(); }
+      }
       if (e.key === 'Escape' && this.inside.on && !this.options.isOpen && !document.fullscreenElement) this.inside.leave();
       if (e.target.matches?.('input[type=range], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'ArrowRight') this.stepEvent(1);
@@ -278,7 +286,7 @@ class App {
       $('full').setAttribute('aria-pressed', on);
       $('full').title = on ? 'Leave full screen (F)' : 'Full screen (F)';
       if (!embedded) return;
-      if (!on) this.options.toggle(false);
+      if (!on) { this.options.toggle(false); this.run.end(); }
       root.classList.toggle('embed', !on);
       this.music.hush(!on);
       this.resize();
@@ -309,6 +317,15 @@ class App {
     $('music').setAttribute('aria-pressed', this.music.wanted);
     $('volume').value = Math.round(this.music.volume * 100);
     fill($('volume'));
+  }
+
+  /** A physics run begins or ends. */
+  running(on) {
+    document.body.classList.toggle('running', on);
+    $('run').hidden = $('r-counts').hidden = !on;
+    if (on && this.renderer.xr.isPresenting) this.togglePanel(true);
+    this.resize();
+    this.changed();
   }
 
   // ── tour ─────────────────────────────────────────────────────────────────
@@ -804,6 +821,7 @@ class App {
     }
     $('error').textContent = bad.join(' ');
     if (!added.length) return;
+    this.run.end();
     for (const e of this.events) { this.world.remove(e.view); e.view.dispose(); }
     this.events = added;
     this.eventIndex = 0;
@@ -873,6 +891,7 @@ class App {
     $('error').textContent = '';
     this.options.toggle(false);
     this.tour.end();
+    this.run.end();
     if (this.opening) this.setCut(90);
     this.inside.leave(true);
     this.leaveAxis();
@@ -920,6 +939,7 @@ class App {
     this.shadow.setRich(false);
     this.bake.on = false;
     this.tour.end();
+    this.run.end();
     if (kept) this.setCut(this.cutBefore);
     this.input.reset();
     this.pending = null;
@@ -993,10 +1013,15 @@ class App {
     light.uNear.value = Math.min(1, _v.length() / 16);
     if (session) this.clearTunnel(_v);
     if (!calm.matches) light.uTime.value += dt;
-    const met = this.events[this.eventIndex]?.view.update(dt, !!session && light.uFine.value > 0);
+    const { run } = this;
+    if (run.on && !(session && session.visibilityState !== 'visible')) run.step(dt);
+    const met = this.shot?.update(dt, !!session && light.uFine.value > 0);
     if (met && this.colliding) this.collide();
-    this.beams.visible = this.colliding && !calm.matches && light.uFront.value < 1e8;
-    this.bib.update(this.events[this.eventIndex]?.view.t, this.colliding);
+    const { steady } = this.beams;
+    steady.value = run.on && !calm.matches ? Math.min(1, Math.max(0, steady.value + (run.playing ? dt : -dt) * 1.4)) : 0;
+    this.beams.visible = !calm.matches && !this.inside.on && ((this.colliding && light.uFront.value < 1e8) || steady.value > 0);
+    if (run.on) this.bib.sparkle(run, !this.inside.on); else this.bib.update(this.shot?.t, this.colliding);
+    this.soft.update(run, run.on && !this.inside.on && !calm.matches);
     if (this.inside.on) this.inside.update(dt);
     this.ring = 0;
     this.draw(!session && this.lensOn, dt);
@@ -1012,6 +1037,7 @@ class App {
     this.stood = now;
     const { foley } = this.music;
     if (!foley) return;
+    foley.hum(this.run.playing);
     const own = !!this.glide || this.gliding; // its last step counts
     this.gliding = !!this.glide;
     const servo = own && !calm.matches ? (zoom + Math.min(turn, 2 * Math.PI - turn) + tilt) / dt : 0;
@@ -1100,6 +1126,7 @@ class App {
     this.setWorld(name);
     this.standAt(PLACES[this.roomy ? 'room' : name]);
     if (this.panel.visible) this.placePanel();
+    if (this.run.chart.visible) this.placeChart();
     this.changed();
   }
 
@@ -1188,8 +1215,28 @@ class App {
     this.panel.updateMatrixWorld();
   }
 
-  /** How far to the left the menu clears a model that is within arm's reach. */
-  besideModel(head) {
+  /** The histogram beside the detector, on the other side than the menu, facing the user. */
+  placeChart() {
+    const { chart } = this.run;
+    const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
+    const [left, far, up] = this.spots[`${this.scenery} chart`] ?? [-this.besideModel(head, -1), 1.15, this.roomy ? -0.12 : 0.02];
+    const yaw = this.rig.rotation.y + this.headYaw() + left;
+    chart.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
+    chart.lookAt(head);
+    chart.updateMatrixWorld();
+  }
+
+  toggleChart(on = !this.run.chart.visible) {
+    this.run.chart.visible = on;
+    if (on) this.placeChart();
+    this.panel.draw();
+  }
+
+  /** What a hand can take hold of and move. */
+  get menus() { return [this.panel, this.run.chart]; }
+
+  /** How far to the left (`side` -1: to the right) the menu clears a model that is within arm's reach. */
+  besideModel(head, side = 1) {
     const usual = 0.6;
     if (_v.setFromMatrixPosition(this.world.matrix).distanceTo(head) - 6 * this.world.matrix.getMaxScaleOnAxis() > 2) return usual;
     const ahead = this.rig.rotation.y + this.headYaw();
@@ -1198,14 +1245,13 @@ class App {
       const a = (i / 12) * Math.PI;
       _v.set(6 * Math.cos(a), 6 * Math.sin(a), i % 2 ? 6 : -6).applyMatrix4(this.world.matrix).sub(head);
       const left = Math.atan2(-_v.x, -_v.z) - ahead;
-      edge = Math.max(edge, Math.atan2(Math.sin(left), Math.cos(left)));
+      edge = Math.max(edge, side * Math.atan2(Math.sin(left), Math.cos(left)));
     }
     return Math.min(1.3, Math.max(usual, edge + 0.34)); // half the menu, and a little air
   }
 
-  /** A hand carries the menu at the end of its ray. It turns to face the user. */
-  carryPanel(origin, dir, far, at) {
-    const { panel } = this;
+  /** A hand carries the menu, or the histogram, at the end of its ray. It turns to face the user. */
+  carryPanel(origin, dir, far, at, panel = this.panel) {
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
     const to = _w.copy(dir).multiplyScalar(far).add(origin);
     // Turn first and then bring the point that is held to the ray; twice, as one changes the other.
@@ -1216,12 +1262,14 @@ class App {
     panel.updateMatrixWorld();
     const { x, y, z } = _v.copy(panel.position).sub(head);
     const left = Math.atan2(-x, -z) - this.rig.rotation.y - this.headYaw();
-    this.spots[this.scenery] = [left, Math.hypot(x, z), y];
+    this.spots[panel === this.panel ? this.scenery : `${this.scenery} chart`] = [left, Math.hypot(x, z), y];
   }
 
   // ── actions, shared by the page, the panel and the controllers ──────────
 
-  get event() { return this.events[this.eventIndex]?.view.event; }
+  /** The collision that is chosen, or that a physics run has just had. */
+  get shot() { return this.run.on ? this.run.view : this.events[this.eventIndex]?.view; }
+  get event() { return this.shot?.event; }
   /** Whether there is a collision to see in the detector. */
   get colliding() { return this.showEvent && !!this.event && !this.opening && !this.inside.on; }
   get eventName() { return this.events[this.eventIndex]?.name ?? ''; }
@@ -1232,6 +1280,7 @@ class App {
 
   stepEvent(d) {
     if (this.tour.on) { if (this.tour.i + d < STOPS.length) this.tour.go(this.tour.i + d); return; } // the same keys and buttons
+    if (this.run.on) { this.run.go(d); return; }
     if (!this.events.length) return;
     this.eventIndex = (this.eventIndex + d + this.events.length) % this.events.length;
     this.showCurrent();
@@ -1239,8 +1288,10 @@ class App {
 
   /** `wait`: seconds until the collision, for someone who has only just come in. */
   showCurrent(wait = 0) {
-    this.events.forEach((e, i) => { e.view.visible = this.showEvent && i === this.eventIndex && !this.opening; });
+    const running = this.run.on;
+    this.events.forEach((e, i) => { e.view.visible = !running && this.showEvent && i === this.eventIndex && !this.opening; });
     light.uKick.value = calm.matches ? 0 : 1;
+    if (running) { this.run.place(); if (this.inside.on) this.inside.show(); this.changed(); return; }
     this.events[this.eventIndex]?.view.play(!calm.matches, wait);
     this.bib.shuffle();
     if (this.inside.on) this.inside.show();

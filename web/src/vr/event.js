@@ -13,6 +13,7 @@ const LEAD = 0.6; // s that the beams take to arrive, from 9 m away
 // Time itself slows down towards the collision, so all that moves stays in step.
 const front = (t) => (t < 0 ? SPEED * t - 15 * t * t : SPEED * t);
 const BEND = 0.045; // rad, the most that a track turns from one point to the next
+const DASH = 0.24; // m, a dash and its gap
 const CUBE_1GEV = 0.055; // edge of a 1 GeV hit, m
 
 const rgb = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
@@ -39,6 +40,16 @@ export function parseEvent(json) {
     if (p?.charge || !isPoint(p?.vertex) || !isPoint(p?.end_vertex)) continue;
     const pts = [m(p.vertex), m(p.end_vertex)];
     if (pts[0].distanceTo(pts[1]) > 1e-4) lines.push({ ...smooth(pts), color: rgb(COLORS.neutral), radius: 0.0018 });
+  }
+  // What leaves unseen is dashed. Each dash knows how far along it is.
+  for (const p of list('unseen')) {
+    if (!isPoint(p?.vertex) || !isPoint(p?.end_vertex)) continue;
+    const [a, b] = [m(p.vertex), m(p.end_vertex)];
+    const far = a.distanceTo(b);
+    for (let s = 0.05; s < far; s += DASH) {
+      const pts = [s, Math.min(far, s + DASH * 0.45)].map((x) => new Vector3().lerpVectors(a, b, x / far));
+      lines.push({ ...smooth(pts), start: s, color: rgb(COLORS.neutral), radius: 0.003 });
+    }
   }
   const hits = list('calo_hits')
     .filter((h) => isPoint(h?.position) && h.energy_gev > 0)
@@ -186,7 +197,7 @@ const WIRE = new ShaderMaterial({
 ${METAL}
 ${ROUND}
 void main() {
-  if (vArc > uFront) discard;
+  if (vArc > uFront || vArc < uTail) discard;
   vec3 v = normalize(vEye - vP);
   vec3 n = normalize(mix(round_(v), vGlint, vThin));
   vec3 c = metal(vP, n, v, vColor, mix(0.24, 0.45, vThin), vSh) * mix(1.0, 0.62, vThin);
@@ -203,10 +214,10 @@ const HIDDEN = new ShaderMaterial({
   uniforms: { ...light, uHalo: { value: 0 } },
   vertexShader: WIRE_VERT,
   fragmentShader: /* glsl */ `
-uniform float uFront, uPost;
+uniform float uFront, uTail, uPost;
 ${ROUND}
 void main() {
-  if (vArc > uFront) discard;
+  if (vArc > uFront || vArc < uTail) discard;
   gl_FragColor = vec4(vColor * (0.50 + 0.2 * mix(round_(normalize(vEye - vP)), vGlint, vThin).y), 0.24);
   #include <colorspace_fragment>
 }`,
@@ -222,11 +233,11 @@ const HALO = new ShaderMaterial({
   uniforms: { ...light, uHalo: { value: 1 } },
   vertexShader: WIRE_VERT,
   fragmentShader: /* glsl */ `
-uniform float uFront;
+uniform float uFront, uTail;
 varying float vArc, vAcross, vHalo;
 varying vec3 vColor;
 void main() {
-  if (vArc > uFront) discard;
+  if (vArc > uFront || vArc < uTail) discard;
   float x = 1.0 - vAcross * vAcross;
   float hot = uFront > 1e8 ? 0.0 : exp((vArc - uFront) * 2.0);
   gl_FragColor = vec4((vColor * vec3(1.05, 1.0, 0.92) * 0.13 + vec3(0.30, 0.22, 0.14) * hot) * vHalo * x * x * x, 0.0);
@@ -245,7 +256,7 @@ const CUBE = new ShaderMaterial({
 attribute vec4 aHit; // centre, edge
 uniform mat4 uToLight;
 uniform highp sampler2DShadow uShadow;
-uniform float uFront;
+uniform float uFront, uTail;
 uniform highp float uEnds;
 varying vec3 vP, vEye, vN, vQ;
 varying float vSh, vHot;
@@ -254,7 +265,7 @@ void main() {
   float d = length(aHit.xyz);
   // Each hit settles in with a slight overshoot as the wave passes.
   float t = clamp((uFront - d) * 1.6, 0.0, 1.0);
-  float grow = t * (1.0 + 0.9 * (1.0 - t) * t);
+  float grow = t * (1.0 + 0.9 * (1.0 - t) * t) * (1.0 - clamp((uTail - d) * 2.0, 0.0, 1.0));
   if (abs(aHit.z) > 2.31 && length(aHit.xy) < 4.1) grow *= 1.0 - uEnds; // goes with the end that it is in
   vQ = position * 2.0;
   vN = normal;
@@ -307,8 +318,8 @@ export class EventView extends Group {
     const arc = new Float32Array(n * 6);
     const index = [];
     let at = 0; // vertices so far
-    for (const { pts, dirs, color: c, radius } of lines) {
-      let s = 0;
+    for (const { pts, dirs, color: c, radius, start = 0 } of lines) {
+      let s = start;
       for (let i = 0; i < pts.length; i++) {
         if (i) {
           s += pts[i].distanceTo(pts[i - 1]);

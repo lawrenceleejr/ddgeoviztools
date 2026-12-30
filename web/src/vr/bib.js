@@ -5,6 +5,9 @@
 // over the next seconds, as reconstruction leaves the background behind. What stays
 // is the physics.
 //
+// During a physics run (run.js) there is no end to it: each hit comes and goes again and
+// again, somewhere else around the beam each time, until the run is paused.
+//
 // One pool of hits, made once. Each collision turns it, mirrors it and leaves a
 // third of it out, so that no two look the same and nothing is uploaded.
 import {
@@ -80,14 +83,15 @@ export class Bib extends Group {
     const hits = shower();
     const inside = specks(hits.filter((h) => h[5]));
     const outside = specks(hits.filter((h) => !h[5]));
-    this.uniforms = { ...light, uAge: { value: 0 }, uTurn: { value: 0 }, uFlip: { value: 1 }, uSeed: { value: 0 } };
+    this.uniforms = { ...light, uAge: { value: 0 }, uTurn: { value: 0 }, uFlip: { value: 1 }, uSeed: { value: 0 }, uRun: { value: 0 }, uFrom: { value: 0 }, uStop: { value: 1e9 } };
     const material = (depthFunc, share) => new ShaderMaterial({
       uniforms: { ...this.uniforms, uShare: { value: share } },
       depthFunc,
       vertexShader: /* glsl */ `
 attribute vec4 aHit;  // where, m; half its size
 attribute vec3 aWhen; // when it comes, 1 inside a nozzle, a random number
-uniform float uFront, uAge, uTurn, uFlip, uSeed, uKick, uEnds;
+uniform highp float uAge, uFrom, uStop;
+uniform float uFront, uTurn, uFlip, uSeed, uKick, uEnds, uRun;
 uniform float uShare;
 varying vec2 vQ;
 varying vec3 vC;
@@ -98,9 +102,23 @@ void main() {
   // Each goes out in its own time, the last ones together with none left behind.
   float end = 1.1 + 2.9 * fract(aWhen.z * 37.3 + uSeed * 1.7);
   float left = 1.0 - smoothstep(end - 0.7, end, uAge);
+  float turn = uTurn;
+  if (uRun > 0.5) {
+    float period = 1.3 + 1.9 * fract(aWhen.z * 37.3);
+    float phase = fract(aWhen.z * 91.7 + uSeed) * period;
+    float n = floor((min(uAge, uStop) + phase) / period);
+    float born = n * period - phase;
+    // After the last crossing time goes slower for them: what is lit gutters for seconds.
+    float age = min(uAge, uStop) - born + max(uAge - uStop, 0.0) * (0.16 + 0.5 * fract(aWhen.z * 53.1));
+    end = 0.45 + 0.75 * fract(aWhen.z * 17.9 + uSeed);
+    left = 1.0 - smoothstep(end - 0.4, end, age);
+    since = born < uFrom ? -1.0 : age * 6.0;
+    chance = 0.0;
+    turn += 0.5236 * floor(12.0 * fract(sin(n * 12.9 + aWhen.z * 78.2) * 437.5));
+  }
   if (chance > 0.67 || since < 0.0 || left <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vQ = position.xy;
-  float c = cos(uTurn), s = sin(uTurn);
+  float c = cos(turn), s = sin(turn);
   vec3 p = vec3(aHit.x * c - aHit.y * s, aHit.x * s + aHit.y * c, aHit.z * uFlip);
   // What is taken out of the way of a view along the beam takes its hits along.
   if (aWhen.y > 0.5 || abs(p.z) > 2.31) left *= 1.0 - uEnds;
@@ -161,5 +179,13 @@ void main() {
   update(t, there) {
     this.visible = there && t < LASTS;
     this.uniforms.uAge.value = Math.max(0, t);
+    this.uniforms.uRun.value = 0;
+  }
+
+  /** All the time, as in a physics run. */
+  sparkle({ clock, since, until }, there) {
+    this.visible = there && clock < until + 7;
+    const { uAge, uRun, uFrom, uStop } = this.uniforms;
+    [uAge.value, uRun.value, uFrom.value, uStop.value] = [clock, 1, since, until];
   }
 }

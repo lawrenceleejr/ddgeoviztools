@@ -8,7 +8,8 @@ import {
 import { COLORS } from './event.js';
 import { SPEAKER } from './music.js';
 import { STOPS } from './tour.js';
-import { drawFormula } from './quanta.js';
+import { drawFormula, PROCESSES } from './quanta.js';
+import { SEEN, spell } from './run.js';
 
 const TOTAL = STOPS.length;
 const W = 560;
@@ -23,9 +24,10 @@ const DIM = '#8f877f';
 const SANS = 'Inter, sans-serif';
 const MONO = '"IBM Plex Mono", monospace';
 
+const LIVE = [W - 2 * L, 128]; // what a physics run is showing
 const REST = 0.4; // opacity of the bar when nobody points at it
 
-function pill(w, h) {
+export function pill(w, h) {
   const r = h / 2;
   return new Shape().moveTo(-w / 2 + r, -r).lineTo(w / 2 - r, -r).absarc(w / 2 - r, 0, r, -Math.PI / 2, Math.PI / 2).lineTo(-w / 2 + r, r).absarc(-w / 2 + r, 0, r, Math.PI / 2, 1.5 * Math.PI);
 }
@@ -81,6 +83,17 @@ export class Panel extends Group {
     this.fps = new Mesh(new PlaneGeometry(128 * M, 24 * M), new MeshBasicMaterial({ map: this.fpsTex }));
     this.fps.position.set((W / 2 - L - 61) * M, (H / 2 - FOOT + 5) * M, 0.0008);
     this.add(this.face, this.glow, this.fps);
+    // So has what a physics run is showing, which changes every few seconds.
+    this.liveCanvas = document.createElement('canvas');
+    this.liveCanvas.width = LIVE[0] * DPR;
+    this.liveCanvas.height = LIVE[1] * DPR;
+    this.liveTex = new CanvasTexture(this.liveCanvas);
+    this.liveTex.colorSpace = 'srgb';
+    this.liveTex.anisotropy = 4;
+    this.live = new Mesh(new PlaneGeometry(LIVE[0] * M, LIVE[1] * M), new MeshBasicMaterial({ map: this.liveTex }));
+    this.live.position.set(0, (H / 2 - 74 - LIVE[1] / 2) * M, 0.0008);
+    this.live.visible = false;
+    this.add(this.live);
     // The bar under it is a handle, as windows have in a headset.
     this.bar = new Mesh(new ShapeGeometry(pill(0.15, 0.011), 8), new MeshBasicMaterial({ color: 0xf5eee6, opacity: REST, side: DoubleSide }));
     this.bar.position.set(0, (-H / 2 - 26) * M, 0);
@@ -149,8 +162,26 @@ export class Panel extends Group {
     };
     const rule = (y) => { c.fillStyle = 'rgba(255,244,230,0.12)'; c.fillRect(L, y, W - 2 * L, 1); };
 
-    if (app.tour?.on) { this.drawTour(c, text, button, rule); return; }
+    if (app.tour?.on) { this.live.visible = false; this.drawTour(c, text, button, rule); return; }
+    this.live.visible = false;
     if (app.inside.immerse.on) { this.drawInside(c, text, button, rule); return; }
+    const row = (title, y, options) => {
+      text(title, L, y, { size: 16, color: DIM });
+      let x = 138;
+      for (const [id, s, lit, run] of options) {
+        button(id, s, x, y, run, { on: lit !== false, lit: lit === true });
+        c.font = `500 21px ${SANS}`;
+        x += c.measureText(s).width + 28;
+      }
+    };
+    const cutRow = (y) => row('Cutaway', y, [0, 45, 90, 135, 180].map((d) => [`cut${d}`, `${d}°`, app.cut === d, () => app.setCut(d)]));
+    const scaleRow = (y) => row('Scale', y, [
+      // Over your own room there is only the model: at its real size it would run through the walls.
+      ...(app.roomy ? [] : [['life', 'Life-size', app.scaleName === 'life', () => app.place('life')]]),
+      ['table', 'Table-top 1:10', app.scaleName === 'table', () => app.place('table')],
+      ['micro', 'Collision', false, () => app.inside.immerse.toggle(true)],
+    ]);
+    if (app.run?.on) { this.drawRun(c, text, button, rule, [cutRow, scaleRow]); return; }
     const ev = app.event;
     if (ev) {
       text(`Event ${app.eventIndex + 1} of ${app.events.length}`, L, 60, { size: 28, weight: 500 });
@@ -168,30 +199,17 @@ export class Panel extends Group {
       for (const [s, color] of [['positive', COLORS.positive], ['negative', COLORS.negative], ['neutral', COLORS.neutral]]) {
         x += text(s, x, 124, { size: 16, color }) + 16;
       }
-      button('prev', '‹ Previous', L, 172, () => app.stepEvent(-1), { box: true, w: 132 });
-      button('next', 'Next ›', L + 142, 172, () => app.stepEvent(1), { box: true, w: 104 });
-      button('tour', 'Explore MAIA', W - L - 168, 172, () => app.tour.start(), { box: true, w: 168 });
+      button('prev', '‹', L, 172, () => app.stepEvent(-1), { box: true, w: 46 });
+      button('next', '›', L + 54, 172, () => app.stepEvent(1), { box: true, w: 46 });
+      button('physics', 'Start a physics run', L + 118, 172, () => app.run.start(), { box: true, w: 212 });
+      button('tour', 'Explore MAIA', W - L - 150, 172, () => app.tour.start(), { box: true, w: 150 });
     } else {
       text('No event loaded', L, 60, { size: 28, weight: 500, color: DIM });
     }
     rule(204);
 
-    const row = (title, y, options) => {
-      text(title, L, y, { size: 16, color: DIM });
-      let x = 138;
-      for (const [id, s, lit, run] of options) {
-        button(id, s, x, y, run, { on: lit !== false, lit: lit === true });
-        c.font = `500 21px ${SANS}`;
-        x += c.measureText(s).width + 28;
-      }
-    };
-    row('Cutaway', 244, [0, 45, 90, 135, 180].map((d) => [`cut${d}`, `${d}°`, app.cut === d, () => app.setCut(d)]));
-    row('Scale', 292, [
-      // Over your own room there is only the model: at its real size it would run through the walls.
-      ...(app.roomy ? [] : [['life', 'Life-size', app.scaleName === 'life', () => app.place('life')]]),
-      ['table', 'Table-top 1:10', app.scaleName === 'table', () => app.place('table')],
-      ['micro', 'Collision', false, () => app.inside.immerse.toggle(true)],
-    ]);
+    cutRow(244);
+    scaleRow(292);
     const { wanted, volume } = app.music ?? { volume: 0 };
     row('Music', 340, [
       ['music', '      ', null, () => app.music.toggle()],
@@ -256,7 +274,7 @@ export class Panel extends Group {
   drawInside(c, text, button, rule) {
     const { app } = this;
     const { name, formula, text: words } = app.inside.quanta.process;
-    text(`Event ${app.eventIndex + 1} of ${app.events.length}`, L, 58, { size: 17, color: DIM });
+    text(app.run.on ? 'Physics run, paused' : `Event ${app.eventIndex + 1} of ${app.events.length}`, L, 58, { size: 17, color: DIM });
     let y = this.wrap(c, text, name, 108, 42, { size: 34, weight: 500 });
     c.fillStyle = INK;
     c.textAlign = 'left';
@@ -270,6 +288,48 @@ export class Panel extends Group {
     button('back', 'Back to the detector', L + 256, FOOT - 76, () => app.inside.immerse.toggle(false), { box: true, w: 232 });
     this.foot(text, button, rule);
     this.finish();
+  }
+
+  /** During a physics run: what has just been seen, and a button for each kind of event. */
+  drawRun(c, text, button, rule, [cutRow, scaleRow]) {
+    const { run } = this.app;
+    text(run.playing ? 'Physics run' : 'Physics run, paused', L, 58, { size: 17, color: DIM });
+    text('600 times as fast as in reality', W - L, 58, { size: 15, color: DIM, align: 'right' });
+    this.live.visible = true;
+    this.tellRun();
+    rule(216);
+    text('Show one', L, 252, { size: 16, color: DIM });
+    const rows = Math.ceil(SEEN.length / 2);
+    SEEN.forEach(({ name }, i) => button(`see${i}`, name, L + Math.floor(i / rows) * 250, 292 + (i % rows) * 42, () => run.show(i), { w: 212 }));
+    rule(492);
+    cutRow(530);
+    scaleRow(574);
+    const y = FOOT - 60;
+    button('pause', run.playing ? 'Pause' : 'Resume', L, y, () => run.play(), { box: true, w: 116 });
+    button('chart', 'Histogram', L + 126, y, () => this.app.toggleChart(), { box: true, w: 136, lit: run.chart.visible });
+    button('over', 'End run', L + 272, y, () => run.end(), { box: true, w: 112 });
+    this.foot(text, button, () => {});
+    this.finish();
+  }
+
+  /** Only a strip of the panel is drawn anew for each event of a run. */
+  tellRun() {
+    const { kind, view } = this.app.run;
+    const c = this.liveCanvas.getContext('2d');
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    c.fillStyle = '#191818';
+    c.clearRect(0, 0, ...LIVE);
+    c.textAlign = 'left';
+    const say = (s, y, size, color, weight = 400) => { c.font = `${weight} ${size}px ${SANS}`; c.fillStyle = color; c.fillText(s, 0, y, LIVE[0]); };
+    const process = view && PROCESSES[view.event.process];
+    say(process?.name ?? 'The beams collide', 30, 29, INK, 500);
+    if (process) {
+      c.fillStyle = INK;
+      drawFormula(c, process.formula, 0, 68, 25);
+      say(`One every ${spell(SEEN[kind].every)}`, 98, 17, DIM);
+      if (SEEN[kind].note) say(SEEN[kind].note, 121, 15, DIM);
+    } else say('Most crossings leave nothing but background.', 64, 17, DIM);
+    this.liveTex.needsUpdate = true;
   }
 
   /** The tour's words take the place of the controls. */

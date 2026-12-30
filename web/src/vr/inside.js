@@ -61,7 +61,7 @@ export class Inside {
     if (by > 0) this.idle = 0;
   }
 
-  get allowed() { const { app } = this; return !app.tour.on && !app.opening && !app.renderer.xr.isPresenting && app.events.length > 0; }
+  get allowed() { const { app } = this; return !app.tour.on && !app.opening && !app.renderer.xr.isPresenting && app.events.length > 0 && (!app.run.on || !!app.run.view); }
 
   enter() {
     const { app } = this;
@@ -69,6 +69,7 @@ export class Inside {
     app.hold();
     app.options.toggle(false);
     this.push = 0;
+    app.run.play(false);
     if (app.music.playing) app.music.foley?.thud();
     if (app.calm.matches) { this.arrive(); return; }
     app.orbit.enableZoom = false;

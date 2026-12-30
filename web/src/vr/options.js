@@ -73,7 +73,8 @@ export class Options {
     $('none').onclick = () => all(false);
     $('views').append(...Object.entries(VIEWS).map(([name, at]) => el('button', { textContent: name, onclick: () => app.view(at) })));
     $('views').append(el('button', { textContent: 'Inside the collision', onclick: () => app.inside.enter() }));
-    $('replay').onclick = () => app.showCurrent();
+    $('replay').onclick = () => { app.run.end(); app.showCurrent(); };
+    $('r-graph').onclick = () => { this.toggle(true); this.root.querySelector('.scroll').scrollTop = 0; };
 
     const page = new URL('./', location.href).href;
     $('snippet').value = `<iframe src="${page}?embed" title="MAIA, a muon collider detector, in 3D" loading="lazy" allow="fullscreen *; xr-spatial-tracking *" style="width:100%;max-width:720px;aspect-ratio:4/3;border:0"></iframe>`;
@@ -175,8 +176,9 @@ export class Options {
   /** Screen that words cover, so the detector can sit in the middle of the rest:
    *  pixels on the right (negative: on the left), at the bottom, and at the top. */
   get covered() {
-    if (this.app.tour.on || (this.app.inside.on && !this.isOpen)) {
-      const box = $(this.app.tour.on ? 'tour' : 'inside').getBoundingClientRect();
+    const { tour, inside, run } = this.app;
+    if (tour.on || ((inside.on || run.on) && !this.isOpen)) {
+      const box = $(tour.on ? 'tour' : inside.on ? 'inside' : 'run').getBoundingClientRect();
       return innerWidth > innerHeight ? [-box.right, 0, 0] : [0, innerHeight - box.top, document.querySelector('.title').getBoundingClientRect().bottom];
     }
     if (!this.isOpen) return [0, 0, 0];
@@ -191,7 +193,7 @@ export class Options {
     if (this.listed !== app.events) {
       this.listed = app.events;
       $('events').replaceChildren(...app.events.map((e, i) => el('tr', {},
-        el('td', {}, el('button', { textContent: e.view.event.title || e.name, onclick: () => app.stepEvent(i - app.eventIndex) })),
+        el('td', {}, el('button', { textContent: e.view.event.title || e.name, onclick: () => { app.run.end(); app.stepEvent(i - app.eventIndex); } })),
         el('td', { textContent: e.view.event.tracks }),
         el('td', { textContent: e.view.event.energy.toFixed(0) }))));
     }
