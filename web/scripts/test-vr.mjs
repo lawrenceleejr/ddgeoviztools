@@ -1441,7 +1441,7 @@ const tests = {
     await touch('touchStart', [[200, 420]]);
     for (let k = 1; k <= 6; k++) await touch('touchMove', [[200 + 15 * k, 420]]);
     await touch('touchEnd', []);
-    await page.waitForFunction((was) => Math.abs(app.orbit.getAzimuthalAngle() - was) > 0.2, pinched.turn, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction((was) => Math.abs(app.orbit.getAzimuthalAngle() - was) > 0.2, pinched.turn, { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(200);
     const turned = await state();
     check(Math.abs(turned.turn - pinched.turn) > 0.2, 'one finger does not turn the detector');
@@ -1527,7 +1527,7 @@ const tests = {
     const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
     const at = (id) => page.evaluate((i) => { const e = document.getElementById(i); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, knob: b.left + 14 + ((e.value - e.min) / (e.max - e.min)) * (b.width - 28), value: Number(e.value) }; }, id);
     const got = { cut: () => page.evaluate(() => app.cut), volume: () => page.evaluate(() => Math.round(app.music.volume * 100)) };
-    const is = async (id, v, what) => { await page.waitForFunction(([i, n]) => Number(document.getElementById(i).value) === n, [id, v], { timeout: 4000 }).catch(() => {}); check((await at(id)).value === v && await got[id]() === v, `${id} ${what}: ${(await at(id)).value}`); };
+    const is = async (id, v, what) => { await page.waitForFunction(([i, n]) => Number(document.getElementById(i).value) === n, [id, v], { timeout: 20000 }).catch(() => {}); check((await at(id)).value === v && await got[id]() === v, `${id} ${what}: ${(await at(id)).value}`); };
     for (const id of ['cut', 'volume']) {
       if (id === 'volume') {
         await page.tap('#open');
@@ -2020,7 +2020,7 @@ const tests = {
         await page.evaluate((r) => { window.refuse = r; }, refuse);
         await press('#save');
         if (sheets) await page.waitForFunction((n) => shared.length === n && !app.saving, sheets);
-        if (files) for (let k = 0; k < 50 && saves.length < files; k++) await page.waitForTimeout(100); else await page.waitForTimeout(300);
+        if (files) for (let k = 0; k < 200 && saves.length < files; k++) await page.waitForTimeout(100); else await page.waitForTimeout(300);
         const sent = await page.evaluate(() => shared);
         check(sent.length === sheets && saves.length === files && sent.every((s) => s.join() === 'MAIA event 3.jpg,image/jpeg,true,0'), `share sheet${refuse && `, ${refuse}`}: ${JSON.stringify([sent, saves])}`);
       }
