@@ -226,3 +226,5 @@ math .under { padding-top: 0.07em; } /* room below the bar */
 #credit button { margin: 0 0 0 auto; padding: 10px 0; white-space: nowrap; }
 @media (max-width: 420px) { .embed #credit { gap: 8px; } #credit a, #credit button { font-size: 11px; } #credit a + a { display: none; } }
 #options p.dim + p.dim { margin-top: 10px; }
+#nsf, #nsf img { display: block; width: 64px; height: 64px; }
+#nsf { margin: 16px 0 8px; }

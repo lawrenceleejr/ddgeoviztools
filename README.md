@@ -637,6 +637,10 @@ own page**, or paste this:
 The magnets around the detector are the 10 TeV interaction region v09 from
 [MINT](https://github.com/jchoi55/MINT) (MIT licence, © 2026 Matheus Hostert).
 
+The NSF logo (`web/public/vr/nsf.png`) is the official full-color file from
+[nsf.gov](https://www.nsf.gov/policies/brand), only made smaller. It must not be altered, and
+needs NSF's permission for any use other than acknowledging its support.
+
 The detector is described in [arXiv:2502.00181](https://arxiv.org/abs/2502.00181).
 
 ### A custom domain

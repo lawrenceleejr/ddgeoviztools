@@ -472,15 +472,20 @@ const tests = {
   async 'the options end with the credits'() {
     for (const phone of [false, true]) {
       const page = await open({ phone });
-      const r = await page.evaluate(() => {
+      const r = await page.evaluate(async () => {
         app.options.toggle(true);
         const box = document.querySelector('#options .scroll');
         box.scrollTop = box.scrollHeight;
+        const logo = box.querySelector('section:last-child > a:last-child img');
+        await logo.decode();
+        const [c, d] = [logo.getBoundingClientRect(), box.getBoundingClientRect()];
+        const nsf = [logo.naturalWidth, c.width, c.height, c.bottom <= d.bottom + 1 && c.top >= d.top, logo.alt, logo.parentElement.href].join();
         const [tools, p] = box.querySelectorAll('section:last-child p.dim');
         const [a, b] = [p.getBoundingClientRect(), box.getBoundingClientRect()];
         const links = (e) => [...e.querySelectorAll('a')].map((l) => l.textContent).join();
-        return { text: p.textContent, tools: links(tools), links: [...p.querySelectorAll('a')].map((l) => l.href), seen: tools.getBoundingClientRect().top >= b.top && a.bottom <= b.bottom + 1 && a.right <= innerWidth };
+        return { nsf, text: p.textContent, tools: links(tools), links: [...p.querySelectorAll('a')].map((l) => l.href), seen: tools.getBoundingClientRect().top >= b.top && a.bottom <= b.bottom + 1 && a.right <= innerWidth };
       });
+      check(r.nsf === '192,64,64,true,U.S. National Science Foundation,https://www.nsf.gov/', r.nsf);
       check(/Lawrence Lee/.test(r.text) && r.tools === 'k4geo,DD4hep,pyg4ometry,MINT,three.js,Claude,on GitHub' && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
       clean(page);
     }
@@ -1484,7 +1489,7 @@ const tests = {
       go(0.1);
       stand(17); go(3); out.wide = at(); // as far as the view of the tunnel
       stand(12); go(0.8); out.early = at();
-      go(1.5); out.there = `${at()},${app.cut},${app.camera.position.x.toFixed(3)}`;
+      go(1.5); out.there = `${at()},${app.cut},${Math.abs(app.camera.position.x).toFixed(3)}`;
       stand(8); go(3); out.left = `${at()},${app.cut}`; // turned a little: it stays there
       stand(4); go(2.4); out.back = at(); // and back
       stand(20); go(0.1); stand(4, -1); go(2.4); out.behind = at();
