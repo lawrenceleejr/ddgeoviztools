@@ -6,7 +6,7 @@
 // up and down sounds like an animal. And one deep thud for a collision, so low
 // that it takes headphones to hear it well.
 const GIVE = 0.12; // how much higher the pitch is at full speed
-const [BLIP, SOFTER, HUM] = [0.1, 0.7, 0.18]; // of a physics run: how long a blip is, how loud every other one, and all
+const [BLIP, SOFTER, HUM] = [0.1, 0.7, 0.09]; // of a physics run: how long a blip is, how loud every other one, and all
 const CROSSING = 58.27; // blips a second: 30 kHz nine octaves down, on the nearest note, a B♭
 
 /** A struck part: `modes` are [frequency, loudness, how fast it dies away]. */

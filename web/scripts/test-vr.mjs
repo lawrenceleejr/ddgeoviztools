@@ -19,7 +19,9 @@ if (shots) mkdirSync(shots, { recursive: true });
 
 const server = await preview({ root: fileURLToPath(new URL('..', import.meta.url)), preview: { port: 4179, strictPort: false }, logLevel: 'error' });
 const URL_ = `${server.resolvedUrls.local[0]}vr/`;
-const browser = await chromium.launch({
+/** Tests that run side by side have a browser each: in one, all pages draw through one process,
+ *  and a page with much to draw keeps the others waiting. */
+const launch = () => chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
     '--disable-features=LocalNetworkAccessChecks'], // another site may frame this local server
@@ -62,12 +64,13 @@ function inPage() {
   };
 }
 
-const contexts = new AsyncLocalStorage();
+const here = new AsyncLocalStorage(); // the browser of a test, and what it opened there
 
 async function open({ sw = 'block', route, full = !!shots, query = '?nolens', phone = false, motion = 'reduce' } = {}) {
+  const { browser, contexts } = here.getStore();
   const context = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 400 } }), serviceWorkers: sw, reducedMotion: motion });
   const page = await context.newPage();
-  contexts.getStore().push(context);
+  contexts.push(context);
   page.setDefaultTimeout(20000);
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
@@ -1441,7 +1444,7 @@ const tests = {
     await touch('touchStart', [[200, 420]]);
     for (let k = 1; k <= 6; k++) await touch('touchMove', [[200 + 15 * k, 420]]);
     await touch('touchEnd', []);
-    await page.waitForFunction((was) => Math.abs(app.orbit.getAzimuthalAngle() - was) > 0.2, pinched.turn, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction((was) => Math.abs(app.orbit.getAzimuthalAngle() - was) > 0.2, pinched.turn, { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(200);
     const turned = await state();
     check(Math.abs(turned.turn - pinched.turn) > 0.2, 'one finger does not turn the detector');
@@ -1527,7 +1530,7 @@ const tests = {
     const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
     const at = (id) => page.evaluate((i) => { const e = document.getElementById(i); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, knob: b.left + 14 + ((e.value - e.min) / (e.max - e.min)) * (b.width - 28), value: Number(e.value) }; }, id);
     const got = { cut: () => page.evaluate(() => app.cut), volume: () => page.evaluate(() => Math.round(app.music.volume * 100)) };
-    const is = async (id, v, what) => { await page.waitForFunction(([i, n]) => Number(document.getElementById(i).value) === n, [id, v], { timeout: 4000 }).catch(() => {}); check((await at(id)).value === v && await got[id]() === v, `${id} ${what}: ${(await at(id)).value}`); };
+    const is = async (id, v, what) => { await page.waitForFunction(([i, n]) => Number(document.getElementById(i).value) === n, [id, v], { timeout: 20000 }).catch(() => {}); check((await at(id)).value === v && await got[id]() === v, `${id} ${what}: ${(await at(id)).value}`); };
     for (const id of ['cut', 'volume']) {
       if (id === 'volume') {
         await page.tap('#open');
@@ -1911,7 +1914,7 @@ const tests = {
       return { early: part(5, 58.27), late: part(10, 58.27), all: Math.max(...[49, 65.41, 73.42].flatMap((hz) => [part(5, hz), part(10, hz)])), fifth: part(4, 5 * 58.27), top: [top(4, 5), top(10, 11), top(15, 16)] };
     });
     check(Math.min(hum.early, hum.late) > 8 * hum.all && hum.fifth > 0.2 * hum.early, `the hum is not on its note: ${JSON.stringify(hum)}`);
-    check(hum.top[0] > 0.1 && hum.top[1] > 0.1 && Math.max(...hum.top) < 0.35 && hum.top[2] < 0.001, `how loud the hum is: ${JSON.stringify(hum)}`);
+    check(hum.top[0] > 0.05 && hum.top[1] > 0.05 && Math.max(...hum.top) < 0.15 && hum.top[2] < 0.001, `how loud the hum is: ${JSON.stringify(hum)}`);
     const heardAs = JSON.stringify(wave);
     check(wave.rest < -80 && wave.between < -65 && wave.after < -65, `not quiet at rest: ${heardAs}`);
     check(wave.lens > -54 && wave.servo > -54 && wave.lens < -34 && wave.servo < -34 && wave.peak < 0.25, `level: ${heardAs}`);
@@ -2020,7 +2023,7 @@ const tests = {
         await page.evaluate((r) => { window.refuse = r; }, refuse);
         await press('#save');
         if (sheets) await page.waitForFunction((n) => shared.length === n && !app.saving, sheets);
-        if (files) for (let k = 0; k < 50 && saves.length < files; k++) await page.waitForTimeout(100); else await page.waitForTimeout(300);
+        if (files) for (let k = 0; k < 200 && saves.length < files; k++) await page.waitForTimeout(100); else await page.waitForTimeout(300);
         const sent = await page.evaluate(() => shared);
         check(sent.length === sheets && saves.length === files && sent.every((s) => s.join() === 'MAIA event 3.jpg,image/jpeg,true,0'), `share sheet${refuse && `, ${refuse}`}: ${JSON.stringify([sent, saves])}`);
       }
@@ -2313,14 +2316,16 @@ let failed = 0;
 const t0 = Date.now();
 // Every page draws in software, so more at once than the machine can carry only makes them time out.
 await Promise.all(Array.from({ length: Number(opt('workers') ?? 4) }, async () => {
+  if (!queue.length) return;
+  const browser = await launch();
   for (let job; (job = queue.shift());) {
     const [name, run] = job;
     const s = Date.now();
-    const mine = [];
+    const contexts = [];
     let late;
     try {
       const note = await Promise.race([
-        contexts.run(mine, run),
+        here.run({ browser, contexts }, run),
         new Promise((_, no) => { late = setTimeout(no, LIMIT * 1000, new Error(`not done after ${LIMIT} s`)); }),
       ]);
       console.log(`ok    ${name}${note ? ` — ${note}` : ''}  (${((Date.now() - s) / 1000).toFixed(1)} s)`);
@@ -2331,10 +2336,10 @@ await Promise.all(Array.from({ length: Number(opt('workers') ?? 4) }, async () =
     }
     clearTimeout(late);
     // A finished page would go on drawing and slow the others down.
-    await Promise.all(mine.map((c) => c.close().catch(() => {})));
+    await Promise.all(contexts.map((c) => c.close().catch(() => {})));
   }
+  await browser.close();
 }));
 console.log(`\n${failed ? `${failed} failed` : 'all passed'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-await browser.close();
 await server.close();
 process.exit(failed ? 1 : 0);
