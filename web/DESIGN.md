@@ -82,7 +82,8 @@ draw twice, 90 times a second.
   Several can be there at once, so each carries its own clock. The background loops in the shader
   and costs no upload. The hum is a square wave that is up a tenth of the time, a blip for each
   bunch. The crossing rate of 30 kHz (a 10 km ring) nine octaves down is a B♭. It stays on
-  that note whatever the music does, because the rate does not change.
+  that note whatever the music does, because the rate does not change. Its harmonics that are 30 kHz a whole
+  number of octaves down, from 469 Hz to 3750 Hz, are brought out.
 - **The flat page keeps up with the screen** (`src/vr/pace.js`): when frames come late, the picture behind the lens
   is made of fewer pixels, in steps from 100 % to 58 % of the width. Labels are drawn on top at full size. Only if
   that is not enough does the lens go. `?lens` turns all of this off.
