@@ -222,7 +222,7 @@ math .under { padding-top: 0.07em; } /* room below the bar */
 #run math, #r-chart math { font-family: 'STIX Two Math', math, serif; }
 #r-formula { font-size: 17px; line-height: 1.6; white-space: nowrap; }
 #r-note { font-size: 15px; margin-top: 4px; min-height: 45px; }
-#r-clock { font-size: 13px; color: #a89f96; }
+#r-clock { font-size: 13px; color: #a89f96; contain: strict; height: 20px; line-height: 20px; }
 #r-clock span { font-family: 'IBM Plex Mono', monospace; }
 #r-clock sup, #r-counts sup { font-size: 0.75em; line-height: 0; }
 #run .row { margin-top: 10px; }

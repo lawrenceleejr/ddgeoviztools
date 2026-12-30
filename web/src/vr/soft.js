@@ -11,6 +11,7 @@ import { light, CAMERA_LOCAL } from './light.js';
 
 const SPRAYS = 14;
 const LONGEST = 3.4; // m of a track that is drawn
+const BEND = 0.2; // rad from one point to the next: they are gone too soon to look closer
 
 export class Soft extends Mesh {
   constructor() {
@@ -21,10 +22,12 @@ export class Soft extends Mesh {
       e.soft(4 + (n % 5));
       const chance = Math.random();
       for (const { pts, dirs } of parseEvent(e.json(0)).lines) {
-        let s = 0;
+        let s = 0; let from = 0; // the last point that was taken
         for (let i = 0; i < pts.length && s < LONGEST; i++) {
+          if (i && i < pts.length - 1 && dirs[i + 1].angleTo(dirs[from]) < BEND && pts[i + 1].distanceTo(pts[from]) < 0.3) continue;
           if (i) {
-            s += pts[i].distanceTo(pts[i - 1]);
+            s += pts[i].distanceTo(pts[from]);
+            from = i;
             const at = arc.length / 2;
             index.push(at - 2, at - 1, at, at, at - 1, at + 1);
           }

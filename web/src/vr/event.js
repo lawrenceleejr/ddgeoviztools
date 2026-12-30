@@ -20,7 +20,7 @@ const rgb = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 2
 const isPoint = (p) => Array.isArray(p) && p.length >= 3 && p.slice(0, 3).every(Number.isFinite);
 
 /** Check a file written by ColliderVis/Tools/edm4hep_to_json.py; mm → m. */
-export function parseEvent(json) {
+export function parseEvent(json, bend = BEND) {
   if (!json || typeof json !== 'object' || !['tracks', 'calo_hits', 'mc_particles'].some((k) => Array.isArray(json[k]))) {
     throw new Error('Not an event file: it has no tracks, calo_hits or mc_particles.');
   }
@@ -33,7 +33,7 @@ export function parseEvent(json) {
     if (pts.length < 2) continue;
     tracks++;
     const c = t.charge > 0 ? COLORS.positive : t.charge < 0 ? COLORS.negative : COLORS.neutral;
-    lines.push({ ...smooth(pts), color: rgb(c), radius: 0.003 });
+    lines.push({ ...smooth(pts, bend), color: rgb(c), radius: 0.003 });
   }
   for (const p of list('mc_particles')) {
     // Charged truth particles already appear as tracks.
@@ -69,7 +69,7 @@ export function parseEvent(json) {
 /** A file has a point every few centimetres, up to 7° apart where a track curls. Lead a
  *  curve through them, with more points where it bends and fewer where it is straight.
  *  Returns the points and the direction at each. */
-function smooth(from) {
+function smooth(from, bend = BEND) {
   const p = from.filter((q, i) => !i || q.distanceToSquared(from[i - 1]) > 1e-10);
   if (p.length < 2) return { pts: from.slice(0, 2), dirs: [new Vector3(0, 0, 1), new Vector3(0, 0, 1)] };
   const last = p.length - 1;
@@ -88,7 +88,7 @@ function smooth(from) {
   const dirs = [dir[0]];
   for (let i = 0; i < last; i++) {
     const [a, b, u, v, l] = [p[i], p[i + 1], dir[i], dir[i + 1], size[i]];
-    const n = Math.min(24, Math.ceil(u.angleTo(v) / BEND)) || 1;
+    const n = Math.min(24, Math.ceil(u.angleTo(v) / bend)) || 1;
     for (let k = 1; k <= n; k++) {
       const t = k / n;
       const w = 1 - t;
@@ -98,7 +98,7 @@ function smooth(from) {
         .addScaledVector(u, w * (1 - 3 * t)).addScaledVector(v, t * (3 * t - 2)).normalize();
       // Straight on: the point before this one is not needed.
       const m = pts.length - 1;
-      if (m > 0 && dirs[m - 1].angleTo(d) < BEND && pts[m - 1].distanceTo(at) < 0.25) { pts[m] = at; dirs[m] = d; } else { pts.push(at); dirs.push(d); }
+      if (m > 0 && dirs[m - 1].angleTo(d) < bend && pts[m - 1].distanceTo(at) < 0.25) { pts[m] = at; dirs[m] = d; } else { pts.push(at); dirs.push(d); }
     }
   }
   return { pts, dirs };

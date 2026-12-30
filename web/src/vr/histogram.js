@@ -51,9 +51,11 @@ export class Columns {
   }
 
   update(counts, now, dt) {
-    if (!this.root.offsetHeight) return; // the options are closed
     const scale = this.axis.step(counts, dt);
     const tall = this.bars[0].e.firstChild.clientHeight;
+    const is = [now, tall, scale.top.toFixed(3), ...counts].join();
+    if (is === this.was || !tall) return;
+    this.was = is;
     for (const { e, power } of this.lines) {
       const at = scale.at(power);
       e.hidden = at > 1;
