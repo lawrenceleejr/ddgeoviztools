@@ -209,7 +209,7 @@ export function drawFormula(c, text, x, y, size) {
     c.fillText(slanted(s), x, y);
     const wide = c.measureText(slanted(s)).width;
     if (bar === 2) c.fillText('˜', x + wide * 0.62 - c.measureText('˜').width / 2, y - size * 0.2);
-    else if (bar) c.fillRect(x + wide * 0.2, y - size * (/[bdfhkl]/.test(s) ? 0.82 : 0.60), wide * 0.8, size * 0.05);
+    else if (bar) c.fillRect(x + wide * 0.2, y - size * (/[bdfhkl]/.test(s) ? 0.82 : s === 't' ? 0.74 : 0.60), wide * 0.8, size * 0.05);
     x += wide;
     const above = w.endsWith("'") ? '′' : sign;
     if (above) {
@@ -452,7 +452,7 @@ function atlas() {
     const [left, base] = [x + 6, y + 66];
     g.font = big;
     g.fillText(slanted(symbol), left, base);
-    if (bar) g.fillRect(left + w * 0.2, base - EM * (/[bdfhkl]/.test(symbol) ? 0.92 : 0.70), w * 0.8, 3.5);
+    if (bar) g.fillRect(left + w * 0.2, base - EM * (/[bdfhkl]/.test(symbol) ? 0.92 : symbol === 't' ? 0.84 : 0.70), w * 0.8, 3.5);
     g.font = raised;
     if (sign) g.fillText(sign, left + w + 3, base - EM * 0.36);
     at[id] = [x, y, width];

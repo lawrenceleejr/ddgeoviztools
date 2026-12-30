@@ -494,7 +494,7 @@ const tests = {
   async 'charge is conserved wherever particles meet'() {
     const page = await open({ phone: true });
     const bad = await page.evaluate(() => {
-      const Q = { 'mu-': -1, 'mu+': 1, 'e-': -1, 'e+': 1, b: -1 / 3, bbar: 1 / 3, t: 2 / 3, 'W-': -1, 'W+': 1, 'pi-': -1, 'pi+': 1, q: 2 / 3, qbar: -2 / 3 };
+      const Q = { 'mu-': -1, 'mu+': 1, 'e-': -1, 'e+': 1, b: -1 / 3, bbar: 1 / 3, t: 2 / 3, tbar: -2 / 3, 'X-': -1, 'X+': 1, 'W-': -1, 'W+': 1, 'pi-': -1, 'pi+': 1, q: 2 / 3, qbar: -2 / 3 };
       const { quanta } = app.inside;
       const out = [];
       const names = app.events.map((e) => e.view.event.process);
@@ -509,7 +509,9 @@ const tests = {
         if (a.width < 40 || a.right > b.right + 1) out.push(`formula ${i} is ${a.width} px wide, of ${b.width}`);
       });
       if (new Set(names).size !== 10 || names.includes('')) out.push(`events: ${names}`);
-      for (const p of [...names, '']) {
+      const runs = new Set([...app.run.todo.map((k) => k[1]), ...app.run.pool.map(([, v]) => v.event.process)]);
+      if (runs.size < 11) out.push(`a physics run has ${[...runs]}`);
+      for (const p of [...names, ...runs, '']) {
         quanta.set(p);
         if (p && quanta.process.name === 'Two muons meet') out.push(`unknown: ${p}`);
         const at = {};
@@ -560,7 +562,7 @@ const tests = {
       };
       const seen = [];
       for (const { id } of [...app.panel.targets]) {
-        if (id === 'exit' || id === 'hide' || id === 'tour' || id === 'micro') continue; // the tour and the collision have tests of their own
+        if (id === 'exit' || id === 'hide' || id === 'tour' || id === 'physics' || id === 'micro') continue; // the tour and the collision have tests of their own
         await press(id);
         seen.push(id);
       }
@@ -573,6 +575,95 @@ const tests = {
     check(r.hidden, 'panel did not hide');
     clean(page);
     return `${r.n + 1} buttons`;
+  },
+
+  async 'a physics run keeps the true rates, pauses to one event, and ends as it began'() {
+    const page = await open({ motion: 'no-preference' });
+    const r = await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      app.setCut(90);
+      let T = app.last; let thuds = 0;
+      app.collide = () => { thuds++; };
+      app.draw = () => {};
+      const go = (s) => { for (let i = 0; i < Math.round(s / 0.05); i++) app.frame((T += 50)); };
+      const lit = () => app.run.pool.filter(([, v]) => v.visible).length;
+      const words = (id) => document.getElementById(id).textContent;
+      const out = {};
+      document.getElementById('physics').click();
+      go(4);
+      out.on = [app.bib.visible, app.soft.visible, app.beams.visible, app.events.some((e) => e.view.visible)].join();
+      for (let i = 0; i < 24000; i++) app.run.step(0.05); // twenty minutes
+      out.counts = [...app.run.counts];
+      out.thuds = thuds - out.counts.reduce((a, b) => a + b);
+      out.crossings = Number(words('r-crossings').replaceAll(',', ''));
+      out.most = app.run.seen.length;
+      dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      const at = app.run.time;
+      go(0.5); out.fizzle = [app.bib.visible, app.soft.visible].join();
+      go(8); out.paused = [app.bib.visible, app.soft.visible, app.beams.visible, lit(), app.run.time === at].join();
+      // One that was asked for is shown and not counted.
+      const before = app.run.counts.join();
+      document.querySelectorAll('#r-chart button')[7].click();
+      go(2);
+      out.wimp = [lit(), before === app.run.counts.join(), /hypothetical/i.test(words('r-head')), /If it exists/.test(words('r-note')), app.event.lines.length > 20, app.event.hits.length < 60].join();
+      out.axis = [...document.querySelectorAll('#r-chart .maybe')].map((e) => e.textContent).join();
+      app.run.play(); go(1); out.again = app.bib.visible;
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      go(6);
+      out.over = [app.run.on, lit(), app.bib.visible, app.events.filter((e) => e.view.visible).length, document.getElementById('run').hidden, document.getElementById('r-counts').hidden, document.body.className].join();
+      return out;
+    });
+    check(r.on === 'true,true,true,false', `running: ${r.on}`);
+    [938, 208, 105, 103, 8.2, 4.2, 0.8, 0.5, 0.3].forEach((mean, i) => near(r.counts[i], mean, 5 * Math.sqrt(mean) + 3, `events of kind ${i} in twenty minutes`));
+    check(r.thuds === 0, `${r.thuds} more thuds than events`);
+    near(r.crossings, 1204e4, 2e4, 'crossings');
+    check(r.most >= 1 && r.most < 9, `${r.most} events at once`);
+    check(r.fizzle === 'true,true' && r.paused === 'false,false,false,1,true', `paused: ${r.fizzle} then ${r.paused}`);
+    check(r.wimp === '1,true,true,true,true,true' && r.axis === 'hypothetical', `a WIMP: ${r.wimp} ${r.axis}`);
+    check(r.again && r.over === 'false,0,false,1,true,true,', `the end: ${JSON.stringify(r)}`);
+    clean(page);
+    return r.counts.join(' ');
+  },
+
+  async 'in a headset the histogram floats beside the detector, and a hand can move it'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      t.slowClock();
+      const press = async (id) => { t.aim('right', id); await t.frames(); await t.tap('right', 'trigger'); };
+      await press('physics');
+      const { chart } = app.run;
+      const out = { on: app.run.on, hidden: !chart.visible };
+      await press('chart');
+      await t.frames(5);
+      out.shown = chart.visible;
+      const inv = app.rig.matrixWorld.clone().invert();
+      const at = () => chart.position.toArray();
+      out.far = chart.position.distanceTo(app.panel.position);
+      const bar = chart.bar.position.clone().applyMatrix4(chart.matrixWorld).applyMatrix4(inv);
+      const R = xrd.controllers.right;
+      const from = { x: 0.2, y: 1.2, z: -0.1 };
+      const menu = app.panel.position.toArray().join();
+      t.point(R, from, bar); await t.frames();
+      out.near = chart.bar.scale.x > 1 && app.panel.bar.scale.x === 1;
+      const a = at();
+      R.updateButtonValue('trigger', 1); await t.frames();
+      const b = at();
+      t.point(R, from, { x: bar.x - 0.4, y: bar.y + 0.2, z: bar.z }); await t.frames();
+      const c = at();
+      R.updateButtonValue('trigger', 0); await t.frames();
+      const gap = (p, q) => Math.hypot(...p.map((x, i) => x - q[i]));
+      out.moved = [gap(a, b), gap(b, c)];
+      out.still = menu === app.panel.position.toArray().join();
+      app.run.show(8, true); await t.frames();
+      app.togglePanel(true); app.placePanel();
+      await press('over');
+      out.over = [app.run.on, chart.visible].join();
+      return out;
+    });
+    check(r.on && r.hidden && r.shown && r.near && r.still && r.over === 'false,false', JSON.stringify(r));
+    check(r.far > 0.4 && r.moved[0] < 0.01 && r.moved[1] > 0.2, `where it is: ${JSON.stringify(r)}`);
+    clean(page);
   },
 
   async 'the tour takes the detector apart, and leaves everything as it was'() {

@@ -74,7 +74,14 @@ draw twice, 90 times a second.
   roots alternate a major third and a fifth, with sparse bells. It starts with
   the first touch, because browsers allow no sound before it, and stays silent in
   an embedded view until that goes full screen. Audio has its own thread.
-- **The ten example events are drawn, not simulated** (`scripts/make-events.mjs`):
+- **A physics run is real time** (`src/vr/run.js`): each process comes by chance at the rate read
+  off Figure 2 of arXiv:2508.06239 at 10 TeV (Z, H, μμ, WW, WWZ, tt̄, HH, W̃- and H̃-like WIMPs), and only those have a thud.
+  The events are made in the browser by the generator of the example files, one a frame, before they are needed.
+  Several can be there at once, so each carries its own clock. The background loops in the shader
+  and costs no upload. The hum is 78 Hz, the crossing rate of 10 kHz seven octaves down.
+- **The histogram** (`src/vr/histogram.js`) has a log scale, a count on each bar, and gaps in the bars for the
+  powers of ten in place of grid lines. In a headset its numbers are quads from one texture of digits.
+- **The ten example events are drawn, not simulated** (`src/vr/generate.js`, `scripts/make-events.mjs`):
   helices in 5 T and showers from textbook profiles, placed in MAIA's real
   dimensions. The page and the panel call them *generated sample*.
 - **Options** (`src/vr/options.js`) are a column on a laptop and a sheet on a

@@ -1219,7 +1219,7 @@ class App {
   placeChart() {
     const { chart } = this.run;
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    const [left, far, up] = this.spots[`${this.scenery} chart`] ?? [-Math.max(this.scaleName === 'life' ? 0.9 : 0, this.besideModel(head, -1)), 1.05, this.roomy ? -0.12 : 0];
+    const [left, far, up] = this.spots[`${this.scenery} chart`] ?? [-Math.max(this.scaleName === 'life' ? 1.05 : 0, this.besideModel(head, -1) + 0.12), 1.3, this.roomy ? -0.02 : 0.05];
     const yaw = this.rig.rotation.y + this.headYaw() + left;
     chart.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
     chart.lookAt(head);

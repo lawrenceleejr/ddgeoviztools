@@ -75,7 +75,7 @@ export class Columns {
 
 // ── in a headset ───────────────────────────────────────────────────────────
 
-const M = 0.001; // metres per unit
+const M = 0.0017; // metres per unit: a little over a metre wide
 const [W, H] = [640, 430];
 const [X0, Y0, TALL] = [66, 60, 290]; // where the bars begin, from the lower left corner, and how high they can be
 const GLYPHS = '0123456789.,kM crossings';
@@ -188,8 +188,8 @@ void main() {
 }`,
     }));
     this.type = new Type(110);
-    this.bar = new Mesh(new ShapeGeometry(pill(0.15, 0.011), 8), new MeshBasicMaterial({ color: 0xf5eee6, opacity: 0.4, side: DoubleSide, transparent: true }));
-    this.bar.position.set((X0 / 2) * M, (-H / 2 - 20) * M, 0);
+    this.bar = new Mesh(new ShapeGeometry(pill(0.22, 0.016), 8), new MeshBasicMaterial({ color: 0xf5eee6, opacity: 0.4, side: DoubleSide, transparent: true }));
+    this.bar.position.set((X0 / 2) * M, (-H / 2 - 18) * M, 0);
     this.type.position.set((-W / 2) * M, (-H / 2) * M, 0.0006);
     this.bars.position.copy(this.type.position).setZ(0.0003);
     this.add(this.face, this.bars, this.type, this.bar);
@@ -236,7 +236,7 @@ void main() {
     const d = _d.copy(dir).transformDirection(this.inv);
     if (Math.abs(d.z) < 1e-6) return null;
     const t = -o.z / d.z;
-    if (t <= 0 || Math.abs(o.x + d.x * t - this.bar.position.x) > 0.12 || Math.abs(o.y + d.y * t - this.bar.position.y) > 0.032) return null;
+    if (t <= 0 || Math.abs(o.x + d.x * t - this.bar.position.x) > 0.17 || Math.abs(o.y + d.y * t - this.bar.position.y) > 0.042) return null;
     this.found.distance = t;
     return this.found;
   }

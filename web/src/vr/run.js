@@ -48,7 +48,7 @@ export const SEEN = [
 ].map(([name, symbol, fb, made]) => ({ name, symbol, fb, made, every: 1 / (fb * LUMINOSITY) }));
 for (const s of SEEN.slice(7)) Object.assign(s, { hypothetical: true, note: 'It is dashed, as the detector does not see it.' });
 /** How often a process comes, in words. */
-export const often = ({ every, hypothetical }) => (hypothetical ? `Hypothetical. If it exists, one every ${spell(every)}.` : `One every ${spell(every)}.`);
+export const often = ({ every, hypothetical }) => (hypothetical ? `If it exists, there is one every ${spell(every)}.` : `One every ${spell(every)}.`);
 
 /** 1.3 s, 12 s, 5 min, 1 h 10 min. */
 export function spell(s) {
