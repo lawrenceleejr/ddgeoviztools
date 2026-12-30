@@ -1573,8 +1573,13 @@ const tests = {
     await page.tap('#close');
     await page.waitForFunction(() => document.getElementById('options').hidden);
     const sizes = (ids) => page.evaluate((list) => list.map((i) => { const b = document.getElementById(i).getBoundingClientRect(); return [i, b.width, b.height, b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight]; }), ids);
-    for (const [i, w, h, inside] of await sizes(['prev', 'next', 'physics', 'music', 'open', 'reset', 'save', 'full'])) check(w >= 44 && h >= 44 && inside, `${i} is ${w} × ${h}`);
+    for (const [i, w, h, inside] of await sizes(['prev', 'next', 'physics', 'music', 'open', 'reset', 'save', 'full', 'noxr'])) check(w >= 44 && h >= 44 && inside, `${i} is ${w} × ${h}`);
     check(await page.evaluate(() => document.querySelector('footer').offsetHeight < 140), 'the controls are not compact');
+    const needs = () => page.evaluate(() => document.getElementById('needs').textContent);
+    check(await needs() === '', 'a word about headsets before it was asked for');
+    await page.tap('#noxr');
+    check(/VR headset/.test(await needs()), 'the VR sign says nothing');
+    await page.waitForFunction(() => !document.getElementById('needs').textContent, null, { timeout: 20000 });
     await page.evaluate(() => { window.knocks = []; Object.defineProperty(navigator, 'vibrate', { value: (p) => knocks.push(p) }); });
     await page.tap('#next');
     check(await page.evaluate(() => app.eventIndex === 1), 'next event');

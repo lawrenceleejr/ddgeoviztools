@@ -35,9 +35,10 @@
         <button id="explore">Explore MAIA</button>
         <button id="vr" hidden>Enter VR</button>
         <button id="ar" hidden>View in your room</button>
+        <button id="noxr" class="icon" aria-label="VR needs a headset" title="VR needs a headset" hidden><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><mask id="cut-out"><path fill="#fff" stroke="none" d="M0 0h24v24H0z" /><path stroke="#000" stroke-width="4.5" d="M3 21L21 3" /></mask><g mask="url(#cut-out)"><path d="M5.5 8h13a2 2 0 0 1 2 2v5.5a2 2 0 0 1-2 2h-2.4a2 2 0 0 1-1.6-.8l-1-1.4a1.9 1.9 0 0 0-3 0l-1 1.4a2 2 0 0 1-1.6.8H5.5a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM6.5 8c.8-2.3 2.7-3.4 5.5-3.4s4.7 1.1 5.5 3.4" /></g><path d="M4 20L20 4" /></svg></button>
       </p>
       <p class="press"><label for="physics">Press <svg width="13" height="14" viewBox="0 0 13 14" role="img" aria-label="play"><path d="M1 0.5v13l11-6.5z" /></svg> to start a physics run.</label></p>
-      <p id="noxr" hidden>For VR, open this page in a VR headset.</p>
+      <p id="needs" role="status"></p>
       <p id="session"></p>
     </header>
     <section id="tour" aria-label="Tour" hidden>
