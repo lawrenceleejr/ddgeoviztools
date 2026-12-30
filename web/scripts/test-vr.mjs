@@ -1337,7 +1337,7 @@ const tests = {
       const wide = () => app.lens.sharp.width / app.renderer.domElement.width;
       const { pace, bib } = app;
       let at = 0;
-      const fresh = () => { app.lensOn = true; Object.assign(pace, { level: 0, slow: 0, strikes: 0, easy: 0, wait: 15000, since: 1e9, rest: 0, window: { t: 0, n: 0 } }); app.sizeLens(); app.seen = at; };
+      const fresh = () => { app.lensOn = true; Object.assign(pace, { level: 0, slow: 0, strikes: 0, easy: 0, wait: 15000, since: 1e9, rest: 0, tried: 0, sure: 0, least: 0, long: false, window: { t: 0, n: 0 } }); app.sizeLens(); app.seen = at; };
       const go = (seconds, ms) => { for (let t = 0; t < seconds * 1000; t += ms) app.watch(at += ms); return wide(); };
       const out = {};
       fresh(); out.even = go(5, 16.7);
@@ -1347,12 +1347,19 @@ const tests = {
       out.back = go(32, 16.7);                  // and all of them again when there is time
       out.again = [go(1.6, 25), go(16, 16.7)];  // too much for it, so it waits longer the next time
       fresh(); go(10, 33.4); out.saving = [wide(), go(20, 33.4), app.lensOn]; // 30 a second and no more: nothing to be gained
+      // Never fast enough, so it tries all pixels again; that is worse, as the phone is hot: back to the fewest, for good.
+      fresh(); go(8, 22); out.hot = [wide(), go(2.5, 30), go(20, 22)];
+      // A physics run on a phone starts with something to spare, and is in no hurry to have more.
+      fresh(); pace.settle(true, true); app.sizeLens(); out.run = [wide(), go(60, 16.7), go(3, 25), go(40, 16.7), go(40, 16.7)];
+      pace.settle(false, true); out.after = go(40, 16.7);
       fresh(); go(6, 100);
       out.end = [app.lensOn, app.light.uPost.value, bib.share < 1];
       app.setCut(app.cut); app.draw(false);
       return out;
     });
     check(r.even === 1 && r.once.join() === '1,1' && r.late < 0.9 && r.later < r.late && r.back === 1 && r.again[0] < 0.9 && r.again[1] < 0.9, `the size of the picture: ${JSON.stringify(r)}`);
+    check(r.hot[0] === 1 && r.hot[1] < 0.6 && r.hot[2] < 0.6, `a hot phone: ${JSON.stringify(r)}`);
+    check(r.run[0] < 0.9 && r.run[1] === r.run[0] && r.run[2] < r.run[0] && r.run[3] === r.run[2] && r.run[4] === r.run[0] && r.after === 1, `a physics run: ${JSON.stringify(r)}`);
     check(r.saving.join() === '1,1,true' && r.end.join() === 'false,0,true', `slower still: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.renderer.setAnimationLoop((time, frame) => app.frame(time, frame)));
     await enter(page);
@@ -1552,6 +1559,7 @@ const tests = {
       if (id === 'volume') {
         await page.tap('#open');
         await page.waitForFunction(() => document.getElementById('options').getAnimations().length === 0);
+        await page.waitForFunction(() => /^\d+ FPS/.test(document.getElementById('fps').textContent));
         await page.evaluate(() => document.getElementById('volume').scrollIntoView({ block: 'center' }));
         check(await page.evaluate(() => document.getElementById('options').scrollTop === 0), 'the sheet itself scrolled, and its heading with it');
       }
