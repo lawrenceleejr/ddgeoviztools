@@ -120,6 +120,49 @@ async function enter(page, id = 'vr') {
 }
 const clean = (page) => check(!page.errors.length, `console errors: ${page.errors.join(' | ')}`);
 
+async function labelsWhole(cut, least) {
+  const page = await open({ phone: true, full: true });
+  const seen = await page.evaluate((cut) => {
+    const { renderer, labels, scene, camera, detector } = app;
+    renderer.setAnimationLoop(null);
+    app.events.forEach((e) => { e.view.visible = false; });
+    const gl = renderer.getContext();
+    const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+    const shot = () => { renderer.render(scene, camera); const d = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
+    const out = [];
+    app.setCut(cut);
+    app.shadow.update(renderer);
+    for (let az = 0; az < 360; az += 40) {
+      for (const el of [-15, 20, 60]) {
+        const [a, b] = [(az * Math.PI) / 180, (el * Math.PI) / 180];
+        camera.position.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(app.fitting());
+        camera.lookAt(0, 0, 0);
+        camera.updateMatrixWorld();
+        for (let i = 0; i < 40; i++) labels.update(camera.position, 0.05);
+        // The marks the labels leave, with the detector there and without it.
+        const marks = [false, true].map((there, _, all) => {
+          // The detector takes long to draw, and hides nothing where no label is.
+          if (there && all.alone <= 100) return [0, 0];
+          detector.visible = app.studio.visible = app.lattice.visible = there;
+          labels.visible = false; const off = shot();
+          labels.visible = true; const on = shot();
+          let n = 0; let edge = 0;
+          for (let k = 0; k < on.length; k += 4) if (on[k + 1] - off[k + 1] > 40) { n++; const x = (k / 4) % w; if (x < 1 || x > w - 2) edge++; }
+          if (!there) all.alone = n;
+          return [n, edge];
+        });
+        out.push({ cut, az, el, there: marks[1][0], alone: marks[0][0], edge: marks[0][1], end: labels.uniforms.uEnd.value * camera.position.z });
+      }
+    }
+    return out;
+  }, cut);
+  const shown = seen.filter((s) => s.alone > 100);
+  check(shown.length >= least && shown.length < seen.length - 3, `labels in ${shown.length} of ${seen.length} views`);
+  for (const s of shown) check(s.there > 0.6 * s.alone && !s.edge && s.end > -1.01, JSON.stringify(s));
+  clean(page);
+  return `${shown.length} of ${seen.length} views have them`;
+}
+
 const tests = {
   async 'loads small, in few draw calls'() {
     const page = await open({ full: true });
@@ -709,47 +752,10 @@ const tests = {
     clean(page);
   },
 
-  async 'labels are whole from every side, or absent'() {
-    const page = await open({ phone: true, full: true });
-    const seen = await page.evaluate(() => {
-      const { renderer, labels, scene, camera, detector } = app;
-      renderer.setAnimationLoop(null);
-      app.events.forEach((e) => { e.view.visible = false; });
-      const gl = renderer.getContext();
-      const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
-      const shot = () => { renderer.render(scene, camera); const d = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
-      const out = [];
-      for (const cut of [45, 105, 180]) {
-        app.setCut(cut);
-        app.shadow.update(renderer);
-        for (let az = 0; az < 360; az += 40) {
-          for (const el of [-15, 20, 60]) {
-            const [a, b] = [(az * Math.PI) / 180, (el * Math.PI) / 180];
-            camera.position.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(app.fitting());
-            camera.lookAt(0, 0, 0);
-            camera.updateMatrixWorld();
-            for (let i = 0; i < 40; i++) labels.update(camera.position, 0.05);
-            // The marks the labels leave, with the detector there and without it.
-            const marks = [true, false].map((there) => {
-              detector.visible = app.studio.visible = app.lattice.visible = there;
-              labels.visible = false; const off = shot();
-              labels.visible = true; const on = shot();
-              let n = 0; let edge = 0;
-              for (let k = 0; k < on.length; k += 4) if (on[k + 1] - off[k + 1] > 40) { n++; const x = (k / 4) % w; if (x < 1 || x > w - 2) edge++; }
-              return [n, edge];
-            });
-            out.push({ cut, az, el, there: marks[0][0], alone: marks[1][0], edge: marks[1][1], end: labels.uniforms.uEnd.value * camera.position.z });
-          }
-        }
-      }
-      return out;
-    });
-    const shown = seen.filter((s) => s.alone > 100);
-    check(shown.length > 20 && shown.length < seen.length - 10, `labels in ${shown.length} of ${seen.length} views`);
-    for (const s of shown) check(s.there > 0.6 * s.alone && !s.edge && s.end > -1.01, JSON.stringify(s));
-    clean(page);
-    return `${shown.length} of ${seen.length} views have them`;
-  },
+  // Three, as it draws much: they can run on different machines.
+  'labels are whole from every side, or absent, cut open by 45°': () => labelsWhole(45, 5),
+  'labels are whole from every side, or absent, cut open by 105°': () => labelsWhole(105, 12),
+  'labels are whole from every side, or absent, cut open by 180°': () => labelsWhole(180, 15),
 
   async 'the tour in a headset moves the detector and never the user'() {
     const page = await open();
@@ -2184,13 +2190,20 @@ const tests = {
 };
 
 const only = opt('only');
-const shard = opt('shard')?.split('/').map(Number); // --shard 1/3: every third test
+const shard = opt('shard')?.split('/').map(Number); // --shard 1/3: a third of the tests
 if (shard && !(shard[0] >= 1 && shard[0] <= shard[1])) throw new Error('--shard wants k/n with 1 ≤ k ≤ n');
-// The longest first, so that no worker is left with one at the end.
-const long = ['labels are whole', 'the tour in a headset', 'a tap pulls', 'every panel button', 'ten sessions', 'the options change', 'script time'];
-const rank = ([n]) => (long.findIndex((l) => n.startsWith(l)) + long.length) % (long.length + 1);
-const queue = Object.entries(tests).filter(([n]) => !only || n.includes(only)).sort((a, b) => rank(a) - rank(b))
-  .filter((_, i) => !shard || i % shard[1] === shard[0] - 1);
+// About how long the slow ones take on GitHub's machines, in seconds. The longest start
+// first, and each goes to the part that has the least to do so far.
+const SLOW = { 'music starts': 67, 'every panel button': 52, 'script time': 50, 'labels are whole': 45, 'charge is conserved': 45, 'the collision waits': 43, 'shadows are redrawn': 40, 'ten sessions': 39, 'two beams meet': 39, 'a tap pulls': 38, 'the flash never': 37, 'opens closed': 36, 'with nothing sharp': 34, 'along the beam is': 31, 'the tour in a headset': 30, 'the options change': 30, 'the menu clears': 30, 'a thumb works': 29, 'opens again without': 28 };
+const cost = (n) => SLOW[Object.keys(SLOW).find((l) => n.startsWith(l))] ?? 16;
+const parts = Array.from({ length: shard?.[1] ?? 1 }, () => ({ sum: 0, jobs: [] }));
+for (const job of Object.entries(tests).filter(([n]) => !only || n.includes(only)).sort(([a], [b]) => cost(b) - cost(a))) {
+  const part = parts.reduce((a, b) => (b.sum < a.sum ? b : a));
+  part.sum += cost(job[0]);
+  part.jobs.push(job);
+}
+const queue = parts[shard ? shard[0] - 1 : 0].jobs;
+const LIMIT = 150; // s for one test; one that waits for something that never comes fails then
 let failed = 0;
 const t0 = Date.now();
 // Every page draws in software, so more at once than the machine can carry only makes them time out.
@@ -2199,14 +2212,19 @@ await Promise.all(Array.from({ length: Number(opt('workers') ?? 4) }, async () =
     const [name, run] = job;
     const s = Date.now();
     const mine = [];
+    let late;
     try {
-      const note = await contexts.run(mine, run);
+      const note = await Promise.race([
+        contexts.run(mine, run),
+        new Promise((_, no) => { late = setTimeout(no, LIMIT * 1000, new Error(`not done after ${LIMIT} s`)); }),
+      ]);
       console.log(`ok    ${name}${note ? ` — ${note}` : ''}  (${((Date.now() - s) / 1000).toFixed(1)} s)`);
     } catch (e) {
       failed++;
       const at = e.stack?.match(/test-vr\.mjs:\d+/g)?.at(e.message.includes('Timeout') ? 0 : -1) ?? '';
       console.log(`FAIL  ${name}\n      ${e.message.split('\n').slice(0, 4).join('\n      ')}  ${at}`);
     }
+    clearTimeout(late);
     // A finished page would go on drawing and slow the others down.
     await Promise.all(mine.map((c) => c.close().catch(() => {})));
   }
