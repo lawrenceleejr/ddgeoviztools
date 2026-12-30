@@ -644,7 +644,7 @@ const tests = {
       const lit = () => app.run.pool.filter(([, v]) => v.visible).length;
       const words = (id) => document.getElementById(id).textContent;
       const out = {};
-      document.getElementById('physics').click();
+      document.querySelector('.press').click(); // the words work the button too
       go(4);
       out.on = [app.bib.visible, app.soft.visible, app.beams.visible, app.events.some((e) => e.view.visible)].join();
       for (let i = 0; i < 24000; i++) app.run.step(0.05); // twenty minutes
