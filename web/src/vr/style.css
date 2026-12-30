@@ -16,7 +16,9 @@ header { top: max(24px, env(safe-area-inset-top)); }
 footer { bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; column-gap: 28px; }
 header, footer { text-shadow: 0 0 10px rgba(10, 8, 6, 0.55); } /* close to the collision it is bright behind them */
 header > * { max-width: 60ch; }
-header button, footer button, footer label { pointer-events: auto; }
+/* Only what can be pressed is in the way of a finger; everywhere else it takes hold of the camera. */
+#tour, #run, #inside { pointer-events: none; }
+header button, footer button, footer label, #tour button, #run button, #inside button { pointer-events: auto; }
 body.options footer { right: 408px; }
 h1 b { font-weight: 700; }
 h1 { font: 300 clamp(26px, 6.4vw, 41px)/1.05 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02em; }

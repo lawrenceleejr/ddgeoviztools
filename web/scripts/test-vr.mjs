@@ -1398,6 +1398,34 @@ const tests = {
       near(seen.at(-1).page, 1, 1e-3, `pinch at ${y} zoomed the page`);
     }
     check(seen[0].d < before.d * 0.8, `pinch did not bring the camera closer: ${before.d} → ${seen[0].d}`);
+    check(seen[1].d < seen[0].d && seen[2].d < seen[1].d, `not over the title or the controls: ${seen.map((s) => s.d)}`);
+    // Over the words of a run, of the tour and of the collision, and with fingers on their buttons.
+    const on = async (what, a, b) => {
+      await page.evaluate(() => { app.hold(); app.glide = null; app.orbit.enableDamping = false; app.camera.position.setLength(14); });
+      await page.waitForTimeout(100);
+      const from = (await state()).d;
+      const [p, q] = await page.evaluate((ids) => ids.map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.left + Math.min(20, r.width / 2), r.top + r.height / 2]; }), [a, b]);
+      if (a === b) q[0] += 40;
+      const apart = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const way = [(q[0] - p[0]) / apart, (q[1] - p[1]) / apart];
+      await touch('touchStart', [p]); await touch('touchStart', [p, q]);
+      for (let k = 1; k <= 6; k++) await touch('touchMove', [p, [q[0] + way[0] * 6 * k, q[1] + way[1] * 6 * k]]);
+      await touch('touchEnd', []);
+      await page.waitForTimeout(250);
+      const now = await state();
+      check(now.d < from * 0.95 && now.page === 1, `${what}: ${from} → ${now.d}`);
+    };
+    await page.evaluate(() => app.run.start());
+    await page.waitForTimeout(200);
+    await on('the words of a run', 'r-head', 'r-head');
+    await on('a button and the words', 'r-play', 'r-head');
+    await on('two buttons', 'r-play', 'r-end');
+    check(await page.evaluate(() => app.run.on && app.run.playing), 'a pinch pressed a button');
+    await page.touchscreen.tap(...await page.evaluate(() => { const r = document.getElementById('r-play').getBoundingClientRect(); return [r.left + 20, r.top + 20]; }));
+    check(await page.evaluate(() => app.run.on && !app.run.playing), 'a tap after a pinch did not press the button');
+    await page.evaluate(() => { app.run.end(); app.orbit.enableDamping = true; app.camera.position.setLength(14); });
+    check(await page.evaluate(() => ['tour', 'inside', 'run'].every((id) => getComputedStyle(document.getElementById(id)).pointerEvents === 'none')), 'words in the way');
+    seen.push(await state());
     await page.setViewportSize({ width: 844, height: 390 });
     await page.waitForTimeout(200);
     const pinched = await state();

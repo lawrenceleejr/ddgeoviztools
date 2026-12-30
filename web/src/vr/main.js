@@ -175,6 +175,7 @@ class App {
     this.orbit.addEventListener('end', () => { this.grip = false; });
     this.tapping(canvas);
     this.inside.listen(canvas);
+    this.pinching(canvas);
     addEventListener('pointerdown', () => { this.touched = true; }, { capture: true, once: true });
     this.options = new Options(this);
     this.setCut(90);
@@ -411,6 +412,33 @@ class App {
   pullTime = PULL;
   arrive = 1; // the share of that time until it is there, before it makes sure
   hunt = 0; // how much it does so, 0..1
+
+  /** Two fingers move the camera wherever they come down, on a button too. */
+  pinching(canvas) {
+    const free = new Set(); // fingers on the picture
+    const held = new Map(); // and on something that can be pressed
+    let pinched = false;
+    const give = (e) => {
+      held.delete(e.pointerId);
+      const { pointerId, pointerType, isPrimary, clientX, clientY } = e;
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId, pointerType, isPrimary, clientX, clientY, button: 0, buttons: 1 }));
+      canvas.setPointerCapture(pointerId);
+      free.add(pointerId);
+      pinched = true;
+    };
+    addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      if (!free.size && !held.size) pinched = false;
+      if (e.target === canvas) { for (const h of [...held.values()]) give(h); free.add(e.pointerId); return; }
+      if (!e.target.closest?.('header, footer, #tour, #run, #inside') || e.target.matches('input')) return; // a slider keeps its finger
+      held.set(e.pointerId, e);
+      if (free.size + held.size > 1) for (const h of [...held.values()]) give(h);
+    }, true);
+    addEventListener('pointermove', (e) => { if (held.has(e.pointerId)) held.set(e.pointerId, e); }, true);
+    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { free.delete(e.pointerId); held.delete(e.pointerId); }, true);
+    // Then the button was not pressed.
+    addEventListener('click', (e) => { if (pinched && e.detail) { e.preventDefault(); e.stopPropagation(); } pinched = false; }, true);
+  }
 
   /** A tap that is not a drag or a pinch chooses what is sharp. */
   tapping(canvas) {
