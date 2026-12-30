@@ -215,7 +215,9 @@ export class Panel extends Group {
       }
       button('prev', '‹', L, 172, () => app.stepEvent(-1), { box: true, w: 46 });
       button('next', '›', L + 54, 172, () => app.stepEvent(1), { box: true, w: 46 });
-      key('physics', PLAY, L + 108, 172, () => app.run.start()); // a physics run
+      key('physics', PLAY, L + 108, 172, () => app.run.start());
+      text('Press play to start', L + 166, 162, { size: 15, color: DIM });
+      text('a physics run', L + 166, 181, { size: 15, color: DIM });
       button('tour', 'Explore MAIA', W - L - 150, 172, () => app.tour.start(), { box: true, w: 150 });
     } else {
       text('No event loaded', L, 60, { size: 28, weight: 500, color: DIM });
