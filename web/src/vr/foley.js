@@ -7,6 +7,7 @@
 // that it takes headphones to hear it well.
 const GIVE = 0.12; // how much higher the pitch is at full speed
 const [BLIP, SOFTER, HUM] = [0.1, 0.7, 0.18]; // of a physics run: how long a blip is, how loud every other one, and all
+const CROSSING = 58.27; // blips a second: 30 kHz nine octaves down, on the nearest note, a B♭
 
 /** A struck part: `modes` are [frequency, loudness, how fast it dies away]. */
 function struck(ctx, modes) {
@@ -122,12 +123,11 @@ export class Foley {
 
   /** The machine during a physics run: a blip for each bunch, that is a square wave which is
    *  up for a tenth of the time. At 30 kHz nobody could hear it; nine octaves below that it is
-   *  close to a B♭, which is what it is tuned to. With music it holds the bass note of the
-   *  chord, `note` as in MIDI, and glides along to the next. It winds up and down. */
-  hum(on, note = 34) {
+   *  close to a B♭, which is what it is tuned to. The rate of crossings does not change, so
+   *  neither does the note, whatever the music does. It winds up and down. */
+  hum(on) {
     const { ctx } = this;
     const t = ctx.currentTime;
-    const f = 440 * 2 ** ((note - 69) / 12);
     if (on && !this.beam) {
       // Every other blip is softer, which makes it rougher: so the wave holds two of them.
       this.blips ??= (() => {
@@ -141,21 +141,18 @@ export class Foley {
       const edge = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1300, Q: 0.4 });
       edge.connect(out);
       const notes = [[0, 1], [4, 0.4]].map(([detune, gain]) => {
-        const o = new OscillatorNode(ctx, { periodicWave: this.blips, frequency: f * 0.3, detune });
-        o.frequency.setTargetAtTime(f / 2, t, 0.5);
+        const o = new OscillatorNode(ctx, { periodicWave: this.blips, frequency: CROSSING * 0.3, detune });
+        o.frequency.setTargetAtTime(CROSSING / 2, t, 0.5);
         o.connect(new GainNode(ctx, { gain })).connect(edge);
         o.start(t);
         return o;
       });
-      this.beam = { out, notes, note };
-    } else if (on && note !== this.beam.note) {
-      this.beam.note = note;
-      for (const o of this.beam.notes) o.frequency.setTargetAtTime(f / 2, t, 1.2);
+      this.beam = { out, notes };
     } else if (!on && this.beam) {
       const { out, notes } = this.beam;
       out.gain.cancelScheduledValues(t);
       out.gain.setTargetAtTime(0, t, 0.45);
-      for (const o of notes) { o.frequency.cancelScheduledValues(t); o.frequency.setTargetAtTime(f * 0.27, t, 0.6); o.stop(t + 3); }
+      for (const o of notes) { o.frequency.cancelScheduledValues(t); o.frequency.setTargetAtTime(CROSSING * 0.27, t, 0.6); o.stop(t + 3); }
       this.beam = null;
     }
   }

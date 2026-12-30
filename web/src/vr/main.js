@@ -1069,7 +1069,7 @@ class App {
     this.stood = now;
     const { foley } = this.music;
     if (!foley) return;
-    foley.hum(this.run.playing, this.music.bass);
+    foley.hum(this.run.playing);
     const own = !!this.glide || this.gliding; // its last step counts
     this.gliding = !!this.glide;
     const servo = own && !calm.matches ? (zoom + Math.min(turn, 2 * Math.PI - turn) + tilt) / dt : 0;

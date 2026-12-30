@@ -79,7 +79,8 @@ draw twice, 90 times a second.
   The events are made in the browser by the generator of the example files, one a frame, before they are needed.
   Several can be there at once, so each carries its own clock. The background loops in the shader
   and costs no upload. The hum is a square wave that is up a tenth of the time, a blip for each
-  bunch. The crossing rate of 30 kHz (a 10 km ring) nine octaves down is a B♭; with music it holds the bass of the chord.
+  bunch. The crossing rate of 30 kHz (a 10 km ring) nine octaves down is a B♭. It stays on
+  that note whatever the music does, because the rate does not change.
 - **The flat page keeps up with the screen** (`src/vr/pace.js`): when frames come late, the picture behind the lens
   is made of fewer pixels, in steps from 100 % to 58 % of the width. Labels are drawn on top at full size. Only if
   that is not enough does the lens go. `?lens` turns all of this off.

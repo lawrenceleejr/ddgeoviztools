@@ -285,11 +285,8 @@ export class Music {
 
   compose() {
     if (this.next < this.ctx.currentTime) this.next = this.ctx.currentTime + 0.1; // slept through a bar
-    while (this.next < this.ctx.currentTime + AHEAD) { this.band.chord(this.next); this.basses = [...(this.basses ?? []).slice(-1), [this.next, this.band.low]]; this.next += BAR; }
+    while (this.next < this.ctx.currentTime + AHEAD) { this.band.chord(this.next); this.next += BAR; }
   }
-
-  /** The bass note that is heard, or slid to, now. */
-  get bass() { return this.basses?.findLast(([t]) => t + 1.6 < this.ctx.currentTime)?.[1]; }
 
   /** The same music as a buffer, to be listened to or measured. */
   async render(seconds, sampleRate = 32000) {
