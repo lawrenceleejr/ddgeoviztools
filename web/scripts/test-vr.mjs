@@ -66,7 +66,7 @@ function inPage() {
 
 const here = new AsyncLocalStorage(); // the browser of a test, and what it opened there
 
-async function open({ sw = 'block', route, full = !!shots, query = '?nolens', phone = false, motion = 'reduce' } = {}) {
+async function open({ sw = 'block', route, full = !!shots, query = '?nolens', phone = false, headset = true, motion = 'reduce' } = {}) {
   const { browser, contexts } = here.getStore();
   const context = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 400 } }), serviceWorkers: sw, reducedMotion: motion });
   const page = await context.newPage();
@@ -76,11 +76,13 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
   page.on('pageerror', (e) => page.errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
   if (route) await route(page);
-  await page.addInitScript({ path: IWER });
-  await page.addInitScript(() => {
-    window.xrd = new IWER.XRDevice(IWER.metaQuest3, {});
-    xrd.installRuntime({ forceInstall: true });
-  });
+  if (headset) {
+    await page.addInitScript({ path: IWER });
+    await page.addInitScript(() => {
+      window.xrd = new IWER.XRDevice(IWER.metaQuest3, {});
+      xrd.installRuntime({ forceInstall: true });
+    });
+  }
   // Software drawing is slow. This reaches reloads and embedded frames too, so
   // that no page a test opens by itself starves the others.
   if (!full) await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.25 }));
@@ -1540,7 +1542,7 @@ const tests = {
   },
 
   async 'a thumb works the sliders and buttons on a phone'() {
-    const page = await open({ phone: true });
+    const page = await open({ phone: true, headset: false });
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
     const at = (id) => page.evaluate((i) => { const e = document.getElementById(i); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, knob: b.left + 14 + ((e.value - e.min) / (e.max - e.min)) * (b.width - 28), value: Number(e.value) }; }, id);

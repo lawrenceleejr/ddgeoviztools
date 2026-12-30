@@ -270,7 +270,7 @@ class App {
       clearTimeout(this.needs);
       say.textContent = '';
       void say.offsetWidth; // so that it fades in again
-      say.textContent = 'To use VR mode, open this page in a VR headset.';
+      say.textContent = 'For VR, open this page in a VR headset.';
       this.needs = setTimeout(() => { say.textContent = ''; }, 5000);
     };
     if ($('noxr').hidden) { // a headset: its own shaders, too

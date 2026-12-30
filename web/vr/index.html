@@ -35,7 +35,7 @@
         <button id="explore">Explore MAIA</button>
         <button id="vr" hidden>Enter VR</button>
         <button id="ar" hidden>View in your room</button>
-        <button id="noxr" class="icon" aria-label="VR needs a headset" title="VR needs a headset" hidden><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><mask id="cut-out"><path fill="#fff" stroke="none" d="M0 0h24v24H0z" /><path stroke="#000" stroke-width="4.5" d="M3 21L21 3" /></mask><g mask="url(#cut-out)"><path d="M5.5 8h13a2 2 0 0 1 2 2v5.5a2 2 0 0 1-2 2h-2.4a2 2 0 0 1-1.6-.8l-1-1.4a1.9 1.9 0 0 0-3 0l-1 1.4a2 2 0 0 1-1.6.8H5.5a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM6.5 8c.8-2.3 2.7-3.4 5.5-3.4s4.7 1.1 5.5 3.4" /></g><path d="M4 20L20 4" /></svg></button>
+        <button id="noxr" class="icon" aria-label="VR needs a headset" title="VR needs a headset" hidden><svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><mask id="cut-out"><path fill="#fff" stroke="none" d="M0 0h24v24H0z" /><path stroke="#000" stroke-width="3.6" d="M4.5 20.5l15-17" /></mask><g mask="url(#cut-out)"><path d="M4.5 7.5h15a2.2 2.2 0 0 1 2.2 2.2v5.6a2.2 2.2 0 0 1-2.2 2.2h-3.3a2.2 2.2 0 0 1-1.7-.8l-1-1.2a2 2 0 0 0-3 0l-1 1.2a2.2 2.2 0 0 1-1.7.8H4.5a2.2 2.2 0 0 1-2.2-2.2V9.7a2.2 2.2 0 0 1 2.2-2.2z" /><circle cx="7.3" cy="12" r="1.9" /><circle cx="16.7" cy="12" r="1.9" /></g><path d="M4.5 20.5l15-17" /></svg></button>
       </p>
       <p class="press"><label for="physics">Press <svg width="13" height="14" viewBox="0 0 13 14" role="img" aria-label="play"><path d="M1 0.5v13l11-6.5z" /></svg> to start a physics run.</label></p>
       <p id="needs" role="status"></p>
@@ -68,8 +68,8 @@
     <footer>
       <div class="event">
         <button id="prev" class="key" aria-label="Previous event" title="Previous event (←)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5" /></svg></button>
-        <p><span id="event"></span><span id="source"></span></p>
         <button id="next" class="key" aria-label="Next event" title="Next event (→)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5" /></svg></button>
+        <p><span id="event"></span><span id="source"></span></p>
         <button id="physics" class="key" aria-label="Start a physics run" title="Start a physics run"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M8 5.5v13l11-6.5z" /></svg></button>
       </div>
       <label class="cut">Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
