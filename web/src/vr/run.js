@@ -36,15 +36,15 @@ const lost = (from, to) => (e) => { const eta = any(-0.6, 0.6); const a = any(0,
 
 /** name, symbol, cross section in fb, and what is drawn for it: [process in quanta.js, how, how many]. */
 export const SEEN = [
-  ['Z boson', 'Z', 3900, [['WW>Z>qq', Zqq, 4], ['WW>Z>mumu', Zmumu, 1]]],
-  ['Higgs boson', 'H', 865, [['WW>H>bb', Hbb, 2], ['WW>H>aa', Haa, 1]]],
-  ['Two muons', 'mu mu', 436, [['mumu>mumu', mumu, 2]]],
-  ['Two W bosons', 'W W', 429, [['WW>WW>munuqq', WW, 2]]],
+  ['Z Boson', 'Z', 3900, [['WW>Z>qq', Zqq, 4], ['WW>Z>mumu', Zmumu, 1]]],
+  ['Higgs Boson', 'H', 865, [['WW>H>bb', Hbb, 2], ['WW>H>aa', Haa, 1]]],
+  ['Two Muons', 'mu mu', 436, [['mumu>mumu', mumu, 2]]],
+  ['Two W Bosons', 'W W', 429, [['WW>WW>munuqq', WW, 2]]],
   ['Two W and a Z', 'W W Z', 34, [['WW>WWZ', WWZ, 1]]],
-  ['Top quark pair', 't tbar', 17.4, [['WW>tt', tt, 1]]],
-  ['Two Higgs bosons', 'H H', 3.25, [['WW>HH>bbbb', HH, 1]]],
-  ['Wino-like WIMP', 'W~', 2.19, [['mumu>wino', lost(60, 135), 1]]],
-  ['Higgsino-like WIMP', 'H~', 1.19, [['mumu>higgsino', lost(18, 45), 1]]],
+  ['Top Quark Pair', 't tbar', 17.4, [['WW>tt', tt, 1]]],
+  ['Two Higgs Bosons', 'H H', 3.25, [['WW>HH>bbbb', HH, 1]]],
+  ['Wino-Like WIMP', 'W~', 2.19, [['mumu>wino', lost(60, 135), 1]]],
+  ['Higgsino-Like WIMP', 'H~', 1.19, [['mumu>higgsino', lost(18, 45), 1]]],
 ].map(([name, symbol, fb, made]) => ({ name, symbol, fb, made, every: 1 / (fb * LUMINOSITY) }));
 for (const s of SEEN.slice(7)) Object.assign(s, { hypothetical: true, note: 'It is dashed, as the detector does not see it.' });
 /** How often a process comes, in words. */
@@ -244,7 +244,7 @@ export class Run {
     if (app.renderer.xr.isPresenting) { app.panel.tellRun(); return; }
     const seen = SEEN[kind];
     const process = this.view && PROCESSES[this.view.event.process];
-    $('r-head').textContent = process ? process.name : 'The beams collide';
+    $('r-head').textContent = process ? process.name : 'The Beams Collide';
     $('r-formula').innerHTML = process ? formula(process.formula) : '';
     $('r-note').textContent = seen ? `${often(seen)} ${seen.note ?? ''}` : 'Most crossings leave nothing but background.';
     this.said = null;

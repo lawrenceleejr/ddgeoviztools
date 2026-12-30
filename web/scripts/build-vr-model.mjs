@@ -45,15 +45,15 @@ const TAU = Math.PI * 2;
 
 // Hue follows the Blender palette, held back so the event carries the colour.
 const GROUPS = [
-  { id: 'beampipe', label: 'Beam pipe', rgb: [196, 198, 202] },
+  { id: 'beampipe', label: 'Beam Pipe', rgb: [196, 198, 202] },
   { id: 'nozzle', label: 'Nozzles', rgb: [156, 160, 166] },
   { id: 'vertex', label: 'Vertex', rgb: [128, 152, 190] },
-  { id: 'inner', label: 'Inner tracker', rgb: [116, 140, 172] },
-  { id: 'outer', label: 'Outer tracker', rgb: [104, 126, 156] },
+  { id: 'inner', label: 'Inner Tracker', rgb: [116, 140, 172] },
+  { id: 'outer', label: 'Outer Tracker', rgb: [104, 126, 156] },
   { id: 'solenoid', label: 'Solenoid', rgb: [160, 158, 156] },
   { id: 'ecal', label: 'ECal', rgb: [134, 164, 152] },
   { id: 'hcal', label: 'HCal', rgb: [158, 142, 120] },
-  { id: 'yoke', label: 'Muon detector', rgb: [112, 110, 110] },
+  { id: 'yoke', label: 'Muon Detector', rgb: [112, 110, 110] },
 ];
 const G = Object.fromEntries(GROUPS.map((g, i) => [g.id, i]));
 const COPPER = [178, 126, 96];

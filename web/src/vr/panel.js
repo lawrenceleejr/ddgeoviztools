@@ -288,7 +288,7 @@ export class Panel extends Group {
   drawInside(c, text, button, rule) {
     const { app } = this;
     const { name, formula, text: words } = app.inside.quanta.process;
-    text(app.run.on ? 'Physics run, paused' : `Event ${app.eventIndex + 1} of ${app.events.length}`, L, 58, { size: 17, color: DIM });
+    text(app.run.on ? 'Physics Run, Paused' : `Event ${app.eventIndex + 1} of ${app.events.length}`, L, 58, { size: 17, color: DIM });
     let y = this.wrap(c, text, name, 108, 42, { size: 34, weight: 500 });
     c.fillStyle = INK;
     c.textAlign = 'left';
@@ -307,12 +307,12 @@ export class Panel extends Group {
   /** During a physics run: what has just been seen, and a button for each kind of event. */
   drawRun(c, text, button, rule, [cutRow, scaleRow, key]) {
     const { run } = this.app;
-    text(run.playing ? 'Physics run' : 'Physics run, paused', L, 58, { size: 17, color: DIM });
+    text(run.playing ? 'Physics Run' : 'Physics Run, Paused', L, 58, { size: 17, color: DIM });
     text('in real time', W - L, 58, { size: 15, color: DIM, align: 'right' });
     this.live.visible = true;
     this.tellRun();
     rule(216);
-    text('Show one', L, 252, { size: 16, color: DIM });
+    text('Show One', L, 252, { size: 16, color: DIM });
     const rows = Math.ceil(SEEN.length / 2);
     SEEN.forEach(({ name }, i) => button(`see${i}`, name, L + Math.floor(i / rows) * 250, 292 + (i % rows) * 42, () => run.show(i, true), { w: 212 }));
     rule(492);
@@ -336,7 +336,7 @@ export class Panel extends Group {
     c.textAlign = 'left';
     const say = (s, y, size, color, weight = 400) => { c.font = `${weight} ${size}px ${SANS}`; c.fillStyle = color; c.fillText(s, 0, y, LIVE[0]); };
     const process = view && PROCESSES[view.event.process];
-    say(process?.name ?? 'The beams collide', 30, 29, INK, 500);
+    say(process?.name ?? 'The Beams Collide', 30, 29, INK, 500);
     if (process) {
       c.fillStyle = INK;
       drawFormula(c, process.formula, 0, 68, 25);

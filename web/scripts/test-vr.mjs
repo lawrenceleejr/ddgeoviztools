@@ -319,7 +319,7 @@ const tests = {
     const [bit, back] = await page.evaluate(() => [run(0.32, -100), run(4)]);
     check(!bit.going && bit.pressed > 0.15 && bit.d < 0.055 && back.pressed < 0.01 && Math.abs(back.d - 0.06) < 0.002, `a little: ${JSON.stringify([bit, back])}`);
     const hard = await page.evaluate(() => { run(1.6, -100); return run(3); });
-    check(hard.on && !hard.going && hard.shown && hard.veil === 0 && hard.d > 3 && hard.head === 'Two Higgs bosons' && !hard.ring, `through: ${JSON.stringify(hard)}`);
+    check(hard.on && !hard.going && hard.shown && hard.veil === 0 && hard.d > 3 && hard.head === 'Two Higgs Bosons' && !hard.ring, `through: ${JSON.stringify(hard)}`);
     // The buttons go through the events, and it is drawn.
     const next = await page.evaluate(() => { app.stepEvent(2); const r = run(4); r.names = app.inside.quanta.names.list.filter((l) => l.show > 0.9).length; return r; });
     // The sentences come when asked for, and the diagram makes room.
@@ -332,7 +332,7 @@ const tests = {
       return out;
     });
     check(words[0][0] === 0 && words[1][0] > 40 && words[1][1] === 'Less' && words[1][2] < words[0][2] - 40 && words[2].join() === words[0].join() && words[0][1] === 'More info', `words: ${JSON.stringify(words)}`);
-    check(next.head === 'A Higgs boson to two photons' && next.names >= 9, `next: ${JSON.stringify(next)}`);
+    check(next.head === 'A Higgs Boson to Two Photons' && next.names >= 9, `next: ${JSON.stringify(next)}`);
     const seen = await page.evaluate(() => {
       const read = () => { app.draw(false); const c = document.createElement('canvas'); c.width = innerWidth; c.height = innerHeight; const g = c.getContext('2d'); g.drawImage(app.renderer.domElement, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
       const a = read();
@@ -568,7 +568,7 @@ const tests = {
       if (runs.size < 11) out.push(`a physics run has ${[...runs]}`);
       for (const p of [...names, ...runs, '']) {
         quanta.set(p);
-        if (p && quanta.process.name === 'Two muons meet') out.push(`unknown: ${p}`);
+        if (p && quanta.process.name === 'Two Muons Meet') out.push(`unknown: ${p}`);
         const at = {};
         for (const l of quanta.legs) for (const [v, sign, open] of [[l.from, -1, l.in], [l.to, 1, l.out || l.ball]]) {
           if (open) continue;
@@ -680,7 +680,7 @@ const tests = {
     near(r.crossings, 3612e4, 6e4, 'crossings');
     check(r.most >= 1 && r.most < 9, `${r.most} events at once`);
     check(r.fizzle === 'true,true' && r.paused === 'false,false,false,1,true', `paused: ${r.fizzle} then ${r.paused}`);
-    check(r.wimp === '1,true,true,true,true,true' && r.axis === 'hypothetical' && r.under, `a WIMP: ${r.wimp} ${r.axis} ${r.under}`);
+    check(r.wimp === '1,true,true,true,true,true' && r.axis === 'Hypothetical' && r.under, `a WIMP: ${r.wimp} ${r.axis} ${r.under}`);
     check(r.again && r.over === 'false,0,false,1,true,true,', `the end: ${JSON.stringify(r)}`);
     clean(page);
     return r.counts.join(' ');
@@ -1981,7 +1981,7 @@ const tests = {
       check(seen.b[0] >= 0 && seen.b[1] >= 0 && seen.b[2] <= seen.w + 0.5 && seen.b[3] <= seen.h + 0.5, `options off the screen: ${JSON.stringify(seen)}`);
       check(seen.off && seen.focus === 'close', 'the detector did not make room, or focus was left behind');
       await press('#events tr:nth-child(3) button');
-      check(await get(() => app.eventIndex === 2 && /Two photons/.test(document.getElementById('event').textContent)), 'event list');
+      check(await get(() => app.eventIndex === 2 && /Two Photons/.test(document.getElementById('event').textContent)), 'event list');
       await press('#cuts button:nth-child(4)');
       check(await get(() => app.cut === 135 && document.getElementById('cut').value === '135'), 'cutaway');
       await press('#parts label:nth-child(8)');
