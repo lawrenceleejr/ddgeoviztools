@@ -546,6 +546,15 @@ const tests = {
       const names = app.events.map((e) => e.view.event.process);
       // The formula is set as mathematics, in its font, and fits.
       if (!document.fonts.check('20px "STIX Two Math"', '𝜇')) out.push('no font for the formulas');
+      // Bars and tildes are close to their letters, for the browser has no say in it.
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '1000px "STIX Two Math"';
+      ['𝑏', '𝑡', '𝑞', '𝑓', '𝜈', '𝑊', '𝐻'].forEach((letter, i) => {
+        const [a, b] = [letter, String.fromCharCode(0xe000 + i)].map((s) => c.measureText(s));
+        const more = b.actualBoundingBoxAscent - a.actualBoundingBoxAscent;
+        if (Math.abs(a.width - b.width) > 1 || Math.abs(more - (i < 5 ? 100 : 154)) > 4) out.push(`accent on ${letter}: ${more}`);
+      });
+      if (document.querySelectorAll('#r-chart math').length !== 9 || document.querySelector('#r-chart mover')) out.push('names in the histogram');
       app.inside.enter();
       names.forEach((_, i) => {
         app.stepEvent(i - app.eventIndex);

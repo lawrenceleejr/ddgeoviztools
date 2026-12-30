@@ -328,11 +328,3 @@
   src: url('inter-tight-700-italic-maia.woff2') format('woff2');
   unicode-range: U+41, U+49, U+4D;
 }
-/* STIX Two Math, cut down to the signs of the diagrams (OFL: stix-two-math-OFL.txt). */
-@font-face {
-  font-family: 'STIX Two Math';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url('stix-two-math-maia.woff2') format('woff2');
-}
