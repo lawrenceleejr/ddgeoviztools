@@ -664,8 +664,8 @@ const tests = {
       out.axis = [...document.querySelectorAll('#r-chart .maybe')].map((e) => e.textContent).join();
       // The bracket is under the two names that are hypothetical, and over the word.
       app.options.toggle(true);
-      const at = (q) => document.querySelector(q).getBoundingClientRect();
-      const [w, h, svg, all] = [at('#r-chart button:nth-of-type(8)'), at('#r-chart button:nth-of-type(9)'), at('#r-chart .maybe svg'), at('#r-chart .maybe')];
+      const box = (q) => document.querySelector(q).getBoundingClientRect();
+      const [w, h, svg, all] = [box('#r-chart button:nth-of-type(8)'), box('#r-chart button:nth-of-type(9)'), box('#r-chart .maybe svg'), box('#r-chart .maybe')];
       out.under = svg.top >= w.bottom - 1 && svg.left >= w.left - 1 && svg.right <= h.right + 1 && svg.width > 0.7 * (h.right - w.left) && all.bottom - svg.bottom >= 13;
       app.options.toggle(false);
       app.run.play(); go(1); out.again = app.bib.visible;
