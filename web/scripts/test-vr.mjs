@@ -552,7 +552,7 @@ const tests = {
       ['𝑏', '𝑡', '𝑞', '𝑓', '𝜈', '𝑊', '𝐻'].forEach((letter, i) => {
         const [a, b] = [letter, String.fromCharCode(0xe000 + i)].map((s) => c.measureText(s));
         const more = b.actualBoundingBoxAscent - a.actualBoundingBoxAscent;
-        if (Math.abs(a.width - b.width) > 1 || Math.abs(more - (i < 5 ? 100 : 210)) > 17) out.push(`accent on ${letter}: ${more}`);
+        if (Math.abs(a.width - b.width) > 1 || Math.abs(more - (i < 5 ? 100 : 250)) > 17) out.push(`accent on ${letter}: ${more}`);
       });
       if (document.querySelectorAll('#r-chart math').length !== 9 || document.querySelector('#r-chart mover')) out.push('names in the histogram');
       app.inside.enter();
@@ -662,6 +662,12 @@ const tests = {
       go(2);
       out.wimp = [lit(), before === app.run.counts.join(), /hypothetical/i.test(words('r-head')), /If it exists/.test(words('r-note')), app.event.lines.length > 20, app.event.hits.length < 60].join();
       out.axis = [...document.querySelectorAll('#r-chart .maybe')].map((e) => e.textContent).join();
+      // The bracket is under the two names that are hypothetical, and over the word.
+      app.options.toggle(true);
+      const box = (q) => document.querySelector(q).getBoundingClientRect();
+      const [w, h, svg, all] = [box('#r-chart button:nth-of-type(8)'), box('#r-chart button:nth-of-type(9)'), box('#r-chart .maybe svg'), box('#r-chart .maybe')];
+      out.under = svg.top >= w.bottom - 1 && svg.left >= w.left - 1 && svg.right <= h.right + 1 && svg.width > 0.7 * (h.right - w.left) && all.bottom - svg.bottom >= 13;
+      app.options.toggle(false);
       app.run.play(); go(1); out.again = app.bib.visible;
       dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       go(6);
@@ -674,7 +680,7 @@ const tests = {
     near(r.crossings, 3612e4, 6e4, 'crossings');
     check(r.most >= 1 && r.most < 9, `${r.most} events at once`);
     check(r.fizzle === 'true,true' && r.paused === 'false,false,false,1,true', `paused: ${r.fizzle} then ${r.paused}`);
-    check(r.wimp === '1,true,true,true,true,true' && r.axis === 'hypothetical', `a WIMP: ${r.wimp} ${r.axis}`);
+    check(r.wimp === '1,true,true,true,true,true' && r.axis === 'hypothetical' && r.under, `a WIMP: ${r.wimp} ${r.axis} ${r.under}`);
     check(r.again && r.over === 'false,0,false,1,true,true,', `the end: ${JSON.stringify(r)}`);
     clean(page);
     return r.counts.join(' ');

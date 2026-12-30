@@ -19,6 +19,17 @@ const MONO = '"IBM Plex Mono", monospace';
 export const short = (n) => (n < 1e4 ? String(n) : n < 1e6 ? `${Math.floor(n / 1e3)}k` : `${(Math.floor(n / 1e5) / 10).toFixed(1)}M`);
 const ticks = ['1', '10', '100', '1000', '10k', '100k', '1.0M', '10M', '100M'];
 
+/** A curly bracket that lies on its side and points down, `w` wide and `h` high, as an outline:
+ *  thin at the ends and the tip and `t` thick between, as if made with a pen. */
+export function brace(w, h, t) {
+  const [c, m, r] = [w / 2, h * 0.46, h * 1.25];
+  const [low, up] = [m + t / 2, m - t / 2];
+  return `M0 0C${0.04 * r} ${0.75 * low} ${0.35 * r} ${low} ${r} ${low}H${c - r}C${c - 0.4 * r} ${low} ${c - 0.08 * r} ${m + 0.35 * (h - m)} ${c} ${h}`
+    + `C${c + 0.08 * r} ${m + 0.35 * (h - m)} ${c + 0.4 * r} ${low} ${c + r} ${low}H${w - r}C${w - 0.35 * r} ${low} ${w - 0.04 * r} ${0.75 * low} ${w} 0`
+    + `C${w - 0.12 * r} ${0.6 * up} ${w - 0.45 * r} ${up} ${w - r} ${up}H${c + r}C${c + 0.3 * r} ${up} ${c + 0.06 * r} ${m} ${c} ${m + 0.4 * (h - m)}`
+    + `C${c - 0.06 * r} ${m} ${c - 0.3 * r} ${up} ${c - r} ${up}H${r}C${0.45 * r} ${up} ${0.12 * r} ${0.6 * up} 0 0Z`;
+}
+
 /** The highest value that has to fit, as a power of ten. It moves softly. */
 class Scale {
   top = FEWEST + 0.3;
@@ -47,7 +58,7 @@ export class Columns {
       return { e, bar, number, name };
     });
     this.root = root;
-    root.append(make('div', { className: 'lines' }, ...this.lines.map((l) => l.e)), ...this.bars.map((b) => b.e), make('span', { className: 'maybe', textContent: 'hypothetical', style: `width:calc((100% - 34px) * ${kinds.filter((k) => k.hypothetical).length / kinds.length})` }));
+    root.append(make('div', { className: 'lines' }, ...this.lines.map((l) => l.e)), ...this.bars.map((b) => b.e), make('span', { className: 'maybe', innerHTML: `<svg viewBox="0 0 60 8" aria-hidden="true"><path d="${brace(60, 8, 1.3)}" /></svg>hypothetical`, style: `width:calc((100% - 34px) * ${kinds.filter((k) => k.hypothetical).length / kinds.length})` }));
   }
 
   update(counts, now, dt) {
@@ -78,8 +89,8 @@ export class Columns {
 // ── in a headset ───────────────────────────────────────────────────────────
 
 const M = 0.0017; // metres per unit: a little over a metre wide
-const [W, H] = [640, 430];
-const [X0, Y0, TALL] = [66, 60, 290]; // where the bars begin, from the lower left corner, and how high they can be
+const [W, H] = [640, 442];
+const [X0, Y0, TALL] = [66, 72, 290]; // where the bars begin, from the lower left corner, and how high they can be
 const GLYPHS = '0123456789.,kM crossings';
 
 /** Letters of one width from one texture. Changing them uploads a few numbers and no picture. */
@@ -163,7 +174,12 @@ export class Chart extends Group {
     c.fillStyle = DIM;
     c.font = '400 14px Inter, sans-serif';
     c.textAlign = 'center';
-    c.fillText('hypothetical', X0 + ((maybe + kinds.length) / 2) * this.wide, H - Y0 + 51);
+    c.fillText('hypothetical', X0 + ((maybe + kinds.length) / 2) * this.wide, H - Y0 + 65);
+    const across = (kinds.length - maybe) * this.wide - 22;
+    c.save();
+    c.translate(W - 11 - across, H - Y0 + 38);
+    c.fill(new Path2D(brace(across, 12, 2)));
+    c.restore();
     c.fillRect(X0, H - Y0, W - X0, 1);
     const map = new CanvasTexture(canvas);
     map.colorSpace = 'srgb';
