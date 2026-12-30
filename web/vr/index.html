@@ -36,6 +36,7 @@
         <button id="vr" hidden>Enter VR</button>
         <button id="ar" hidden>View in your room</button>
       </p>
+      <p class="press"><label for="physics">Press <svg width="13" height="14" viewBox="0 0 13 14" role="img" aria-label="play"><path d="M1 0.5v13l11-6.5z" /></svg> to start a physics run.</label></p>
       <p id="noxr" hidden>For VR, open this page in a VR headset.</p>
       <p id="session"></p>
     </header>
@@ -69,7 +70,6 @@
         <p><span id="event"></span><span id="source"></span></p>
         <button id="next" class="key" aria-label="Next event" title="Next event (→)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5" /></svg></button>
         <button id="physics" class="key" aria-label="Start a physics run" title="Start a physics run"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M8 5.5v13l11-6.5z" /></svg></button>
-        <label for="physics" class="press">Press play to start a physics run</label>
       </div>
       <label class="cut">Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
       <div class="icons">
