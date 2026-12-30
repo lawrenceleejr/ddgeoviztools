@@ -589,7 +589,7 @@ make the event. **Options → Look from → Inside the collision** goes there to
 pulling back out returns to the detector. In a headset the X button goes there and back,
 and the diagram can be moved, turned and scaled like the detector.
 
-**Start a physics run** and the beams keep colliding, in real time: the beam-induced
+**Press ▶** next to the events to start a physics run. The beams keep colliding, in real time: the beam-induced
 background sparkles, soft collisions come and go, and the processes of interest arrive by
 chance at the rates of [arXiv:2508.06239](https://arxiv.org/abs/2508.06239) for 10 TeV, a
 Z boson about every second, a (hypothetical) wino-like WIMP about every 38 minutes. Pause it

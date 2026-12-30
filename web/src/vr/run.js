@@ -130,7 +130,10 @@ export class Run {
     if (!this.on || on === this.playing || (on && this.app.inside.on)) return;
     this.playing = on;
     if (on) { this.since = this.clock; this.until = 1e9; } else { this.until = this.clock; this.keep(); }
-    $('r-play').textContent = on ? 'Pause' : 'Resume';
+    const b = $('r-play');
+    b.setAttribute('aria-pressed', on);
+    b.setAttribute('aria-label', on ? 'Pause the run' : 'Resume the run');
+    b.title = on ? 'Pause (space)' : 'Resume (space)';
     this.app.changed();
   }
 
