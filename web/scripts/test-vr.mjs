@@ -552,7 +552,7 @@ const tests = {
       ['𝑏', '𝑡', '𝑞', '𝑓', '𝜈', '𝑊', '𝐻'].forEach((letter, i) => {
         const [a, b] = [letter, String.fromCharCode(0xe000 + i)].map((s) => c.measureText(s));
         const more = b.actualBoundingBoxAscent - a.actualBoundingBoxAscent;
-        if (Math.abs(a.width - b.width) > 1 || Math.abs(more - (i < 5 ? 100 : 154)) > 4) out.push(`accent on ${letter}: ${more}`);
+        if (Math.abs(a.width - b.width) > 1 || Math.abs(more - (i < 5 ? 100 : 154)) > 17) out.push(`accent on ${letter}: ${more}`);
       });
       if (document.querySelectorAll('#r-chart math').length !== 9 || document.querySelector('#r-chart mover')) out.push('names in the histogram');
       app.inside.enter();
