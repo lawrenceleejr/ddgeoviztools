@@ -33,7 +33,6 @@
       <p id="error" role="alert"></p>
       <p class="enter">
         <button id="explore">Explore MAIA</button>
-        <button id="physics">Start a physics run</button>
         <button id="vr" hidden>Enter VR</button>
         <button id="ar" hidden>View in your room</button>
       </p>
@@ -54,7 +53,7 @@
       <p id="r-formula"></p>
       <p id="r-note"></p>
       <p id="r-clock"><span id="r-crossings">0</span> bunch crossings</p>
-      <p class="row"><button id="r-play" class="key">Pause</button><button id="r-graph" class="key">Histogram</button><button id="r-end">End run</button></p>
+      <p class="row"><button id="r-play" class="key" aria-label="Pause the run" aria-pressed="true" title="Pause (space)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path class="on thick" d="M9 6v12M15 6v12" /><path class="off solid" d="M8 5.5v13l11-6.5z" /></svg></button><button id="r-end" class="key" aria-label="End the run" title="End the run (Esc)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M6.5 6.5h11v11h-11z" /></svg></button><button id="r-graph" class="key" aria-label="Histogram" title="Histogram"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path class="thick" d="M4 19.5h16M7 15.5v-10M12 15.5v-6M17 15.5v-2.5" /></svg></button></p>
     </section>
     <section id="inside" aria-label="Inside the collision" hidden>
       <div aria-live="polite">
@@ -69,6 +68,7 @@
         <button id="prev" class="key" aria-label="Previous event" title="Previous event (←)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5" /></svg></button>
         <p><span id="event"></span><span id="source"></span></p>
         <button id="next" class="key" aria-label="Next event" title="Next event (→)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5" /></svg></button>
+        <button id="physics" class="key" aria-label="Start a physics run" title="Start a physics run"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M8 5.5v13l11-6.5z" /></svg></button>
       </div>
       <label class="cut">Cutaway <input id="cut" type="range" min="0" max="180" step="15" value="90" /> <output id="cutval" for="cut">90°</output></label>
       <div class="icons">

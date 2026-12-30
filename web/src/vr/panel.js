@@ -24,6 +24,7 @@ const DIM = '#8f877f';
 const SANS = 'Inter, sans-serif';
 const MONO = '"IBM Plex Mono", monospace';
 
+const [PLAY, PAUSE, STOP] = ['M8 5.5v13l11-6.5z', 'M9 6v12M15 6v12', 'M6.5 6.5h11v11h-11z'];
 const LIVE = [W - 2 * L, 128]; // what a physics run is showing
 const REST = 0.4; // opacity of the bar when nobody points at it
 
@@ -160,6 +161,19 @@ export class Panel extends Group {
       text(s, box ? x + (w - tw) / 2 : x + (swatch ? 26 : 0), y, { color: on ? INK : DIM, size: 21, weight: 500 });
       this.targets.push({ id, x: left, y: y - 31, w: wide, h: 48, run, mark });
     };
+    const key = (id, d, x, y, run) => { // a button with a sign on it
+      button(id, '', x, y, run, { box: true, w: 46 });
+      c.save();
+      c.translate(x + 23 - 15, y - 7 - 15);
+      c.scale(1.25, 1.25);
+      c.fillStyle = c.strokeStyle = INK;
+      c.lineWidth = d === PAUSE ? 2.5 : 1.5;
+      c.lineCap = c.lineJoin = 'round';
+      const path = new Path2D(d);
+      if (d !== PAUSE) c.fill(path);
+      c.stroke(path);
+      c.restore();
+    };
     const rule = (y) => { c.fillStyle = 'rgba(255,244,230,0.12)'; c.fillRect(L, y, W - 2 * L, 1); };
 
     if (app.tour?.on) { this.live.visible = false; this.drawTour(c, text, button, rule); return; }
@@ -181,7 +195,7 @@ export class Panel extends Group {
       ['table', 'Table-top 1:10', app.scaleName === 'table', () => app.place('table')],
       ['micro', 'Collision', false, () => app.inside.immerse.toggle(true)],
     ]);
-    if (app.run?.on) { this.drawRun(c, text, button, rule, [cutRow, scaleRow]); return; }
+    if (app.run?.on) { this.drawRun(c, text, button, rule, [cutRow, scaleRow, key]); return; }
     const ev = app.event;
     if (ev) {
       text(`Event ${app.eventIndex + 1} of ${app.events.length}`, L, 60, { size: 28, weight: 500 });
@@ -201,7 +215,7 @@ export class Panel extends Group {
       }
       button('prev', '‹', L, 172, () => app.stepEvent(-1), { box: true, w: 46 });
       button('next', '›', L + 54, 172, () => app.stepEvent(1), { box: true, w: 46 });
-      button('physics', 'Start a physics run', L + 118, 172, () => app.run.start(), { box: true, w: 212 });
+      key('physics', PLAY, L + 108, 172, () => app.run.start()); // a physics run
       button('tour', 'Explore MAIA', W - L - 150, 172, () => app.tour.start(), { box: true, w: 150 });
     } else {
       text('No event loaded', L, 60, { size: 28, weight: 500, color: DIM });
@@ -291,7 +305,7 @@ export class Panel extends Group {
   }
 
   /** During a physics run: what has just been seen, and a button for each kind of event. */
-  drawRun(c, text, button, rule, [cutRow, scaleRow]) {
+  drawRun(c, text, button, rule, [cutRow, scaleRow, key]) {
     const { run } = this.app;
     text(run.playing ? 'Physics run' : 'Physics run, paused', L, 58, { size: 17, color: DIM });
     text('in real time', W - L, 58, { size: 15, color: DIM, align: 'right' });
@@ -305,9 +319,9 @@ export class Panel extends Group {
     cutRow(530);
     scaleRow(574);
     const y = FOOT - 60;
-    button('pause', run.playing ? 'Pause' : 'Resume', L, y, () => run.play(), { box: true, w: 116 });
-    button('chart', 'Histogram', L + 126, y, () => this.app.toggleChart(), { box: true, w: 136, lit: run.chart.visible });
-    button('over', 'End run', L + 272, y, () => run.end(), { box: true, w: 112 });
+    key('pause', run.playing ? PAUSE : PLAY, L, y, () => run.play());
+    key('over', STOP, L + 54, y, () => run.end());
+    button('chart', 'Histogram', L + 108, y, () => this.app.toggleChart(), { box: true, w: 136, lit: run.chart.visible });
     this.foot(text, button, () => {});
     this.finish();
   }

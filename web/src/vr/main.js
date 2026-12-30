@@ -1037,7 +1037,7 @@ class App {
     this.stood = now;
     const { foley } = this.music;
     if (!foley) return;
-    foley.hum(this.run.playing);
+    foley.hum(this.run.playing, this.music.bass);
     const own = !!this.glide || this.gliding; // its last step counts
     this.gliding = !!this.glide;
     const servo = own && !calm.matches ? (zoom + Math.min(turn, 2 * Math.PI - turn) + tilt) / dt : 0;
@@ -1298,7 +1298,7 @@ class App {
     else if (calm.matches && this.colliding && !wait) this.collide(); // otherwise when the beams meet
     const ev = this.event;
     $('event').textContent = ev ? ev.title || this.eventName : 'No event loaded';
-    $('source').replaceChildren(...(ev ? [`${ev.title ? this.eventName : 'event'} ${this.eventIndex + 1} of ${this.events.length} · ${ev.tracks} tracks`,
+    $('source').replaceChildren(...(ev ? [Object.assign(document.createElement('span'), { className: 'whose', textContent: `${ev.title ? this.eventName : 'event'} ` }), `${this.eventIndex + 1} of ${this.events.length} · ${ev.tracks} tracks`,
       Object.assign(document.createElement('span'), { className: 'hits', textContent: ` · ${ev.hits.length} hits` }), ` · ${ev.energy.toFixed(0)} GeV`] : []));
     this.changed();
   }
