@@ -1,4 +1,4 @@
-**See MAIA in 3D: <https://lawrenceleejr.github.io/ddgeoviztools/vr/>** (laptop, phone or VR headset)
+**See MAIA in 3D: <https://maia.muoncollider.us/vr/>** (laptop, phone or VR headset)
 
 # ddgeoviztools
 
@@ -588,6 +588,14 @@ collision itself, at 10⁻¹⁸ m: an animated Feynman diagram in 3D of one proc
 make the event. **Options → Look from → Inside the collision** goes there too, and
 pulling back out returns to the detector. In a headset the X button goes there and back,
 and the diagram can be moved, turned and scaled like the detector.
+
+**Start a physics run** and the beams keep colliding, in real time: the beam-induced
+background sparkles, soft collisions come and go, and the processes of interest arrive by
+chance at the rates of [arXiv:2508.06239](https://arxiv.org/abs/2508.06239) for 10 TeV, a
+Z boson about every second, a (hypothetical) wino-like WIMP about every 38 minutes. Pause it
+(or press Space) and the background dies away while the last event stays. The options show a
+histogram of all of them on a log scale; press a bar to see one of that kind without the
+wait. In a headset the histogram floats beside the detector and has a handle to move it by.
 
 The ten events are illustrations from a small generator (`npm run vr:events`),
 not simulation. To see your own, choose **Options → Open event files** before

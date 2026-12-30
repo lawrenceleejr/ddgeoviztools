@@ -20,6 +20,7 @@ class Hand {
     this.moved = false;
     this.menu = 0; // m, how far away the menu is that this hand moves, or 0
     this.at = new Vector3(); // where on the menu the ray holds it
+    this.what = null; // that menu, or the histogram
     this.ray = new Group();
     const line = new Mesh(new CylinderGeometry(0.0012, 0.0012, 1, 6).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x9a8f84 }));
     this.line = line;
@@ -62,9 +63,19 @@ export class Input {
     this.app.panel.setHover(null);
   }
 
+  /** The nearer of the things that the ray of a hand meets: { distance, target, bar, what }. */
+  meet(h) {
+    let best = null;
+    if (h.tracked) for (const what of this.app.menus) {
+      const hit = what.hit(h.origin, h.dir);
+      if (hit && !(best?.distance <= hit.distance)) { best = hit; best.what = what; }
+    }
+    return best;
+  }
+
   press(h) {
     if (!h) return;
-    const hit = h.tracked && this.app.panel.hit(h.origin, h.dir);
+    const hit = this.meet(h);
     if (hit?.target) hit.target.run();
     else if (hit) this.take(h);
     else { h.select = performance.now(); h.moved = false; }
@@ -72,12 +83,13 @@ export class Input {
 
   /** Take hold of the menu where the ray meets its bar, or any part without a button. */
   take(h) {
-    const hit = h.tracked && this.app.panel.hit(h.origin, h.dir);
+    const hit = this.meet(h);
     if (!hit) return false;
-    for (const o of this.hands) o.menu = 0;
+    h.what = hit.what;
+    for (const o of this.hands) if (o.what === h.what) o.menu = 0;
     h.menu = hit.distance;
     h.at.copy(h.origin).addScaledVector(h.dir, hit.distance);
-    this.app.panel.worldToLocal(h.at);
+    h.what.worldToLocal(h.at);
     return true;
   }
 
@@ -115,7 +127,7 @@ export class Input {
       if (source.gamepad) this.pad(h, source, dt);
     }
     this.point();
-    for (const h of this.hands) if (h.menu && h.tracked) app.carryPanel(h.origin, h.dir, h.menu, h.at);
+    for (const h of this.hands) if (h.menu && h.tracked) app.carryPanel(h.origin, h.dir, h.menu, h.at, h.what);
     this.drag();
   }
 
@@ -146,19 +158,19 @@ export class Input {
 
   point() {
     let hover = null;
-    let bar = false;
+    let bar = null;
     for (const h of this.hands) {
       if (!h.tracked) continue;
-      const hit = h.select || h.squeeze || h.menu ? null : this.app.panel.hit(h.origin, h.dir);
+      const hit = h.select || h.squeeze || h.menu ? null : this.meet(h);
       h.dot.visible = !!hit;
       if (hit) {
         hover = hit.target ?? hover;
-        bar ||= hit.bar;
+        if (hit.bar) bar = hit.what;
         h.dot.position.set(0, 0, -hit.distance);
       }
       h.line.scale.z = h.menu || (hit ? hit.distance : 0.25);
     }
-    this.app.panel.setBar(bar, this.hands.some((h) => h.menu));
+    for (const m of this.app.menus) m.setBar(bar === m, this.hands.some((h) => h.menu && h.what === m));
     this.app.panel.setHover(hover);
   }
 

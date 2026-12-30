@@ -28,8 +28,9 @@ export class Immerse {
 
   toggle(on = !(this.going ? this.going.into : this.on)) {
     const { app } = this;
-    if (on === (this.going ? this.going.into : this.on) || (on && !app.events.length)) return;
+    if (on === (this.going ? this.going.into : this.on) || (on && (!app.events.length || (app.run.on && !app.run.view)))) return;
     if (on && app.tour.on) app.tour.end();
+    if (on) app.run.play(false);
     if (on && app.music.playing) app.music.foley?.thud();
     // In a room of one's own there is nothing to go dark.
     if (app.roomy || app.calm.matches) { this.cross(on); this.going = null; } else this.going = { into: on, t: this.going ? DARK - Math.min(DARK, this.going.t) : 0, crossed: false };
@@ -47,7 +48,7 @@ export class Immerse {
     const { app, inside } = this;
     const { quanta } = inside;
     this.on = inside.on = on;
-    (on ? inside.scene : app.scene).add(app.rig, app.panel);
+    (on ? inside.scene : app.scene).add(app.rig, app.panel, app.run.chart);
     quanta.dome.visible = !on || !app.roomy;
     quanta.names.setFlat(!on);
     quanta.matrixAutoUpdate = !on;

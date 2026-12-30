@@ -119,6 +119,35 @@ export class Foley {
     if (!p) { for (const [o] of this.load.notes) o.stop(t + 0.5); this.load = null; }
   }
 
+  /** The machine during a physics run. Bunches that cross thirty thousand times a second
+   *  would whistle; eight octaves below that is a hum of 117 Hz. It winds up and down. */
+  hum(on) {
+    if (on === !!this.beam) return;
+    const { ctx } = this;
+    const t = ctx.currentTime;
+    if (on) {
+      const out = new GainNode(ctx, { gain: 0 });
+      out.connect(this.out);
+      out.gain.setTargetAtTime(0.038, t, 0.7);
+      // Two that are not quite in tune, so that it breathes.
+      const notes = [[1, 1], [1.004, 0.6], [2, 0.42], [3, 0.12]].map(([k, gain]) => {
+        const f = k * (3e4 / 2 ** 8);
+        const o = new OscillatorNode(ctx, { type: 'sine', frequency: f * 0.6 });
+        o.frequency.setTargetAtTime(f, t, 0.5);
+        o.connect(new GainNode(ctx, { gain })).connect(out);
+        o.start(t);
+        return [o, f];
+      });
+      this.beam = { out, notes };
+    } else {
+      const { out, notes } = this.beam;
+      out.gain.cancelScheduledValues(t);
+      out.gain.setTargetAtTime(0, t, 0.45);
+      for (const [o, f] of notes) { o.frequency.cancelScheduledValues(t); o.frequency.setTargetAtTime(f * 0.55, t, 0.6); o.stop(t + 3); }
+      this.beam = null;
+    }
+  }
+
   /** How fast the lens and the camera move now, 1 being brisk; call once a frame. */
   move(lens, camera, t = this.ctx.currentTime) {
     const dt = Math.min(0.1, Math.max(0, t - this.before));

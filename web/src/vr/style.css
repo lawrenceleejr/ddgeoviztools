@@ -211,7 +211,44 @@ math .under { padding-top: 0.07em; } /* room below the bar */
   #i-formula { font-size: 15px; margin-bottom: 2px; line-height: 1.4; }
   #i-text { font-size: 12px; line-height: 1.4; }
   }
-.embed #inside { display: none; }
+.embed #inside, .embed #run { display: none; }
+
+/* A physics run: what has just been seen. The histogram is in the options. */
+#run { position: fixed; z-index: 1; left: max(24px, env(safe-area-inset-left)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--foot, 48px) + 10px); width: min(360px, 34vw); text-shadow: 0 0 10px rgba(10, 8, 6, 0.55); }
+#run h2 { font-size: clamp(22px, 2.6vw, 32px); margin: 4px 0 8px; text-wrap: balance; }
+#run math, #r-chart math { font-family: 'STIX Two Math', math, serif; }
+#r-formula { font-size: 17px; line-height: 1.6; white-space: nowrap; }
+#r-note { font-size: 15px; margin-top: 4px; min-height: 45px; }
+#r-clock { font-size: 13px; color: #a89f96; }
+#r-clock span { font-family: 'IBM Plex Mono', monospace; }
+#r-clock sup, #r-counts sup { font-size: 0.75em; line-height: 0; }
+#run .row { margin-top: 10px; }
+#run .key { min-width: 76px; padding: 0 14px; margin: 0; }
+#run #r-end { margin: 0 0 0 8px; }
+.running .enter, .running #noxr, .running #session, .running .event, .inside #run { display: none; }
+#r-chart { position: relative; display: flex; margin: 10px 0 12px; padding: 0 0 14px 34px; }
+#r-chart .maybe { position: absolute; right: 0; bottom: 0; text-align: center; font-size: 11px; line-height: 14px; color: #c9c0b7; }
+#r-chart button { flex: 1 1 0; min-width: 0; margin: 0; padding: 0; text-decoration: none; }
+#r-chart .plot { position: relative; display: block; height: 172px; border-bottom: 1px solid rgba(255, 255, 255, 0.4); }
+/* A gap at each power of ten. */
+#r-chart i {
+  position: absolute; left: 14%; right: 14%; bottom: 0; background: linear-gradient(#e2bf8b, rgba(226, 191, 139, 0.6)); transition: background-color 0.3s;
+  -webkit-mask: linear-gradient(to top, #000 calc(var(--decade) - 1.5px), transparent 0) 0 calc(100% - var(--first)) / 100% var(--decade); mask: linear-gradient(to top, #000 calc(var(--decade) - 1.5px), transparent 0) 0 calc(100% - var(--first)) / 100% var(--decade);
+}
+#r-chart .now i { background: #fff1d8; }
+#r-chart b { position: absolute; left: -10px; right: -10px; bottom: 3px; font: 400 11px/1.2 'IBM Plex Mono', monospace; color: #c9c0b7; }
+#r-chart .now b { color: #fff; }
+#r-chart .name { display: block; font-size: 14px; line-height: 28px; white-space: nowrap; }
+#r-chart .lines { position: absolute; left: 0; width: 26px; bottom: 42px; }
+#r-chart .tick { position: absolute; right: 0; bottom: -7px; font: 400 10px/14px 'IBM Plex Mono', monospace; color: #a89f96; }
+@media (max-aspect-ratio: 1/1) { #run { right: 24px; width: auto; } #r-note { min-height: 0; } }
+@media (max-width: 700px) and (orientation: portrait) { #run { transition: opacity 0.2s, visibility 0.2s; } body.options #run { opacity: 0; visibility: hidden; } #r-chart .plot { height: 150px; } }
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  #run { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); width: 40vw; }
+  #run h2 { font-size: 19px; margin: 0 0 2px; }
+  #r-formula { font-size: 15px; line-height: 1.4; }
+  #r-note { font-size: 13px; min-height: 0; }
+}
 
 /* A small view inside another page. */
 #credit { display: none; }

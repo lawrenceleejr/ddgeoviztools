@@ -13,6 +13,7 @@ const LEAD = 0.6; // s that the beams take to arrive, from 9 m away
 // Time itself slows down towards the collision, so all that moves stays in step.
 const front = (t) => (t < 0 ? SPEED * t - 15 * t * t : SPEED * t);
 const BEND = 0.045; // rad, the most that a track turns from one point to the next
+const DASH = 0.24; // m, a dash and its gap
 const CUBE_1GEV = 0.055; // edge of a 1 GeV hit, m
 
 const rgb = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
@@ -39,6 +40,16 @@ export function parseEvent(json) {
     if (p?.charge || !isPoint(p?.vertex) || !isPoint(p?.end_vertex)) continue;
     const pts = [m(p.vertex), m(p.end_vertex)];
     if (pts[0].distanceTo(pts[1]) > 1e-4) lines.push({ ...smooth(pts), color: rgb(COLORS.neutral), radius: 0.0018 });
+  }
+  // What leaves unseen is dashed. Each dash knows how far along it is.
+  for (const p of list('unseen')) {
+    if (!isPoint(p?.vertex) || !isPoint(p?.end_vertex)) continue;
+    const [a, b] = [m(p.vertex), m(p.end_vertex)];
+    const far = a.distanceTo(b);
+    for (let s = 0.05; s < far; s += DASH) {
+      const pts = [s, Math.min(far, s + DASH * 0.45)].map((x) => new Vector3().lerpVectors(a, b, x / far));
+      lines.push({ ...smooth(pts), start: s, color: rgb(COLORS.neutral), radius: 0.003 });
+    }
   }
   const hits = list('calo_hits')
     .filter((h) => isPoint(h?.position) && h.energy_gev > 0)
@@ -179,14 +190,19 @@ vec3 round_(vec3 v) {
   return normalize(normalize(vSide) * x + front * sqrt(1.0 - x * x));
 }`;
 
+// In a physics run several events are there at once, each at its own moment: these two
+// are set for each just before it is drawn. uTail is how far one is gone again, m.
+const own = { uFront: { value: 1e9 }, uTail: { value: 0 } };
+
 const WIRE = new ShaderMaterial({
-  uniforms: { ...light, uHalo: { value: 0 } },
+  uniforms: { ...light, ...own, uHalo: { value: 0 } },
   vertexShader: WIRE_VERT,
   fragmentShader: /* glsl */ `
 ${METAL}
 ${ROUND}
+uniform float uTail;
 void main() {
-  if (vArc > uFront) discard;
+  if (vArc > uFront || vArc < uTail) discard;
   vec3 v = normalize(vEye - vP);
   vec3 n = normalize(mix(round_(v), vGlint, vThin));
   vec3 c = metal(vP, n, v, vColor, mix(0.24, 0.45, vThin), vSh) * mix(1.0, 0.62, vThin);
@@ -200,13 +216,13 @@ void main() {
 // Where a tracker module hides a track, a faint line carries on: a gap would
 // read as a broken track.
 const HIDDEN = new ShaderMaterial({
-  uniforms: { ...light, uHalo: { value: 0 } },
+  uniforms: { ...light, ...own, uHalo: { value: 0 } },
   vertexShader: WIRE_VERT,
   fragmentShader: /* glsl */ `
-uniform float uFront, uPost;
+uniform float uFront, uTail, uPost;
 ${ROUND}
 void main() {
-  if (vArc > uFront) discard;
+  if (vArc > uFront || vArc < uTail) discard;
   gl_FragColor = vec4(vColor * (0.50 + 0.2 * mix(round_(normalize(vEye - vP)), vGlint, vThin).y), 0.24);
   #include <colorspace_fragment>
 }`,
@@ -219,14 +235,14 @@ void main() {
 // There is no pass over the finished picture in a headset to make bright things glow,
 // so the wires bring their own.
 const HALO = new ShaderMaterial({
-  uniforms: { ...light, uHalo: { value: 1 } },
+  uniforms: { ...light, ...own, uHalo: { value: 1 } },
   vertexShader: WIRE_VERT,
   fragmentShader: /* glsl */ `
-uniform float uFront;
+uniform float uFront, uTail;
 varying float vArc, vAcross, vHalo;
 varying vec3 vColor;
 void main() {
-  if (vArc > uFront) discard;
+  if (vArc > uFront || vArc < uTail) discard;
   float x = 1.0 - vAcross * vAcross;
   float hot = uFront > 1e8 ? 0.0 : exp((vArc - uFront) * 2.0);
   gl_FragColor = vec4((vColor * vec3(1.05, 1.0, 0.92) * 0.13 + vec3(0.30, 0.22, 0.14) * hot) * vHalo * x * x * x, 0.0);
@@ -240,12 +256,12 @@ void main() {
 });
 
 const CUBE = new ShaderMaterial({
-  uniforms: { ...light, uColor: { value: rgb(COLORS.hit) } },
+  uniforms: { ...light, ...own, uColor: { value: rgb(COLORS.hit) } },
   vertexShader: /* glsl */ `
 attribute vec4 aHit; // centre, edge
 uniform mat4 uToLight;
 uniform highp sampler2DShadow uShadow;
-uniform float uFront;
+uniform float uFront, uTail;
 uniform highp float uEnds;
 varying vec3 vP, vEye, vN, vQ;
 varying float vSh, vHot;
@@ -254,7 +270,7 @@ void main() {
   float d = length(aHit.xyz);
   // Each hit settles in with a slight overshoot as the wave passes.
   float t = clamp((uFront - d) * 1.6, 0.0, 1.0);
-  float grow = t * (1.0 + 0.9 * (1.0 - t) * t);
+  float grow = t * (1.0 + 0.9 * (1.0 - t) * t) * (1.0 - clamp((uTail - d) * 2.0, 0.0, 1.0));
   if (abs(aHit.z) > 2.31 && length(aHit.xy) < 4.1) grow *= 1.0 - uEnds; // goes with the end that it is in
   vQ = position * 2.0;
   vN = normal;
@@ -284,6 +300,8 @@ void main() {
 
 export class EventView extends Group {
   t = 1e9; // s since the beams met
+  front = 1e9; // m, how far it has spread
+  tail = 0; // and how far it is gone again
 
   constructor(event) {
     super();
@@ -296,7 +314,10 @@ export class EventView extends Group {
       this.add(wires, new Mesh(wires.geometry, HIDDEN), this.halo);
     }
     if (event.hits.length) this.add(this.cubes(event.hits));
-    for (const c of this.children) c.frustumCulled = false;
+    for (const c of this.children) {
+      c.frustumCulled = false;
+      c.onBeforeRender = () => { own.uFront.value = this.front; own.uTail.value = this.tail; c.material.uniformsNeedUpdate = true; };
+    }
   }
 
   wires(lines) {
@@ -307,8 +328,8 @@ export class EventView extends Group {
     const arc = new Float32Array(n * 6);
     const index = [];
     let at = 0; // vertices so far
-    for (const { pts, dirs, color: c, radius } of lines) {
-      let s = 0;
+    for (const { pts, dirs, color: c, radius, start = 0 } of lines) {
+      let s = start;
       for (let i = 0; i < pts.length; i++) {
         if (i) {
           s += pts[i].distanceTo(pts[i - 1]);
@@ -353,18 +374,21 @@ export class EventView extends Group {
    *  `wait`: how long until the collision, if longer than the beams take. */
   play(beams, wait = 0) {
     this.t = -Math.max(beams ? LEAD : 0, wait);
-    light.uFront.value = front(this.t);
+    this.tail = 0;
+    light.uFront.value = this.front = front(this.t);
   }
 
-  /** True when the beams meet. */
-  update(dt, glow = false) {
+  /** True when the beams meet. `last`: the light on the detector is that of this one. */
+  update(dt, glow = false, last = true) {
     if (this.halo) this.halo.visible = glow;
     const before = this.t;
     this.t += dt;
-    if (light.uFront.value > 1e8) return false;
-    light.uFront.value = front(this.t);
-    // Curling low-momentum tracks can be tens of metres long; do not wait.
-    if (light.uFront.value > 9) light.uFront.value = 1e9;
+    if (this.front < 1e8) {
+      // Curling low-momentum tracks can be tens of metres long; do not wait.
+      this.front = front(this.t);
+      if (this.front > 9) this.front = 1e9;
+    }
+    if (last) light.uFront.value = this.front;
     return before < 0 && this.t >= 0;
   }
 

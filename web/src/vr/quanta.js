@@ -17,14 +17,17 @@ export const PARTICLES = {
   nu: ['ν', '', 0, 'silver'], nubar: ['ν', '', 1, 'silver'],
   'e-': ['e', '−', 0, 'steel'], 'e+': ['e', '+', 0, 'rose'],
   q: ['q', '', 0, 'sage'], qbar: ['q', '', 1, 'sage'],
-  b: ['b', '', 0, 'sage'], bbar: ['b', '', 1, 'sage'], t: ['t', '', 0, 'sage'],
+  b: ['b', '', 0, 'sage'], bbar: ['b', '', 1, 'sage'], t: ['t', '', 0, 'sage'], tbar: ['t', '', 1, 'sage'],
   f: ['f', '', 0, 'steel'], fbar: ['f', '', 1, 'rose'],
   'pi-': ['π', '−', 0, 'steel'], 'pi+': ['π', '+', 0, 'rose'],
   'W-': ['W', '−', 0, 'pearl'], 'W+': ['W', '+', 0, 'pearl'], W: ['W', '', 0, 'pearl'], Z: ['Z', '', 0, 'pearl'],
   a: ['γ', '', 0, 'gold'], g: ['g', '', 0, 'sage'], H: ['H', '', 0, 'gold'],
+  'X-': ['χ', '−', 0, 'steel'], 'X+': ['χ', '+', 0, 'rose'], X0: ['χ', '0', 0, 'pearl'],
 };
-const KIND = { a: 1, 'W-': 1, 'W+': 1, W: 1, Z: 1, g: 2, H: 3 };
-const ANTI = new Set(['mu+', 'e+', 'nubar', 'qbar', 'bbar', 'fbar']);
+// The names in the histogram of a physics run (histogram.js): 2 is a tilde.
+const NAMES = { W: ['W', '', 0], mu: ['μ', '', 0], 'W~': ['W', '', 2], 'H~': ['H', '', 2] };
+const KIND = { a: 1, 'W-': 1, 'W+': 1, W: 1, Z: 1, g: 2, H: 3, X0: 3 };
+const ANTI = new Set(['mu+', 'e+', 'nubar', 'qbar', 'bbar', 'tbar', 'fbar', 'X+']);
 
 const FUSED = 1.95; // s, when the two halves meet
 const A = [0, -0.62, -1.0];
@@ -55,6 +58,20 @@ const H2 = [-0.1, 0.72, 0.62];
 const fork = (at, x, y, t, s) => [
   [x, at, [0.55, 1.75, at[2] + s * 0.85], t, t + 1.1, { out: 1 }], [y, at, [-0.45, 1.95, at[2] - s * 0.12], t, t + 1.1, { out: 1 }],
 ];
+
+const C1 = [0.16, 0.98, -0.72];
+const C2 = [-0.16, 0.98, 0.72];
+/** Two charged partners of a WIMP, each of which becomes the WIMP and a soft pion. */
+const partners = [
+  ['mu-', [0, -0.8, -2.9], HUB, 0, FUSED, { in: 1 }], ['mu+', [0, -0.8, 2.9], HUB, 0, FUSED, { in: 1 }], ['Z', HUB, [0, 0.36, 0], FUSED, 2.55],
+  ['X-', [0, 0.36, 0], C1, 2.55, 3.1], ['X+', [0, 0.36, 0], C2, 2.55, 3.1],
+  ['X0', C1, [0.5, 1.85, -1.75], 3.1, 4.3, { out: 1 }], ['pi-', C1, [-0.2, 1.75, -0.62], 3.1, 4.3, { out: 1 }],
+  ['X0', C2, [-0.5, 1.85, 1.75], 3.1, 4.3, { out: 1 }], ['pi+', C2, [0.2, 1.75, 0.62], 3.1, 4.3, { out: 1 }],
+];
+const M1 = [0, 0.26, 0];
+const M2 = [0, -0.5, 0];
+const T1 = [0.12, 0.72, -0.86];
+const T2 = [-0.12, 0.72, 0.86];
 
 export const PROCESSES = {
   'WW>HH>bbbb': {
@@ -111,6 +128,50 @@ export const PROCESSES = {
     text: 'Two photons of low energy make a few pions. This happens far more often than anything else here. Pions are not fundamental: each is a quark and an antiquark.',
     legs: [...beams('a'), ['pi+', HUB, [0.35, 1.35, -0.95], FUSED, 3.5, { ball: 1 }], ['pi-', HUB, [-0.35, 1.35, 0.95], FUSED, 3.5, { ball: 1 }]],
   },
+  // Those below come in a physics run (run.js).
+  'WW>Z>qq': {
+    name: 'A Z boson to two jets', formula: 'W+ W- > Z > q qbar',
+    text: 'Two W bosons fuse into a Z boson. It decays to a quark and an antiquark, as seven in ten of them do. Each becomes a jet.',
+    legs: [...beams('W'), ['Z', HUB, D, FUSED, 2.65], ...pair('q', 'qbar')],
+  },
+  'WW>H>bb': {
+    name: 'A Higgs boson to two b quarks', formula: 'W+ W- > H > b bbar',
+    text: 'Two W bosons fuse into a Higgs boson. It decays to a b quark and its antiquark, the most common way for it to go.',
+    legs: [...beams('W'), ['H', HUB, D, FUSED, 2.65], ...pair('b', 'bbar')],
+  },
+  'mumu>mumu': {
+    name: 'Two muons scatter', formula: 'mu+ mu- > mu+ mu-',
+    text: 'The muon and the antimuon exchange a photon and bounce off each other. Each still has all of its 5 TeV, so its track hardly bends.',
+    legs: [['mu-', [0, -0.15, -2.9], M1, 0, FUSED, { in: 1 }], ['mu+', [0, -0.75, 2.9], M2, 0, FUSED, { in: 1 }], ['a', M1, M2, FUSED, FUSED + 0.3],
+      ['mu-', M1, [0.5, 1.75, 1.7], FUSED + 0.1, 3.5, { out: 1 }], ['mu+', M2, [-0.5, -1.6, -1.7], FUSED + 0.1, 3.5, { out: 1 }]],
+  },
+  'WW>WW>munuqq': {
+    name: 'Two W bosons', formula: "W+ W- > W+ W- > q qbar' mu- nubar",
+    text: 'Two W bosons scatter off each other. One decays to a muon and an antineutrino, which nothing in the detector sees. The other makes two jets.',
+    legs: [...beams('W'), ['W-', HUB, H1, FUSED, 2.8], ['W+', HUB, H2, FUSED, 2.8], ...fork(H1, 'mu-', 'nubar', 2.8, -1), ...fork(H2, 'q', 'qbar', 2.8, 1)],
+  },
+  'WW>WWZ': {
+    name: 'Two W bosons and a Z boson', formula: 'W+ W- > W+ W- Z',
+    text: 'Two W bosons scatter and leave a Z boson behind as well. One W decays to a muon and an antineutrino, the other W and the Z to two jets each.',
+    legs: [...beams('W'), ['W-', HUB, H1, FUSED, 2.8], ['W+', HUB, H2, FUSED, 2.8], ['Z', HUB, [0, 0.98, 0], FUSED, 2.9], ...fork(H1, 'mu-', 'nubar', 2.8, -1), ...fork(H2, 'q', 'qbar', 2.8, 1),
+      ['q', [0, 0.98, 0], [0.75, 2.2, -0.3], 2.9, 4, { out: 1 }], ['qbar', [0, 0.98, 0], [-0.75, 2.2, 0.3], 2.9, 4, { out: 1 }]],
+  },
+  'WW>tt': {
+    name: 'A top quark and its antiquark', formula: 'W+ W- > t tbar > b W+ bbar W-',
+    text: 'Two W bosons exchange a b quark and make a pair of top quarks. A top quark lives too short a time to form a jet. It decays to a b quark and a W boson.',
+    legs: [...beams('W', [F1, F2]), ['b', F1, F2, FUSED, FUSED + 0.35], ['tbar', F1, T1, FUSED + 0.1, 2.9], ['t', F2, T2, FUSED + 0.1, 2.9],
+      ['bbar', T1, [0.6, 1.75, -1.75], 2.9, 4, { out: 1 }], ['W-', T1, [-0.4, 1.95, -0.75], 2.9, 4, { out: 1 }], ['b', T2, [-0.6, 1.75, 1.75], 2.9, 4, { out: 1 }], ['W+', T2, [0.4, 1.95, 0.75], 2.9, 4, { out: 1 }]],
+  },
+  'mumu>wino': {
+    name: 'A hypothetical wino-like WIMP', formula: 'mu+ mu- > X+ X- > X0 pi+ X0 pi-',
+    text: 'Nobody has seen a WIMP. If dark matter is one like the wino, it weighs about 2.8 TeV and has a charged partner that is barely heavier. The partner flies some 10 cm, through a few layers of silicon, and becomes the WIMP. Its track disappears.',
+    legs: partners,
+  },
+  'mumu>higgsino': {
+    name: 'A hypothetical higgsino-like WIMP', formula: 'mu+ mu- > X+ X- > X0 pi+ X0 pi-',
+    text: 'If dark matter is a WIMP like the higgsino instead, it weighs about 1.1 TeV. Its charged partner flies some 3 cm, as far as the innermost layer of silicon, and becomes the WIMP. What is left to see is a short track and a soft pion.',
+    legs: partners,
+  },
   // For a file that does not say.
   '': {
     name: 'Two muons meet', formula: 'mu+ mu- > Z > f fbar',
@@ -127,9 +188,9 @@ const MOST = 40;
 export function formula(text) {
   return math(text.split(' ').map((w) => {
     if (w === '>') return '<mo>→</mo>';
-    const [s, sign, bar] = PARTICLES[w.replace("'", '')];
+    const [s, sign, bar] = NAMES[w] ?? PARTICLES[w.replace("'", '')];
     const symbol = `<mi>${s}</mi>`;
-    const letter = bar ? `<mover accent="true">${symbol.replace('<mi>', '<mi class="under">')}<mo stretchy="false">¯</mo></mover>` : symbol;
+    const letter = bar ? `<mover accent="true">${symbol.replace('<mi>', '<mi class="under">')}<mo stretchy="false">${bar === 2 ? '˜' : '¯'}</mo></mover>` : symbol;
     if (w.endsWith("'")) return `${letter}<mo lspace="0" rspace="0">′</mo>`; // its sign is raised already
     // The W leans into its sign.
     return sign ? `<msup>${letter}<mrow>${s === 'W' ? '<mspace width="0.12em"></mspace>' : ''}<mo>${sign}</mo></mrow></msup>` : letter;
@@ -144,10 +205,11 @@ export function drawFormula(c, text, x, y, size) {
   for (const w of text.split(' ')) {
     c.font = letters;
     if (w === '>') { x += size * 0.3; c.fillText('→', x, y); x += c.measureText('→').width + size * 0.3; continue; }
-    const [s, sign, bar] = PARTICLES[w.replace("'", '')];
+    const [s, sign, bar] = NAMES[w] ?? PARTICLES[w.replace("'", '')];
     c.fillText(slanted(s), x, y);
     const wide = c.measureText(slanted(s)).width;
-    if (bar) c.fillRect(x + wide * 0.2, y - size * (/[bdfhkl]/.test(s) ? 0.82 : 0.60), wide * 0.8, size * 0.05);
+    if (bar === 2) c.fillText('˜', x + wide * 0.62 - c.measureText('˜').width / 2, y - size * 0.2);
+    else if (bar) c.fillRect(x + wide * 0.2, y - size * (/[bdfhkl]/.test(s) ? 0.82 : s === 't' ? 0.74 : 0.60), wide * 0.8, size * 0.05);
     x += wide;
     const above = w.endsWith("'") ? '′' : sign;
     if (above) {
@@ -161,7 +223,7 @@ export function drawFormula(c, text, x, y, size) {
 }
 
 /** The slanted letters of mathematics, which have places of their own in the font. */
-const slanted = (c) => ({ μ: '𝜇', ν: '𝜈', γ: '𝛾', π: '𝜋' })[c] ?? String.fromCodePoint(c.codePointAt(0) + (c < 'a' ? 0x1d434 - 65 : 0x1d44e - 97));
+const slanted = (c) => ({ μ: '𝜇', ν: '𝜈', γ: '𝛾', π: '𝜋', χ: '𝜒' })[c] ?? String.fromCodePoint(c.codePointAt(0) + (c < 'a' ? 0x1d434 - 65 : 0x1d44e - 97));
 
 const time = { uT: { value: 0 }, uWave: { value: 0 }, uFade: { value: 1 }, uDeep: { value: 5 }, uBold: { value: 1 } }; // uDeep: where the fog begins, m
 
@@ -390,7 +452,7 @@ function atlas() {
     const [left, base] = [x + 6, y + 66];
     g.font = big;
     g.fillText(slanted(symbol), left, base);
-    if (bar) g.fillRect(left + w * 0.2, base - EM * (/[bdfhkl]/.test(symbol) ? 0.92 : 0.70), w * 0.8, 3.5);
+    if (bar) g.fillRect(left + w * 0.2, base - EM * (/[bdfhkl]/.test(symbol) ? 0.92 : symbol === 't' ? 0.84 : 0.70), w * 0.8, 3.5);
     g.font = raised;
     if (sign) g.fillText(sign, left + w + 3, base - EM * 0.36);
     at[id] = [x, y, width];

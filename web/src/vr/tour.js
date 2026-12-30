@@ -124,6 +124,7 @@ export class Tour {
     const { app } = this;
     if (this.on) return;
     app.inside.leave(true);
+    app.run.end();
     app.options.toggle(false);
     if (app.opening) app.setCut(90);
     app.leaveAxis();

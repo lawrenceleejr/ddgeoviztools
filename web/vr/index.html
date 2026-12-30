@@ -33,6 +33,7 @@
       <p id="error" role="alert"></p>
       <p class="enter">
         <button id="explore">Explore MAIA</button>
+        <button id="physics">Start a physics run</button>
         <button id="vr" hidden>Enter VR</button>
         <button id="ar" hidden>View in your room</button>
       </p>
@@ -47,6 +48,13 @@
       </div>
       <div id="t-line"></div>
       <p class="row"><button id="t-back" class="key">‹ Back</button><button id="t-play" class="key">Pause</button><button id="t-next" class="key">Next ›</button><button id="t-end">End tour</button></p>
+    </section>
+    <section id="run" aria-label="Physics run" hidden>
+      <h2 id="r-head"></h2>
+      <p id="r-formula"></p>
+      <p id="r-note"></p>
+      <p id="r-clock"><span id="r-crossings">0</span> bunch crossings</p>
+      <p class="row"><button id="r-play" class="key">Pause</button><button id="r-graph" class="key">Histogram</button><button id="r-end">End run</button></p>
     </section>
     <section id="inside" aria-label="Inside the collision" hidden>
       <div aria-live="polite">
@@ -75,6 +83,11 @@
     <aside id="options" aria-label="Options" hidden>
       <div class="top"><h2>Options</h2><button id="close" class="icon" aria-label="Close" title="Close (Esc)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
       <div class="scroll">
+      <section id="r-counts" hidden>
+        <h3>Events of each kind</h3>
+        <div id="r-chart"></div>
+        <p class="dim">This is real time, so the bars on the right may take an hour. Press one to see such an event without the wait. It is not counted. The rates at 10 TeV are from <a href="https://arxiv.org/abs/2508.06239" target="_blank" rel="noopener">arXiv:2508.06239</a>.</p>
+      </section>
       <section>
         <table>
           <thead><tr><th scope="col">Event</th><th scope="col">tracks</th><th scope="col">GeV</th></tr></thead>
@@ -113,7 +126,7 @@
       </section>
       <section>
         <p class="row"><a href="https://arxiv.org/abs/2502.00181" target="_blank" rel="noopener">The MAIA paper</a></p>
-        <p class="dim">The detector geometry comes from <a href="https://github.com/key4hep/k4geo" target="_blank" rel="noopener">k4geo</a> and <a href="https://dd4hep.web.cern.ch/dd4hep/" target="_blank" rel="noopener">DD4hep</a>, converted with <a href="https://github.com/g4edge/pyg4ometry" target="_blank" rel="noopener">pyg4ometry</a>. The magnets are the 10 TeV interaction region v09 from <a href="https://github.com/jchoi55/MINT" target="_blank" rel="noopener">MINT</a>. The page is drawn with <a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a> and was built with <a href="https://claude.com/" target="_blank" rel="noopener">Claude</a>. The code is <a href="https://github.com/lawrenceleejr/ddgeoviztools" target="_blank" rel="noopener">on GitHub</a>.</p>
+        <p class="dim">The detector geometry comes from <a href="https://github.com/key4hep/k4geo" target="_blank" rel="noopener">k4geo</a> and <a href="https://dd4hep.web.cern.ch/dd4hep/" target="_blank" rel="noopener">DD4hep</a>, converted with <a href="https://github.com/g4edge/pyg4ometry" target="_blank" rel="noopener">pyg4ometry</a>. The magnets are the 10 TeV interaction region v09 from <a href="https://github.com/jchoi55/MINT" target="_blank" rel="noopener">MINT</a>. The event rates of a physics run are from <a href="https://arxiv.org/abs/2508.06239" target="_blank" rel="noopener">T. Holmes and L. Lee, arXiv:2508.06239</a>. The page is drawn with <a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a> and was built with <a href="https://claude.com/" target="_blank" rel="noopener">Claude</a>. The code is <a href="https://github.com/lawrenceleejr/ddgeoviztools" target="_blank" rel="noopener">on GitHub</a>.</p>
         <p class="dim">Made by <a href="https://cern.ch/larry" target="_blank" rel="noopener">Lawrence Lee</a> (UTK) for the <a href="https://www.muoncollider.us/" target="_blank" rel="noopener">US Muon Collider Collaboration</a>.</p>
         <a id="nsf" href="https://www.nsf.gov/" target="_blank" rel="noopener"><img src="/vr/nsf.png" width="64" height="64" loading="lazy" alt="U.S. National Science Foundation" /></a>
       </section>
