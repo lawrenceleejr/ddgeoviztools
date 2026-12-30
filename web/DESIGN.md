@@ -74,6 +74,8 @@ draw twice, 90 times a second.
   roots alternate a major third and a fifth, with sparse bells. It starts with
   the first touch, because browsers allow no sound before it, and stays silent in
   an embedded view until that goes full screen. Audio has its own thread.
+  Phones stop it when the page is left and may start it again only from a touch, so every touch
+  checks that it plays, and makes it anew if its clock stands still.
 - **A physics run is real time** (`src/vr/run.js`): each process comes by chance at the rate read
   off Figure 2 of arXiv:2508.06239 at 10 TeV (Z, H, μμ, WW, WWZ, tt̄, HH, W̃- and H̃-like WIMPs), and only those have a thud.
   The events are made in the browser by the generator of the example files, one a frame, before they are needed.
