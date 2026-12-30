@@ -119,8 +119,8 @@ export class Foley {
     if (!p) { for (const [o] of this.load.notes) o.stop(t + 0.5); this.load = null; }
   }
 
-  /** The machine during a physics run. Bunches that cross ten thousand times a second
-   *  would whistle; seven octaves below that is a hum of 78 Hz. It winds up and down. */
+  /** The machine during a physics run. Bunches that cross thirty thousand times a second
+   *  would whistle; eight octaves below that is a hum of 117 Hz. It winds up and down. */
   hum(on) {
     if (on === !!this.beam) return;
     const { ctx } = this;
@@ -128,10 +128,10 @@ export class Foley {
     if (on) {
       const out = new GainNode(ctx, { gain: 0 });
       out.connect(this.out);
-      out.gain.setTargetAtTime(0.05, t, 0.7);
+      out.gain.setTargetAtTime(0.038, t, 0.7);
       // Two that are not quite in tune, so that it breathes.
       const notes = [[1, 1], [1.004, 0.6], [2, 0.42], [3, 0.12]].map(([k, gain]) => {
-        const f = k * (1e4 / 2 ** 7);
+        const f = k * (3e4 / 2 ** 8);
         const o = new OscillatorNode(ctx, { type: 'sine', frequency: f * 0.6 });
         o.frequency.setTargetAtTime(f, t, 0.5);
         o.connect(new GainNode(ctx, { gain })).connect(out);

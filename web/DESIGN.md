@@ -78,7 +78,7 @@ draw twice, 90 times a second.
   off Figure 2 of arXiv:2508.06239 at 10 TeV (Z, H, μμ, WW, WWZ, tt̄, HH, W̃- and H̃-like WIMPs), and only those have a thud.
   The events are made in the browser by the generator of the example files, one a frame, before they are needed.
   Several can be there at once, so each carries its own clock. The background loops in the shader
-  and costs no upload. The hum is 78 Hz, the crossing rate of 10 kHz seven octaves down.
+  and costs no upload. The hum is 117 Hz, the crossing rate of 30 kHz (a 10 km ring) eight octaves down.
 - **The histogram** (`src/vr/histogram.js`) has a log scale, a count on each bar, and gaps in the bars for the
   powers of ten in place of grid lines. In a headset its numbers are quads from one texture of digits.
 - **The ten example events are drawn, not simulated** (`src/vr/generate.js`, `scripts/make-events.mjs`):

@@ -11,7 +11,7 @@ import { formula, PROCESSES } from './quanta.js';
 import { light } from './light.js';
 import { Chart, Columns } from './histogram.js';
 
-const CROSSINGS = 1e4; // a second
+export const CROSSINGS = 3e4; // a second, in a ring of 10 km
 const LUMINOSITY = 2e-4; // events a second for each fb
 const STAY = [1.5, 7]; // s that an event stays at least: a common one, and one of those that hardly ever come
 const LEAVE = 0.55; // s in which it goes

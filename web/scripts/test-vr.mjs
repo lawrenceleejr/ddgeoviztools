@@ -616,7 +616,7 @@ const tests = {
     check(r.on === 'true,true,true,false', `running: ${r.on}`);
     [938, 208, 105, 103, 8.2, 4.2, 0.8, 0.5, 0.3].forEach((mean, i) => near(r.counts[i], mean, 5 * Math.sqrt(mean) + 3, `events of kind ${i} in twenty minutes`));
     check(r.thuds === 0, `${r.thuds} more thuds than events`);
-    near(r.crossings, 1204e4, 2e4, 'crossings');
+    near(r.crossings, 3612e4, 6e4, 'crossings');
     check(r.most >= 1 && r.most < 9, `${r.most} events at once`);
     check(r.fizzle === 'true,true' && r.paused === 'false,false,false,1,true', `paused: ${r.fizzle} then ${r.paused}`);
     check(r.wimp === '1,true,true,true,true,true' && r.axis === 'hypothetical', `a WIMP: ${r.wimp} ${r.axis}`);
