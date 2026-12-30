@@ -1851,6 +1851,21 @@ const tests = {
       return { rest: level(0, 0.9), lens: level(1.4, 1.9), between: level(2.8, 3.1), servo: level(3.9, 4.3), after: level(5.5, 6),
         slow: ticks(3.2, 3.6), fast: ticks(3.8, 4.4), ring: ticks(1.3, 2), peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
     });
+    // The machine of a physics run hums on a note, goes to the next with the music, and stops.
+    const hum = await page.evaluate(async () => {
+      const rate = 24000;
+      const ctx = new OfflineAudioContext(1, rate * 16, rate);
+      const f = new (Object.getPrototypeOf(app.music.foley).constructor)(ctx);
+      f.out.gain.value = 1;
+      const at = (t, act) => ctx.suspend(t).then(() => { act(); ctx.resume(); });
+      at(0.128, () => f.hum(true, 34)); at(5.12, () => f.hum(true, 38)); at(11.52, () => f.hum(false));
+      const d = (await ctx.startRendering()).getChannelData(0);
+      const part = (a, hz) => { let c = 0; let s = 0; for (let i = 0; i < rate; i++) { const x = d[a * rate + i] * (1 - Math.cos((2 * Math.PI * i) / rate)); c += x * Math.cos((2 * Math.PI * hz * i) / rate); s += x * Math.sin((2 * Math.PI * hz * i) / rate); } return Math.hypot(c, s) / rate; };
+      const top = (a, b) => { let m = 0; for (let i = a * rate; i < b * rate; i++) m = Math.max(m, Math.abs(d[i])); return m; };
+      return { b: [part(4, 58.27), part(4, 73.42)], d: [part(10, 58.27), part(10, 73.42)], fifth: part(4, 5 * 58.27), top: [top(4, 5), top(10, 11), top(15, 16)], bass: app.music.bass ?? 34 };
+    });
+    check(hum.b[0] > 8 * hum.b[1] && hum.d[1] > 8 * hum.d[0] && hum.fifth > 0.3 * hum.b[0], `the hum is not on its notes: ${JSON.stringify(hum)}`);
+    check(hum.top[0] > 0.1 && hum.top[1] > 0.1 && Math.max(...hum.top) < 0.35 && hum.top[2] < 0.001 && hum.bass >= 34 && hum.bass <= 46, `how loud the hum is: ${JSON.stringify(hum)}`);
     const heardAs = JSON.stringify(wave);
     check(wave.rest < -80 && wave.between < -65 && wave.after < -65, `not quiet at rest: ${heardAs}`);
     check(wave.lens > -54 && wave.servo > -54 && wave.lens < -34 && wave.servo < -34 && wave.peak < 0.25, `level: ${heardAs}`);
