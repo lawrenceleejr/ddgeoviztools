@@ -189,14 +189,13 @@ export function formula(text) {
   return math(text.split(' ').map((w) => {
     if (w === '>') return '<mo>→</mo>';
     const [s, sign, bar] = NAMES[w] ?? PARTICLES[w.replace("'", '')];
-    const symbol = `<mi>${s}</mi>`;
-    const letter = bar ? `<mover accent="true">${symbol.replace('<mi>', '<mi class="under">')}<mo stretchy="false">${bar === 2 ? '˜' : '¯'}</mo></mover>` : symbol;
+    const letter = `<mi>${bar ? ACCENTED[s] : s}</mi>`;
     if (w.endsWith("'")) return `${letter}<mo lspace="0" rspace="0">′</mo>`; // its sign is raised already
     // The W leans into its sign.
     return sign ? `<msup>${letter}<mrow>${s === 'W' ? '<mspace width="0.12em"></mspace>' : ''}<mo>${sign}</mo></mrow></msup>` : letter;
-  }).join(''));
+  }).join(''), text.replaceAll('>', 'to'));
 }
-const math = (inner) => `<math display="inline">${inner}</math>`;
+const math = (inner, spoken) => `<math display="inline" aria-label="${spoken}">${inner}</math>`;
 
 /** The same on a canvas, in the ink that is set: returns its width. */
 export function drawFormula(c, text, x, y, size) {
@@ -206,11 +205,9 @@ export function drawFormula(c, text, x, y, size) {
     c.font = letters;
     if (w === '>') { x += size * 0.3; c.fillText('→', x, y); x += c.measureText('→').width + size * 0.3; continue; }
     const [s, sign, bar] = NAMES[w] ?? PARTICLES[w.replace("'", '')];
-    c.fillText(slanted(s), x, y);
-    const wide = c.measureText(slanted(s)).width;
-    if (bar === 2) c.fillText('˜', x + wide * 0.62 - c.measureText('˜').width / 2, y - size * 0.2);
-    else if (bar) c.fillRect(x + wide * 0.2, y - size * (/[bdfhkl]/.test(s) ? 0.82 : s === 't' ? 0.74 : 0.60), wide * 0.8, size * 0.05);
-    x += wide;
+    const letter = bar ? ACCENTED[s] : slanted(s);
+    c.fillText(letter, x, y);
+    x += c.measureText(letter).width;
     const above = w.endsWith("'") ? '′' : sign;
     if (above) {
       c.font = `400 ${size * 0.68}px 'STIX Two Math', serif`;
@@ -221,6 +218,10 @@ export function drawFormula(c, text, x, y, size) {
   }
   return x - from;
 }
+
+/** Letters with a bar, or a tilde for W and H: one glyph each in our copy of the font
+ *  (scripts/math-font.py), as browsers disagree on how high the accent goes. */
+const ACCENTED = { b: '\ue000', t: '\ue001', q: '\ue002', f: '\ue003', ν: '\ue004', W: '\ue005', H: '\ue006' };
 
 /** The slanted letters of mathematics, which have places of their own in the font. */
 const slanted = (c) => ({ μ: '𝜇', ν: '𝜈', γ: '𝛾', π: '𝜋', χ: '𝜒' })[c] ?? String.fromCodePoint(c.codePointAt(0) + (c < 'a' ? 0x1d434 - 65 : 0x1d44e - 97));
@@ -451,8 +452,7 @@ function atlas() {
     if (x + width > c.width) { x = 0; y += ROW; }
     const [left, base] = [x + 6, y + 66];
     g.font = big;
-    g.fillText(slanted(symbol), left, base);
-    if (bar) g.fillRect(left + w * 0.2, base - EM * (/[bdfhkl]/.test(symbol) ? 0.92 : symbol === 't' ? 0.84 : 0.70), w * 0.8, 3.5);
+    g.fillText(bar ? ACCENTED[symbol] : slanted(symbol), left, base);
     g.font = raised;
     if (sign) g.fillText(sign, left + w + 3, base - EM * 0.36);
     at[id] = [x, y, width];
