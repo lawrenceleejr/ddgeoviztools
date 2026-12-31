@@ -584,7 +584,7 @@ const tests = {
         return { nsf, text: p.textContent, tools: links(tools), links: [...p.querySelectorAll('a')].map((l) => l.href), seen: tools.getBoundingClientRect().top >= b.top && a.bottom <= b.bottom + 1 && a.right <= innerWidth };
       });
       check(r.nsf === '192,64,64,true,U.S. National Science Foundation,https://www.nsf.gov/', r.nsf);
-      check(/Lawrence Lee/.test(r.text) && r.tools === 'k4geo,DD4hep,pyg4ometry,MINT,T. Holmes and L. Lee, arXiv:2508.06239,three.js,Claude,on GitHub' && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
+      check(/Lawrence Lee/.test(r.text) && r.tools === 'k4geo,DD4hep,pyg4ometry,MINT,T. Holmes and L. Lee, arXiv:2508.06239,three.js,Claude,Kokoro,on GitHub' && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
       clean(page);
     }
   },
@@ -1268,6 +1268,94 @@ const tests = {
     check(!r.none && r.next === 1 && !r.ray && r.gone, JSON.stringify(r));
     check(r.menu, 'a pinch did not bring the menu back');
     check(Math.abs(r.moved - 0.3) < 0.02 && Math.abs(r.size - 0.5) < 0.06 && r.free, JSON.stringify(r));
+    clean(page);
+  },
+
+  async 'kiosk: it shows itself, asks people to take over, and starts over when they are gone'() {
+    const page = await open({ headset: false, query: '?nolens&kiosk' });
+    const r = await page.evaluate(async () => {
+      const k = app.kiosk;
+      const until = async (f) => { for (let i = 0; i < 600 && !f(); i++) await new Promise((ok) => { setTimeout(ok, 10); }); return f(); };
+      const out = {};
+      out.tour = await until(() => k.phase === 'tour' && app.tour.on && app.tour.playing);
+      out.told = document.getElementById('invite').textContent;
+      app.tour.go(99);
+      out.run = await until(() => k.phase === 'run' && app.run.playing);
+      k.t = 1e3;
+      const said = []; app.music.say = (d) => { said.push(d.byteLength); };
+      out.ask = await until(() => k.phase === 'ask' && !app.run.on && said.length === 1);
+      out.said = said[0] > 2e4;
+      k.t = 1e3;
+      out.again = await until(() => k.phase === 'tour' && app.tour.on);
+      return out;
+    });
+    check(r.tour && r.run && r.ask && r.said && r.again && r.told === 'Use the mouse to explore MAIA yourself.', JSON.stringify(r));
+
+    // A button of the tour goes on with the tour; a touch elsewhere ends the show.
+    await page.click('#t-next');
+    const own = await page.evaluate(() => [app.kiosk.guest, app.tour.on, app.tour.i]);
+    check(own.join() === 'true,true,1', `next: ${own}`);
+    await page.evaluate(() => app.kiosk.show());
+    await page.mouse.click(400, 150);
+    const taken = await page.evaluate(() => [app.kiosk.guest, app.tour.on, document.getElementById('invite').hidden]);
+    check(taken.join() === 'true,false,true', `touch: ${taken}`);
+
+    // A visitor changes all sorts of things and walks away.
+    const left = await page.evaluate(async () => {
+      app.setCut(180); app.toggleGroup(1); app.toggleLattice(false); app.toggleLabels(); app.stepEvent(3); app.music.set({ on: false }); app.options.toggle(true);
+      const kept = app.kiosk.guest && app.shown[1] === false;
+      app.kiosk.idle = 1e3; await t.frames(4);
+      const { tour } = app;
+      const now = { kept, tour: tour.on, guest: app.kiosk.guest, open: app.options.isOpen, shown: app.shown.every(Boolean), lattice: app.showLattice, labels: app.showLabels, event: app.eventIndex, sound: app.music.on, cut: tour.saved.cut };
+      return now;
+    });
+    check(JSON.stringify(left) === JSON.stringify({ kept: true, tour: true, guest: false, open: false, shown: true, lattice: true, labels: true, event: 0, sound: true, cut: 90 }), JSON.stringify(left));
+    // Links do not lead away.
+    await page.evaluate(() => document.querySelector('.title a').click());
+    await page.waitForTimeout(100);
+    check(page.context().pages().length === 1 && page.url().includes('kiosk'), 'a link led away');
+    clean(page);
+  },
+
+  async 'kiosk in a headset: the show, the controllers picked up, and the next head'() {
+    const page = await open({ query: '?nolens&kiosk' });
+    check(await page.evaluate(() => app.kiosk.way === 'enter'), 'the page does not ask to enter VR');
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const k = app.kiosk;
+      const until = async (f) => { for (let i = 0; i < 600 && !f(); i++) await new Promise((ok) => { setTimeout(ok, 10); }); return f(); };
+      const out = {};
+      out.tour = await until(() => k.phase === 'tour' && app.tour.on);
+      // Moving a hand is not enough before they are asked.
+      const { right } = xrd.controllers;
+      right.position.set(0.2, 1.0, -0.2); await t.frames(4);
+      out.goes = !k.guest;
+      app.tour.go(99);
+      out.run = await until(() => k.phase === 'run' && app.run.playing);
+      k.t = 1e3;
+      out.ask = await until(() => k.phase === 'ask');
+      await t.frames(4);
+      out.words = [k.way, app.panel.visible, app.panel.targets.map((b) => b.id).join()];
+      out.lies = !k.guest;
+      right.position.set(0.2, 1.2, -0.2);
+      out.up = await until(() => k.guest);
+      out.free = [k.phase, app.tour.on, app.panel.visible, app.panel.targets.some((b) => b.id === 'tour'), app.panel.targets.some((b) => b.id === 'exit')].join();
+      // Taken off, and put on again by someone who stands elsewhere.
+      app.setCut(0); app.place('table');
+      app.last -= 10000;
+      out.next = await until(() => !k.guest && k.phase === 'tour' && app.tour.on);
+      out.cut = app.tour.saved.cut; out.scale = app.tour.saved.scale;
+      // A press takes over at any time.
+      t.point(right, { x: 0.2, y: 1.2, z: 0 }, { x: 0.2, y: 1.2, z: 5 }); await t.frames();
+      await t.tap('right', 'trigger');
+      out.press = k.guest && !app.tour.on;
+      // Put down on the table: nothing moves any more.
+      await t.frames(4); k.still = 1e3; await t.frames(4);
+      out.down = !k.guest && app.tour.on;
+      return out;
+    });
+    check(r.tour && r.goes && r.run && r.ask && r.lies && r.up && r.next && r.press && r.down, JSON.stringify(r));
+    check(r.words.join() === 'controllers,true,begin' && r.free === ',false,true,true,false' && r.cut === 90 && r.scale === 'life', JSON.stringify(r));
     clean(page);
   },
 

@@ -176,6 +176,7 @@ export class Panel extends Group {
     };
     const rule = (y) => { c.fillStyle = 'rgba(255,244,230,0.12)'; c.fillRect(L, y, W - 2 * L, 1); };
 
+    if (app.kiosk?.asking) { this.live.visible = false; this.drawAsk(c, text, button); return; }
     if (app.tour?.on) { this.live.visible = false; this.drawTour(c, text, button, rule); return; }
     this.live.visible = false;
     if (app.inside.immerse.on) { this.drawInside(c, text, button, rule); return; }
@@ -264,7 +265,7 @@ export class Panel extends Group {
     rule(FOOT - 46);
     button('home', 'Recenter', L, FOOT, () => { app.spots = {}; app.place(app.scaleName); }, { box: true, w: 124 });
     button('hide', 'Hide', L + 134, FOOT, () => app.togglePanel(false), { box: true, w: 82 });
-    button('exit', 'Exit', L + 226, FOOT, () => app.exit(), { box: true, w: 82 });
+    if (!app.kiosk) button('exit', 'Exit', L + 226, FOOT, () => app.exit(), { box: true, w: 82 }); // coming back takes a press on the page
     this.credit(text);
   }
 
@@ -346,6 +347,14 @@ export class Panel extends Group {
       if (SEEN[kind].note) say(SEEN[kind].note, 121, 15, DIM);
     } else say('Most crossings leave nothing but background.', 64, 17, DIM);
     this.liveTex.needsUpdate = true;
+  }
+
+  /** To whoever has been watching. */
+  drawAsk(c, text, button) {
+    const y = this.wrap(c, text, this.app.kiosk.asking, 300, 48, { size: 38, weight: 500 });
+    button('begin', 'Start', L, y + 24, () => {}, { box: true, w: 104 });
+    this.credit(text);
+    this.finish();
   }
 
   /** The tour's words take the place of the controls. */

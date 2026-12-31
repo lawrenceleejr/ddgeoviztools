@@ -31,6 +31,7 @@ import { Eye } from './eye.js';
 import { Music } from './music.js';
 import { Options } from './options.js';
 import { Tour, STOPS, UNDER } from './tour.js';
+import { Kiosk } from './kiosk.js';
 
 // Apple Vision Pro: with hand tracking it asks for one more permission, and tells of the same pinch twice.
 const SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.test(navigator.userAgent);
@@ -227,7 +228,8 @@ class App {
     $('status').textContent = '';
     document.body.dataset.ready = 'true';
     this.music.greet();
-    if (query.has('tour') && !embedded) this.tour.start(); else this.open();
+    if (query.has('kiosk') && !embedded) this.kiosk = new Kiosk(this, { quiet: query.get('kiosk') === 'quiet', eyes: SAFARI, base: BASE });
+    else if (query.has('tour') && !embedded) this.tour.start(); else this.open();
   }
 
   // ── flat page ────────────────────────────────────────────────────────────
@@ -1122,6 +1124,7 @@ class App {
       if (this.lensOn && !this.inside.on) this.plate.look(this.camera, this.orbit.getDistance(), dt); else this.plate.rested = 0;
       this.watch(time);
     }
+    if (!session || session.visibilityState === 'visible') this.kiosk?.step(passed, !!session);
     if (session) _v.copy(this.head).applyMatrix4(this.rig.matrixWorld); else _v.copy(this.camera.position);
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     light.uNear.value = Math.min(1, _v.length() / 16);
@@ -1305,6 +1308,9 @@ class App {
     if (this.run.chart.visible) this.placeChart();
     this.changed();
   }
+
+  /** How far it is cut open before anyone chooses. */
+  get usualCut() { return this.roomy ? PLACES.room.cut : 90; }
 
   /** Stand the user at `stand`, facing `look`, whichever way they had turned. */
   standAt({ stand, look }) {

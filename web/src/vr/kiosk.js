@@ -1,0 +1,177 @@
+// For a stand or a museum: `vr/?kiosk`. The page shows itself, on a screen as in a headset:
+// the tour, a physics run, and then an invitation, spoken and written, to take over. Who
+// touches the page, or picks up the controllers when they are asked to, has it for themselves.
+// When they are gone, everything is put back for the next visitor and the show begins again.
+//
+// A browser starts VR only when someone presses the button, so that is done once, by whoever
+// sets it up. A headset that is taken off holds the session, and the show starts over when
+// the next head is in it.
+const RUN = 45; // s of data taking in the show
+const ASK = 15; // s that the invitation stays
+const AWAY = 90; // s without a touch, or a press in a headset, until the visitor is taken to be gone
+const DOWN = 30; // s that a headset lies still
+const OFF = 4; // s without a frame: it was taken off
+const PICKED = 0.1; // m that a controller moves when it is picked up
+
+const ASKS = {
+  controllers: ['Pick up the controllers to explore MAIA yourself.'],
+  pinch: ['Look at a button and pinch your fingers to press it.'],
+  touch: ['Touch the screen to explore MAIA yourself.'],
+  mouse: ['Use the mouse to explore MAIA yourself.'],
+  enter: ['Press “Enter VR” to stand beside the detector.', 'none'], // the page as a headset shows it in a window
+};
+const $ = (id) => document.getElementById(id);
+const OWN = '#tour, #run, #inside, footer, #options, .enter'; // pressing these is not leaving the show
+
+export class Kiosk {
+  guest = false;
+  phase = '';
+  t = 0; // s in it
+  idle = 0; // s since a visitor did something
+  still = 0; // s since the headset moved
+  where = null; // in a headset or not
+
+  /** `eyes`: buttons are pressed by looking and pinching. */
+  constructor(app, { quiet, eyes, base }) {
+    this.app = app;
+    this.eyes = eyes;
+    this.quiet = quiet;
+    this.volume = app.music.volume;
+    this.at = app.head.clone();
+    this.turn = app.headQuat.clone();
+    this.held = [null, null]; // where the controllers lay
+    document.documentElement.classList.add('kiosk');
+    for (const type of ['pointerdown', 'keydown', 'wheel']) {
+      addEventListener(type, (e) => { if (!app.renderer.xr.isPresenting) this.touch(!!e.target.closest?.(OWN)); }, { capture: true, passive: true });
+    }
+    addEventListener('pointermove', () => { this.idle = 0; }, { capture: true, passive: true });
+    // Nobody leaves the page, or the next visitor would find something else.
+    addEventListener('click', (e) => { if (e.target.closest?.('a[href]')) e.preventDefault(); }, { capture: true });
+    this.words = Object.fromEntries(Object.entries(ASKS).filter(([, a]) => !a[1]).map(([name]) => [name, fetch(`${base}vr/voice/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]));
+    this.awake();
+    document.addEventListener('visibilitychange', () => this.awake());
+  }
+
+  /** The screen stays on, where the browser can do that. */
+  awake() { if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => {}); }
+
+  /** How a visitor takes part here. */
+  get way() {
+    if (this.app.renderer.xr.isPresenting) return this.eyes ? 'pinch' : 'controllers';
+    if (!$('vr').hidden) return 'enter';
+    return matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
+  }
+
+  get asking() { return this.phase === 'ask' ? ASKS[this.way][0] : ''; }
+
+  /** From the start, for whoever is next. */
+  show() {
+    this.guest = false;
+    this.reset();
+    this.go('tour');
+  }
+
+  go(phase) {
+    const { app } = this;
+    this.phase = phase;
+    this.t = 0;
+    this.held.fill(null);
+    if (phase === 'tour') app.tour.start();
+    if (phase === 'run') app.run.start();
+    if (phase === 'ask') {
+      app.run.end();
+      app.orbit.autoRotate = !app.calm.matches;
+      if (app.renderer.xr.isPresenting) app.togglePanel(true);
+      this.words[this.way]?.then((data) => { if (data && this.phase === 'ask') app.music.say(data); });
+    }
+    this.tell();
+  }
+
+  tell() {
+    const asks = this.phase === 'ask';
+    document.body.classList.toggle('asking', asks);
+    $('invite').hidden = !this.phase;
+    $('invite').textContent = this.phase ? ASKS[this.way][0] : '';
+    this.app.changed();
+  }
+
+  /** Someone does something. `own`: with the buttons of what is on, which then goes on. */
+  touch(own = false) {
+    this.idle = 0;
+    if (this.guest || !this.phase) return;
+    this.take(own);
+  }
+
+  take(own) {
+    const { app } = this;
+    this.guest = true;
+    this.phase = '';
+    this.idle = this.still = 0;
+    app.music.hold();
+    if (!own) { app.tour.end(); app.run.end(); }
+    if (app.renderer.xr.isPresenting) app.togglePanel(true);
+    this.tell();
+  }
+
+  /** `passed`: s since the last frame, however many. */
+  step(passed, xr) {
+    const { app } = this;
+    if (app.starting || app.pending || app.arriving) return;
+    if (this.where !== xr || (xr && passed > OFF)) { this.where = xr; this.show(); return; }
+    const dt = Math.min(0.25, passed);
+    if (this.guest) {
+      this.idle = app.tour.on && app.tour.playing ? 0 : this.idle + dt;
+      if (xr) this.feel(dt);
+      if (this.idle > AWAY || this.still > DOWN) this.show();
+      return;
+    }
+    this.t += dt;
+    if (this.phase === 'tour') { if (!app.tour.on) this.go('run'); }
+    else if (this.phase === 'run') { if (this.t > RUN) this.go('ask'); }
+    else if (xr && this.picked()) this.take(false);
+    else if (this.t > ASK) this.go('tour');
+  }
+
+  /** A headset that someone wears is never quite still. */
+  feel(dt) {
+    const { head, headQuat } = this.app;
+    this.still += dt;
+    if (head.distanceTo(this.at) < 0.02 && headQuat.angleTo(this.turn) < 0.03) return;
+    this.at.copy(head);
+    this.turn.copy(headQuat);
+    this.still = 0;
+  }
+
+  picked() {
+    return this.app.input.hands.some((h, i) => {
+      if (!h.tracked || !h.source?.gamepad || h.source.hand) return false;
+      this.held[i] ??= h.pos.clone();
+      return this.held[i].distanceTo(h.pos) > PICKED;
+    });
+  }
+
+  /** As a visitor should find it. */
+  reset() {
+    const { app } = this;
+    const xr = app.renderer.xr.isPresenting;
+    app.options.toggle(false);
+    app.options.root.querySelector('.scroll').scrollTop = 0;
+    app.tour.end();
+    app.run.end();
+    app.inside.leave(true);
+    app.leaveAxis();
+    app.shown.forEach((on, i) => { if (!on) app.toggleGroup(i); });
+    app.showLabels = app.showEvent = true;
+    if (!app.showLattice) app.toggleLattice(true);
+    app.lattice.visible = !app.roomy;
+    if (!app.lensOn) app.setLens(true);
+    if (!app.fine) app.setFine(true);
+    if (!app.studio.haze) app.setHaze(true);
+    app.setCut(app.usualCut);
+    app.eventIndex = 0;
+    app.spots = {};
+    if (xr) app.place(app.roomy ? 'table' : 'life'); else app.resetCamera();
+    app.showCurrent();
+    app.music.set({ on: !this.quiet, volume: this.volume, effects: true });
+  }
+}

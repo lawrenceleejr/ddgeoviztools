@@ -61,7 +61,7 @@ export class Input {
       this.press(hand(e));
     });
     session.addEventListener('selectend', (e) => this.release(hand(e)));
-    session.addEventListener('squeezestart', (e) => { const h = hand(e); if (h && !this.take(h)) h.squeeze = true; });
+    session.addEventListener('squeezestart', (e) => { const h = hand(e); this.app.kiosk?.touch(!!h && !!this.meet(h)); if (h && !this.take(h)) h.squeeze = true; });
     session.addEventListener('squeezeend', (e) => { const h = hand(e); if (h) { h.squeeze = false; h.menu = 0; } });
     session.addEventListener('inputsourceschange', ({ added = [], removed = [] }) => {
       if (![...added, ...removed].every(brief)) { this.reset(); return; }
@@ -108,6 +108,7 @@ export class Input {
   press(h) {
     if (!h) return;
     const hit = this.meet(h);
+    this.app.kiosk?.touch(!!hit);
     if (hit?.target) hit.target.run();
     else if (hit) this.take(h);
     else { h.select = performance.now(); h.moved = false; }
@@ -190,9 +191,11 @@ export class Input {
       app.spin(push, dt);
       if (!level && Math.abs(y) > 0.3) app.rise(-y, dt);
     }
+    if (Math.hypot(x, y) > 0.3) app.kiosk?.touch();
     for (const i of [4, 5]) {
       const down = !!gamepad.buttons[i]?.pressed;
       if (down && !h.was[i]) {
+        app.kiosk?.touch(true);
         if (handedness === 'right') app.stepEvent(i === 4 ? 1 : -1); // A, B
         else if (i === 4) app.inside.immerse.toggle(); // X
         else app.togglePanel(); // Y
