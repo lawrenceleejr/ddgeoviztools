@@ -67,7 +67,7 @@ export class Pace {
     const mean = w.t / w.n;
     const poor = this.level > FAIR; // much is missing, so 30 a second are enough to try for more
     this.easy = mean < (poor ? CAPPED : EASY) ? this.easy + w.t : 0;
-    if (this.since > 60000) this.wait = SOON; // the last try did no harm
+    if (this.since > 60000 && this.since < 1e9) { this.wait = SOON; this.since = 1e9; } // the last try did no harm
     if (mean < EASY) this.brisk = 0;
     w.t = w.n = 0;
     this.strikes = mean > (poor ? CAPPED : LATE) ? this.strikes + 1 : 0;
