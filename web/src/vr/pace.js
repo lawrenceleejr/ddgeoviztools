@@ -37,43 +37,50 @@ export class Pace {
   easy = 0; // ms
   wait = SOON; // longer after each try that was too much
   since = Infinity; // ms since it last tried
-  eager = 0; // ms in which it tries without waiting
+  trial = false; // whether it has just gone back to all of it
 
   /** What to draw now. */
   get now() { return LEVELS[this.level]; }
 
-  /** What took the time is over: back to all of it as fast as that goes. */
+  /** What took the time is over: all of it at once. If that is too much after all, the first
+   *  few frames show it, and how much is not. */
   relax() {
     this.window = none();
-    this.strikes = 0;
+    this.level = this.strikes = this.easy = 0;
     this.wait = SOON;
     this.since = Infinity;
-    this.eager = 10000;
+    this.trial = true;
   }
 
   /** After each frame, which took `ms`. True when the level has changed. */
   tick(ms) {
     this.since += ms;
-    this.eager -= ms;
     const w = this.window;
     w.t += ms; w.n++;
     w.worst = Math.max(w.worst, ms);
-    if (w.t - w.worst < 700 || w.n < 5) return false;
+    if (w.t - w.worst < (this.trial ? 300 : 700) || w.n < 5) return false;
     const mean = (w.t - w.worst) / (w.n - 1); // one long frame, as after a pause, says nothing
     this.window = none();
+    if (this.trial) {
+      this.trial = false;
+      if (mean <= LATE) return false;
+      const fits = LEVELS.findIndex((l) => (mean * l.cost) / this.now.cost < AIM);
+      this.level = fits < 0 ? LEVELS.length - 1 : fits;
+      return true;
+    }
     let most = this.level; // the best that there is time for
     while (most && (mean * LEVELS[most - 1].cost) / this.now.cost < AIM) most--;
     this.easy = mean < EASY ? this.easy + w.t * (most < this.level ? 1 : GUESS) : 0;
     this.strikes = mean > LATE ? this.strikes + 1 : 0;
     if (this.since > 60000 && this.since < Infinity) { this.wait = SOON; this.since = Infinity; } // the last try did no harm
     if (this.level < LEVELS.length - 1 && (this.strikes > 1 || mean > AWFUL)) {
-      if (this.since < 30000) { this.wait = Math.min(LATER, this.wait * 2); this.eager = 0; }
+      if (this.since < 30000) this.wait = Math.min(LATER, this.wait * 2);
       this.since = Infinity;
       this.strikes = this.easy = 0;
       this.level++;
       return true;
     }
-    if (!this.level || !(this.easy >= this.wait || (this.eager > 0 && mean < EASY))) return false;
+    if (!this.level || this.easy < this.wait) return false;
     this.easy = this.since = 0;
     this.level = Math.min(most, this.level - 1);
     return true;
