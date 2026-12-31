@@ -581,10 +581,10 @@ const tests = {
         const [tools, p] = box.querySelectorAll('section:last-child p.dim');
         const [a, b] = [p.getBoundingClientRect(), box.getBoundingClientRect()];
         const links = (e) => [...e.querySelectorAll('a')].map((l) => l.textContent).join();
-        return { nsf, text: p.textContent, tools: links(tools), links: [...p.querySelectorAll('a')].map((l) => l.href), seen: tools.getBoundingClientRect().top >= b.top && a.bottom <= b.bottom + 1 && a.right <= innerWidth };
+        return { nsf, text: p.textContent, tools: links(tools), links: [...p.querySelectorAll('a')].map((l) => l.href), seen: a.top >= b.top && a.bottom <= b.bottom + 1 && a.right <= innerWidth && tools.getBoundingClientRect().right <= innerWidth && box.scrollWidth <= box.clientWidth };
       });
       check(r.nsf === '192,64,64,true,U.S. National Science Foundation,https://www.nsf.gov/', r.nsf);
-      check(/Lawrence Lee/.test(r.text) && r.tools === 'k4geo,DD4hep,pyg4ometry,MINT,T. Holmes and L. Lee, arXiv:2508.06239,three.js,Claude,on GitHub' && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
+      check(/Lawrence Lee/.test(r.text) && r.tools === 'k4geo,DD4hep,pyg4ometry,MINT,T. Holmes and L. Lee, arXiv:2508.06239,three.js,Claude,Kokoro,on GitHub' && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
       clean(page);
     }
   },
@@ -1214,6 +1214,158 @@ const tests = {
     clean(page);
   },
 
+  async 'look and pinch: a pointer that is there only while it is pressed'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      t.slowClock();
+      const session = app.renderer.xr.getSession();
+      const real = [...session.inputSources];
+      const of = (hand) => real.find((s) => s.handedness === hand);
+      let there = []; // as on Apple Vision Pro: nobody is there until they pinch
+      Object.defineProperty(session, 'inputSources', { get: () => there });
+      app.input.reset();
+      // The ray comes from the eyes, and where the hand is comes with it.
+      const source = (hand) => ({ handedness: hand, targetRayMode: 'transient-pointer', targetRaySpace: of(hand).targetRaySpace, gripSpace: of(hand).gripSpace, profiles: ['generic-hand-select'] });
+      const tell = (type, more) => new Promise((ok) => session.requestAnimationFrame((_, frame) => { session.dispatchEvent(Object.assign(new Event(type), { frame }, more)); ok(); }));
+      const down = async (s) => { there = [...there, s]; await tell('inputsourceschange', { added: [s], removed: [] }); await tell('selectstart', { inputSource: s }); await t.frames(2); };
+      const up = async (s) => { await tell('selectend', { inputSource: s }); there = there.filter((o) => o !== s); await tell('inputsourceschange', { added: [], removed: [s] }); await t.frames(2); };
+
+      const out = { none: app.input.hands.some((h) => h.tracked || h.ray.visible) };
+      t.aim('right', 'next'); await t.frames(2);
+      let s = source('right');
+      await down(s);
+      out.next = app.eventIndex;
+      out.ray = app.input.hands[1].ray.visible;
+      await up(s);
+      out.gone = app.input.hands[1].source === null;
+
+      // A pinch at nothing brings the menu back.
+      app.togglePanel(false);
+      const c = xrd.controllers;
+      t.point(c.right, { x: 0.2, y: 1.2, z: 0 }, { x: 0.2, y: 1.2, z: 5 }); await t.frames(2);
+      s = source('right'); await down(s); await up(s);
+      out.menu = app.panel.visible;
+
+      // Held, it moves the detector with the hand, and two hands change its size.
+      const held = async (list) => { for (const q of list) await down(q); for (const h of app.input.hands) if (h.select) h.select = performance.now() - 1000; await t.frames(2); };
+      const a = source('right');
+      await held([a]);
+      let w = t.world();
+      c.right.position.x += 0.3; await t.frames(3);
+      { const v = t.world(); out.moved = Math.hypot(v.x - w.x, v.y - w.y, v.z - w.z); }
+      await up(a);
+      c.left.position.set(-0.2, 1.2, 0); c.right.position.set(0.2, 1.2, 0); await t.frames(2);
+      const b = [source('left'), source('right')];
+      await held(b);
+      w = t.world();
+      c.left.position.x = -0.1; c.right.position.x = 0.1; await t.frames(3);
+      out.size = t.world().s / w.s;
+      for (const q of b) await up(q);
+      out.free = app.input.grabbing === 0 && app.input.hands.every((h) => !h.source);
+      return out;
+    });
+    check(!r.none && r.next === 1 && !r.ray && r.gone, JSON.stringify(r));
+    check(r.menu, 'a pinch did not bring the menu back');
+    check(Math.abs(r.moved - 0.3) < 0.02 && Math.abs(r.size - 0.5) < 0.06 && r.free, JSON.stringify(r));
+    clean(page);
+  },
+
+  async 'kiosk: it shows itself, asks people to take over, and starts over when they are gone'() {
+    const page = await open({ headset: false, query: '?nolens&kiosk' });
+    const r = await page.evaluate(async () => {
+      const k = app.kiosk;
+      const until = async (f) => { for (let i = 0; i < 600 && !f(); i++) await new Promise((ok) => { setTimeout(ok, 10); }); return f(); };
+      const out = {};
+      out.tour = await until(() => k.phase === 'tour' && app.tour.on && app.tour.playing);
+      out.told = document.getElementById('invite').textContent;
+      app.tour.go(99);
+      out.run = await until(() => k.phase === 'run' && app.run.playing);
+      k.t = 1e3;
+      const said = []; app.music.say = (d) => { said.push(d.byteLength); };
+      out.ask = await until(() => k.phase === 'ask' && !app.run.on && said.length === 1);
+      out.said = said[0] > 2e4;
+      k.t = 1e3;
+      out.again = await until(() => k.phase === 'tour' && app.tour.on);
+      return out;
+    });
+    check(r.tour && r.run && r.ask && r.said && r.again && r.told === 'Use the mouse to explore MAIA yourself.', JSON.stringify(r));
+
+    // A button of the tour goes on with the tour; a touch elsewhere ends the show.
+    await page.click('#t-next');
+    const own = await page.evaluate(() => [app.kiosk.guest, app.tour.on, app.tour.i]);
+    check(own.join() === 'true,true,1', `next: ${own}`);
+    await page.evaluate(() => app.kiosk.show());
+    await page.mouse.click(400, 150);
+    const taken = await page.evaluate(() => [app.kiosk.guest, app.tour.on, document.getElementById('invite').hidden]);
+    check(taken.join() === 'true,false,true', `touch: ${taken}`);
+
+    // A visitor changes all sorts of things and walks away.
+    const left = await page.evaluate(async () => {
+      app.setCut(180); app.toggleGroup(1); app.toggleLattice(false); app.toggleLabels(); app.stepEvent(3); app.music.set({ on: false }); app.options.toggle(true);
+      const kept = app.kiosk.guest && app.shown[1] === false;
+      app.kiosk.idle = 1e3;
+      for (let i = 0; i < 300 && app.kiosk.guest; i++) await new Promise((ok) => { setTimeout(ok, 10); });
+      const { tour } = app;
+      const now = { kept, tour: tour.on, guest: app.kiosk.guest, open: app.options.isOpen, shown: app.shown.every(Boolean), lattice: app.showLattice, labels: app.showLabels, event: app.eventIndex, sound: app.music.on, cut: tour.saved.cut };
+      return now;
+    });
+    check(JSON.stringify(left) === JSON.stringify({ kept: true, tour: true, guest: false, open: false, shown: true, lattice: true, labels: true, event: 0, sound: true, cut: 90 }), JSON.stringify(left));
+    // Links do not lead away, but for the one in the options that ends this.
+    await page.evaluate(() => document.querySelector('.title a').click());
+    await page.waitForTimeout(100);
+    check(page.context().pages().length === 1 && page.url().includes('kiosk'), 'a link led away');
+    const ways = () => page.evaluate(() => [...document.querySelectorAll('#exhibit a')].filter((a) => getComputedStyle(a).display !== 'none').map((a) => a.textContent).join());
+    check(await ways() === 'Leave kiosk mode', await ways());
+    await page.evaluate(() => document.querySelector('#exhibit .off').click());
+    await page.waitForURL((u) => !u.search);
+    await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
+    check(await page.evaluate(() => !app.kiosk) && await ways() === 'Start kiosk mode', 'still in kiosk mode');
+    clean(page);
+  },
+
+  async 'kiosk in a headset: the show, the controllers picked up, and the next head'() {
+    const page = await open({ query: '?nolens&kiosk' });
+    check(await page.evaluate(() => app.kiosk.way === 'enter'), 'the page does not ask to enter VR');
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const k = app.kiosk;
+      const until = async (f) => { for (let i = 0; i < 600 && !f(); i++) await new Promise((ok) => { setTimeout(ok, 10); }); return f(); };
+      const out = {};
+      out.tour = await until(() => k.phase === 'tour' && app.tour.on);
+      // Moving a hand is not enough before they are asked.
+      const { right } = xrd.controllers;
+      right.position.set(0.2, 1.0, -0.2); await t.frames(4);
+      out.goes = !k.guest;
+      app.tour.go(99);
+      out.run = await until(() => k.phase === 'run' && app.run.playing);
+      k.t = 1e3;
+      out.ask = await until(() => k.phase === 'ask');
+      await t.frames(4);
+      out.words = [k.way, app.panel.visible, app.panel.targets.map((b) => b.id).join()];
+      out.lies = !k.guest;
+      right.position.set(0.2, 1.2, -0.2);
+      out.up = await until(() => k.guest);
+      out.free = [k.phase, app.tour.on, app.panel.visible, app.panel.targets.some((b) => b.id === 'tour'), app.panel.targets.some((b) => b.id === 'exit')].join();
+      // Taken off, and put on again by someone who stands elsewhere.
+      app.setCut(0); app.place('table');
+      app.last -= 10000;
+      out.next = await until(() => !k.guest && k.phase === 'tour' && app.tour.on);
+      out.cut = app.tour.saved.cut; out.scale = app.tour.saved.scale;
+      // A press takes over at any time.
+      t.point(right, { x: 0.2, y: 1.2, z: 0 }, { x: 0.2, y: 1.2, z: 5 }); await t.frames();
+      await t.tap('right', 'trigger');
+      out.press = k.guest && !app.tour.on;
+      // Put down on the table: nothing moves any more.
+      await t.frames(4); k.still = 1e3; await t.frames(4);
+      out.down = !k.guest && app.tour.on;
+      return out;
+    });
+    check(r.tour && r.goes && r.run && r.ask && r.lies && r.up && r.next && r.press && r.down, JSON.stringify(r));
+    check(r.words.join() === 'controllers,true,begin' && r.free === ',false,true,true,true' && r.cut === 90 && r.scale === 'life', JSON.stringify(r));
+    clean(page);
+  },
+
   async 'passthrough opens at table scale with nothing behind it'() {
     const page = await open();
     await enter(page, 'ar');
@@ -1419,6 +1571,39 @@ const tests = {
     check(r.kept.every((x) => x) && !r.anew.some((x) => x) && r.made === r.anew.length && r.shown, `when it is made again: ${JSON.stringify(r)}`);
     clean(page);
     return `off by ${Math.max(...r.out.map((x) => x.mean)).toFixed(2)} of 255 at most`;
+  },
+
+  async 'the view comes to rest without a jump, and then its light stays as it is'() {
+    const page = await open({ headset: false, phone: true, query: '', motion: 'no-preference' });
+    const r = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+      app.setCut(90); // not the opening
+      app.touched = true; // no hand that shows how, and moves the view a little
+      app.orbit.autoRotate = false;
+      for (const p of app.paces) p.tick = () => false; // how fast this machine is does not matter
+      app.paces[0].level = 6; app.paces[1].level = 0; // a slow phone: all of it only at rest
+      app.sizeLens();
+      const c = app.camera;
+      // A swipe that is let go.
+      const at = c.position.clone(); const steps = [];
+      const frame = app.watch;
+      app.watch = function (time) { steps.push(at.distanceTo(c.position)); at.copy(c.position); return frame.call(this, time); };
+      app.orbit._sphericalDelta.theta = 0.15;
+      for (let i = 0; i < 5000 && !(steps.length > 20 && steps.at(-1) === 0); i++) await wait(10); // a slow machine takes its time
+      const pixel = (2 * Math.tan((c.fov * Math.PI) / 360) * app.orbit.getDistance()) / app.renderer.domElement.height;
+      const n = steps.findLastIndex((v) => v > 0);
+      const jump = Math.max(...steps.slice(3, n + 1).map((v, i, a) => (i ? v - a[i - 1] : 0))) / pixel;
+      // What the light does from then on.
+      const seen = [];
+      const t0 = performance.now();
+      while (performance.now() - t0 < 3000 || (!app.dozing && performance.now() - t0 < 25000)) { seen.push([app.light.uHaze.value, app.light.uFine.value].join()); await wait(15); }
+      const turns = seen.filter((v, i) => i && v !== seen[i - 1]).length;
+      return { frames: n, jump, last: steps[n] / pixel, turns, resting: app.resting, dozing: app.dozing };
+    });
+    check(r.frames > 20 && r.jump < 0.1 && r.last < 0.1, `it jumps: ${JSON.stringify(r)}`);
+    check(r.turns === 0 && r.resting === 1 && r.dozing, `the light changes: ${JSON.stringify(r)}`);
+    clean(page);
+    return `the last step is ${r.last.toFixed(3)} pixels`;
   },
 
   async 'nothing is drawn when nothing moves'() {

@@ -1,10 +1,16 @@
 // Headset input, read straight from the WebXR input sources each frame.
 // Works with controllers and with bare hands (a pinch is a trigger).
+//
+// Some devices tell only of the moment of a pinch or a touch, and nothing in between: Apple
+// Vision Pro, where the ray goes from the eyes to what they look at, and phones, where it goes from
+// the camera through the finger. Such a source is there from the pinch to its end, without a ray to see.
 import { Vector3, Quaternion, Matrix4, Mesh, MeshBasicMaterial, CylinderGeometry, SphereGeometry, Group } from 'three';
 
 const TAP_MS = 300;
 const DEAD = 0.15;
 const UP = new Vector3(0, 1, 0);
+
+const brief = (source) => source.targetRayMode !== 'tracked-pointer';
 
 class Hand {
   constructor() {
@@ -21,6 +27,9 @@ class Hand {
     this.menu = 0; // m, how far away the menu is that this hand moves, or 0
     this.at = new Vector3(); // where on the menu the ray holds it
     this.what = null; // that menu, or the histogram
+    this.brief = false; // there only while it is pressed
+    this.hold = new Vector3(); // in world space, what moves the detector: where the hand is
+    this.far = 1; // m, for one without a hand: how far along its ray that is
     this.ray = new Group();
     const line = new Mesh(new CylinderGeometry(0.0012, 0.0012, 1, 6).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x9a8f84 }));
     this.line = line;
@@ -47,18 +56,41 @@ export class Input {
   attach(session) {
     this.reset();
     const hand = (e) => this.hands.find((h) => h.source === e.inputSource);
-    session.addEventListener('selectstart', (e) => this.press(hand(e)));
+    session.addEventListener('selectstart', (e) => {
+      if (brief(e.inputSource)) this.begin(e); // it points only now
+      this.press(hand(e));
+    });
     session.addEventListener('selectend', (e) => this.release(hand(e)));
-    session.addEventListener('squeezestart', (e) => { const h = hand(e); if (h && !this.take(h)) h.squeeze = true; });
+    session.addEventListener('squeezestart', (e) => { const h = hand(e); this.app.kiosk?.touch(!!h && !!this.meet(h)); if (h && !this.take(h)) h.squeeze = true; });
     session.addEventListener('squeezeend', (e) => { const h = hand(e); if (h) { h.squeeze = false; h.menu = 0; } });
-    session.addEventListener('inputsourceschange', () => this.reset());
+    session.addEventListener('inputsourceschange', ({ added = [], removed = [] }) => {
+      if (![...added, ...removed].every(brief)) { this.reset(); return; }
+      for (const h of this.hands) if ([...removed].includes(h.source)) this.drop(h);
+    });
+  }
+
+  /** A source that is there only while it is pressed takes the place of a hand. */
+  begin({ inputSource: source, frame }) {
+    const { hands, app } = this;
+    const own = hands[source.handedness === 'right' ? 1 : 0];
+    const h = hands.find((o) => o.source === source) ?? (own.source && own.brief ? hands.find((o) => o !== own) : own);
+    this.drop(h);
+    h.source = source;
+    h.brief = true;
+    const space = app.renderer.xr.getReferenceSpace();
+    if (!this.pose(h, frame, space)) return;
+    const { x, y, z } = _v.setFromMatrixPosition(app.world.matrix).sub(h.origin);
+    h.far = Math.min(3, Math.max(0.3, Math.hypot(x, y, z)));
+    this.pose(h, frame, space);
+  }
+
+  drop(h) {
+    h.source = null; h.tracked = false; h.select = 0; h.squeeze = false; h.moved = false; h.brief = false;
+    h.was.length = 0; h.menu = 0; h.ray.visible = false;
   }
 
   reset() {
-    for (const h of this.hands) {
-      h.source = null; h.tracked = false; h.select = 0; h.squeeze = false; h.moved = false;
-      h.was.length = 0; h.menu = 0; h.ray.visible = false;
-    }
+    for (const h of this.hands) this.drop(h);
     this.grabbing = 0;
     this.app.panel.setHover(null);
   }
@@ -76,6 +108,7 @@ export class Input {
   press(h) {
     if (!h) return;
     const hit = this.meet(h);
+    this.app.kiosk?.touch(!!hit);
     if (hit?.target) hit.target.run();
     else if (hit) this.take(h);
     else { h.select = performance.now(); h.moved = false; }
@@ -101,8 +134,32 @@ export class Input {
     h.select = 0;
   }
 
+  /** Where a hand is and where it points. */
+  pose(h, frame, space) {
+    const { rig } = this;
+    const pose = frame.getPose(h.source.targetRaySpace, space);
+    h.tracked = !!pose;
+    h.ray.visible = h.tracked && !h.brief;
+    if (!pose) return false;
+    const { position: p, orientation: q } = pose.transform;
+    h.pos.set(p.x, p.y, p.z);
+    h.quat.set(q.x, q.y, q.z, q.w);
+    h.ray.position.copy(h.pos);
+    h.ray.quaternion.copy(h.quat);
+    h.origin.copy(h.pos).applyMatrix4(rig.matrixWorld);
+    h.dir.set(0, 0, -1).applyQuaternion(h.quat).transformDirection(rig.matrixWorld);
+    h.hold.copy(h.origin);
+    if (h.brief) {
+      const grip = h.source.gripSpace && frame.getPose(h.source.gripSpace, space);
+      if (grip) h.hold.set(grip.transform.position.x, grip.transform.position.y, grip.transform.position.z).applyMatrix4(rig.matrixWorld);
+      else h.hold.addScaledVector(h.dir, h.far);
+    }
+    return true;
+  }
+
   update(dt, frame, space, session) {
-    const { app, rig } = this;
+    const { app } = this;
+    for (const h of this.hands) if (h.brief) this.pose(h, frame, space);
     let n = 0;
     for (const source of session.inputSources) {
       if (n === 2) break;
@@ -110,20 +167,9 @@ export class Input {
       // Hold on to a hand's slot, so a press and its release always pair up.
       const h = this.hands[source.handedness === 'right' ? 1 : 0];
       n++;
+      if (h.brief) continue;
       h.source = source;
-      const pose = frame.getPose(source.targetRaySpace, space);
-      h.tracked = !!pose;
-      h.ray.visible = h.tracked;
-      if (pose) {
-        const { position: p, orientation: q } = pose.transform;
-        h.pos.set(p.x, p.y, p.z);
-        h.quat.set(q.x, q.y, q.z, q.w);
-        h.ray.position.copy(h.pos);
-        h.ray.quaternion.copy(h.quat);
-        h.origin.copy(h.pos).applyMatrix4(rig.matrixWorld);
-        h.dir.set(0, 0, -1).applyQuaternion(h.quat).transformDirection(rig.matrixWorld);
-        h.body.visible = !source.hand;
-      }
+      if (this.pose(h, frame, space)) h.body.visible = !source.hand;
       if (source.gamepad) this.pad(h, source, dt);
     }
     this.point();
@@ -145,9 +191,11 @@ export class Input {
       app.spin(push, dt);
       if (!level && Math.abs(y) > 0.3) app.rise(-y, dt);
     }
+    if (Math.hypot(x, y) > 0.3) app.kiosk?.touch();
     for (const i of [4, 5]) {
       const down = !!gamepad.buttons[i]?.pressed;
       if (down && !h.was[i]) {
+        app.kiosk?.touch(true);
         if (handedness === 'right') app.stepEvent(i === 4 ? 1 : -1); // A, B
         else if (i === 4) app.inside.immerse.toggle(); // X
         else app.togglePanel(); // Y
@@ -181,12 +229,12 @@ export class Input {
     if (held.length) {
       const [a, b] = held;
       if (b) {
-        now.p.addVectors(a.origin, b.origin).multiplyScalar(0.5);
-        now.yaw = Math.atan2(b.origin.x - a.origin.x, b.origin.z - a.origin.z);
-        now.d = Math.max(0.02, a.origin.distanceTo(b.origin));
+        now.p.addVectors(a.hold, b.hold).multiplyScalar(0.5);
+        now.yaw = Math.atan2(b.hold.x - a.hold.x, b.hold.z - a.hold.z);
+        now.d = Math.max(0.02, a.hold.distanceTo(b.hold));
       } else {
-        now.p.copy(a.origin);
-        now.yaw = 2 * Math.atan2(a.quat.y, a.quat.w);
+        now.p.copy(a.hold);
+        now.yaw = a.brief ? 0 : 2 * Math.atan2(a.quat.y, a.quat.w); // eyes that look elsewhere turn nothing
         now.d = 1;
       }
       for (const h of held) h.moved = true;
@@ -209,6 +257,7 @@ export class Input {
 }
 
 const _q = new Quaternion();
+const _v = new Vector3();
 const _s = new Vector3();
 const _m = new Matrix4();
 const _t = new Matrix4();

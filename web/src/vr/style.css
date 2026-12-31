@@ -283,3 +283,18 @@ textarea {
 #options p.dim + p.dim { margin-top: 10px; }
 #nsf, #nsf img { display: block; width: 64px; height: 64px; }
 #nsf { margin: 16px 0 8px; }
+
+#exhibit .off, .kiosk #exhibit .on { display: none; }
+.kiosk #exhibit .off { display: inline; }
+/* ── at an exhibit ─────────────────────────────────────────────────────── */
+/* No way off the page, and nothing that is only of use at home. */
+.kiosk a[href]:not(.off) { text-decoration: none; cursor: default; }
+.kiosk .file, .kiosk .about, .kiosk section:has(> #snippet), .kiosk #noxr, .kiosk #save, .kiosk .press { display: none; }
+.kiosk .touring .enter, .kiosk .running .enter { display: flex; }
+.kiosk .touring #explore, .kiosk .running #explore { display: none; }
+#invite { text-wrap: balance; font-size: 17px; color: #d9cfc4; margin-top: 10px; }
+.asking #explore { display: none; }
+.asking #invite {
+  position: fixed; left: 0; right: 0; bottom: 20vh; max-width: none; margin: 0; padding: 0 24px;
+  text-align: center; text-wrap: balance; font-size: clamp(28px, 4.4vw, 60px); line-height: 1.15; color: #f5eee6;
+}

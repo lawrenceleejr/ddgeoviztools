@@ -31,7 +31,10 @@ import { Eye } from './eye.js';
 import { Music } from './music.js';
 import { Options } from './options.js';
 import { Tour, STOPS, UNDER } from './tour.js';
+import { Kiosk } from './kiosk.js';
 
+// Apple Vision Pro: with hand tracking it asks for one more permission, and tells of the same pinch twice.
+const SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.test(navigator.userAgent);
 const BASE = new URL('../', location.href).href; // the site may move to another address
 const EVENTS = Array.from({ length: 10 }, (_, i) => `event_000${i}.json`);
 const VOID = new Color('#0a0a0b');
@@ -225,7 +228,8 @@ class App {
     $('status').textContent = '';
     document.body.dataset.ready = 'true';
     this.music.greet();
-    if (query.has('tour') && !embedded) this.tour.start(); else this.open();
+    if (query.has('kiosk') && !embedded) this.kiosk = new Kiosk(this, { quiet: query.get('kiosk') === 'quiet', eyes: SAFARI, base: BASE });
+    else if (query.has('tour') && !embedded) this.tour.start(); else this.open();
   }
 
   // ── flat page ────────────────────────────────────────────────────────────
@@ -1008,7 +1012,7 @@ class App {
     this.guide.wait = 0;
     let session;
     try {
-      session = await navigator.xr.requestSession(mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['layers', 'hand-tracking'] });
+      session = await navigator.xr.requestSession(mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['layers', ...(SAFARI ? [] : ['hand-tracking'])] });
       session.addEventListener('end', () => this.ended());
       const ar = session.environmentBlendMode && session.environmentBlendMode !== 'opaque';
       this.saved = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone() };
@@ -1120,6 +1124,7 @@ class App {
       if (this.lensOn && !this.inside.on) this.plate.look(this.camera, this.orbit.getDistance(), dt); else this.plate.rested = 0;
       this.watch(time);
     }
+    if (!session || session.visibilityState === 'visible') this.kiosk?.step(passed, !!session);
     if (session) _v.copy(this.head).applyMatrix4(this.rig.matrixWorld); else _v.copy(this.camera.position);
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     light.uNear.value = Math.min(1, _v.length() / 16);
@@ -1189,10 +1194,16 @@ class App {
     const moved = this.stoodAt ? this.stoodAt.distanceTo(camera.position) : 0;
     this.stoodAt = (this.stoodAt ?? new Vector3()).copy(camera.position);
     if (!moved || this.grip || this.glide || orbit.autoRotate || this.opening || this.tour.on) return;
-    if (moved > (0.4 * 2 * Math.tan((camera.fov * Math.PI) / 360) * orbit.getDistance()) / this.renderer.domElement.height) return;
+    if (moved > (0.03 * 2 * Math.tan((camera.fov * Math.PI) / 360) * orbit.getDistance()) / this.renderer.domElement.height) return;
+    // Without the damping the controls would go the rest of the way in one step, so that is taken back.
+    const [at, to] = [camera.position.clone(), orbit.target.clone()];
     orbit.enableDamping = false;
     orbit.update(0);
     orbit.enableDamping = true;
+    camera.position.copy(at);
+    orbit.target.copy(to);
+    camera.lookAt(to);
+    this.stoodAt.copy(at);
   }
 
   /** What is in front of the camera: the detector, or the collision itself. */
@@ -1253,13 +1264,13 @@ class App {
 
   sizeLens() {
     const { width, height } = this.renderer.domElement;
-    const { size, taps, share, air } = this.pace.now;
+    const { size, taps, share } = this.pace.now;
     const at = [Math.round(width * size), Math.round(height * size)];
     if (at.join() !== this.plate.size?.join()) { this.lens.setSize(...at); this.plate.setSize(...at); }
     this.lens.bokeh.uniforms.uTaps.value = taps;
     this.bib.share = share;
     if (!this.renderer.xr.isPresenting) light.uFine.value = this.lit;
-    document.body.classList.toggle('lean', this.lensOn && !air);
+    document.body.classList.toggle('lean', this.lensOn && !this.moving.air);
   }
 
   // A view that stands still takes much less time than one that moves (plate.js). So each has a
@@ -1272,7 +1283,11 @@ class App {
   relax() { for (const p of this.paces) p.relax(); this.sizeLens(); }
 
   /** How much of the light the page works out. */
-  get lit() { return this.fine && (this.pace.now.fine || !this.lensOn) ? 1 : 0; }
+  /** What there is time for while the view moves. The light goes by this at rest, too, where a copy holds it
+   *  and it takes no time: it must not go and come each time that the camera stops. */
+  get moving() { return this.paces[0].now; }
+
+  get lit() { return this.fine && (this.moving.fine || !this.lensOn) ? 1 : 0; }
 
   /** The flat page draws fewer pixels on a machine that falls behind. It keeps its lens: without it all pixels
    *  of the screen would have to be drawn again, which takes longer than the lens does. */
@@ -1280,7 +1295,7 @@ class App {
     const ms = time - (this.seen ?? time);
     this.seen = time;
     if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.pace.now : null, this.dozing);
-    const clear = this.lensOn && !this.pace.now.air ? 1 : 0; // it goes and comes in half a second
+    const clear = this.lensOn && !this.moving.air ? 1 : 0; // it goes and comes in half a second
     if (this.studio.clear !== clear && ms > 0) this.studio.breathe(clear ? Math.min(1, this.studio.clear + ms / 500) : Math.max(0, this.studio.clear - ms / 500));
     if (!this.lensOn || this.steady || ms <= 0 || ms > 1000 || document.hidden || this.dozing) return;
     const resting = this.plate.rested > 0.2 ? 1 : 0;
@@ -1303,6 +1318,9 @@ class App {
     if (this.run.chart.visible) this.placeChart();
     this.changed();
   }
+
+  /** How far it is cut open before anyone chooses. */
+  get usualCut() { return this.roomy ? PLACES.room.cut : 90; }
 
   /** Stand the user at `stand`, facing `look`, whichever way they had turned. */
   standAt({ stand, look }) {
