@@ -581,7 +581,7 @@ const tests = {
         const [tools, p] = box.querySelectorAll('section:last-child p.dim');
         const [a, b] = [p.getBoundingClientRect(), box.getBoundingClientRect()];
         const links = (e) => [...e.querySelectorAll('a')].map((l) => l.textContent).join();
-        return { nsf, text: p.textContent, tools: links(tools), links: [...p.querySelectorAll('a')].map((l) => l.href), seen: tools.getBoundingClientRect().top >= b.top && a.bottom <= b.bottom + 1 && a.right <= innerWidth };
+        return { nsf, text: p.textContent, tools: links(tools), links: [...p.querySelectorAll('a')].map((l) => l.href), seen: a.top >= b.top && a.bottom <= b.bottom + 1 && a.right <= innerWidth && tools.getBoundingClientRect().right <= innerWidth && box.scrollWidth <= box.clientWidth };
       });
       check(r.nsf === '192,64,64,true,U.S. National Science Foundation,https://www.nsf.gov/', r.nsf);
       check(/Lawrence Lee/.test(r.text) && r.tools === 'k4geo,DD4hep,pyg4ometry,MINT,T. Holmes and L. Lee, arXiv:2508.06239,three.js,Claude,Kokoro,on GitHub' && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
