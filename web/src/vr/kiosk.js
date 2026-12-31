@@ -48,6 +48,8 @@ export class Kiosk {
     // Links do not lead away, or the next visitor would find another page. One in the options ends this.
     addEventListener('click', (e) => { if (e.target.closest?.('a[href]:not(.off)')) e.preventDefault(); }, { capture: true });
     this.words = Object.fromEntries(Object.entries(ASKS).filter(([, a]) => !a[1]).map(([name]) => [name, fetch(`${base}vr/voice/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]));
+    $('reset').title = 'Start over (R)';
+    $('reset').setAttribute('aria-label', 'Start over');
     this.awake();
     document.addEventListener('visibilitychange', () => this.awake());
   }

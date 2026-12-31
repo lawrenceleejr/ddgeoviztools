@@ -1295,7 +1295,13 @@ const tests = {
     await page.click('#t-next');
     const own = await page.evaluate(() => [app.kiosk.guest, app.tour.on, app.tour.i]);
     check(own.join() === 'true,true,1', `next: ${own}`);
-    await page.evaluate(() => app.kiosk.show());
+    // The reset button gives the show from the start, and so does its key.
+    await page.click('#reset');
+    const over = () => page.evaluate(() => [app.kiosk.guest, app.kiosk.phase, app.tour.on, app.tour.i, document.getElementById('reset').title].join());
+    check(await over() === 'false,tour,true,0,Start over (R)', `reset: ${await over()}`);
+    await page.evaluate(() => app.kiosk.go('ask'));
+    await page.keyboard.press('r');
+    check(await over() === 'false,tour,true,0,Start over (R)', `R: ${await over()}`);
     await page.mouse.click(400, 150);
     const taken = await page.evaluate(() => [app.kiosk.guest, app.tour.on, document.getElementById('invite').hidden]);
     check(taken.join() === 'true,false,true', `touch: ${taken}`);

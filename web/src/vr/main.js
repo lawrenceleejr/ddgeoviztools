@@ -278,8 +278,8 @@ class App {
       $(id).hidden = !ok;
       $(id).onclick = () => this.start(mode);
     }
-    // iPhones, iPads and Apple Vision Pro have a viewer of their own for this. It gets a still model
-    // (scripts/make-usdz.py), and opens only from a link of this kind around a picture.
+    // iPhones, iPads and Apple Vision Pro have a viewer of their own for AR. It gets a model with a collision
+    // that plays again and again (scripts/make-usdz.py), and opens only from a link of this kind around a picture.
     const link = Object.assign(document.createElement('a'), { rel: 'ar', href: `${BASE}vr/maia.usdz#canonicalWebPageURL=${encodeURIComponent(location.href.split(/[?#]/)[0])}` });
     link.append(document.createElement('img'));
     $('quick').hidden = !link.relList.supports?.('ar') || !navigator.maxTouchPoints || !$('ar').hidden || embedded;
@@ -306,7 +306,7 @@ class App {
     const root = document.documentElement;
     const can = document.fullscreenEnabled;
     $('full').hidden = !can;
-    $('reset').onclick = () => this.resetCamera();
+    $('reset').onclick = () => this.startOver();
     $('save').onclick = () => this.savePicture();
     $('full').onclick = $('bigger').onclick = () => this.fullScreen();
     if (!can) $('bigger').textContent = 'Open';
@@ -623,6 +623,9 @@ class App {
   }
 
   /** Back to where the camera began, or to the view of this stop of the tour. */
+  /** The button and the key: the camera, or in kiosk mode the whole show. */
+  startOver() { if (this.kiosk) this.kiosk.show(); else this.resetCamera(); }
+
   resetCamera() {
     if (this.tour.on) { this.tour.look(); return; }
     this.view(HOME);
