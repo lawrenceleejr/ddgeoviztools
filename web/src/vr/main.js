@@ -273,27 +273,37 @@ class App {
       if (e.key === 'ArrowRight') this.stepEvent(1);
       if (e.key === 'ArrowLeft') this.stepEvent(-1);
     });
-    for (const [id, mode] of [['vr', 'immersive-vr'], ['ar', 'immersive-ar']]) {
-      const ok = await navigator.xr?.isSessionSupported(mode).catch(() => false);
-      $(id).hidden = !ok;
-      $(id).onclick = () => this.start(mode);
-    }
-    // iPhones, iPads and Apple Vision Pro have a viewer of their own for this. It gets a still model
-    // (scripts/make-usdz.py), and opens only from a link of this kind around a picture.
+    // iPhones, iPads and Apple Vision Pro have a viewer of their own for AR. It gets a model with a collision
+    // that plays again and again (scripts/make-usdz.py), and opens only from a link of this kind around a picture.
     const link = Object.assign(document.createElement('a'), { rel: 'ar', href: `${BASE}vr/maia.usdz#canonicalWebPageURL=${encodeURIComponent(location.href.split(/[?#]/)[0])}` });
     link.append(document.createElement('img'));
-    $('quick').hidden = !link.relList.supports?.('ar') || !navigator.maxTouchPoints || !$('ar').hidden || embedded;
-    $('quick').onclick = () => link.click();
-    $('noxr').hidden = !($('vr').hidden && $('ar').hidden);
-    $('noxr').onclick = () => { // what is missing, for a few seconds
-      const say = $('needs');
-      clearTimeout(this.needs);
-      say.textContent = '';
-      void say.offsetWidth; // so that it fades in again
-      say.textContent = 'For VR, open this page in a VR headset.';
-      this.needs = setTimeout(() => { say.textContent = ''; }, 5000);
-    };
-    if ($('noxr').hidden) { // a headset: its own shaders, too
+    const viewer = !!link.relList.supports?.('ar') && navigator.maxTouchPoints > 0;
+    // Both signs are always there: one that cannot be used is grey and struck out, and says what it needs.
+    let headset = false;
+    for (const [id, mode, needs] of [
+      ['vr', 'immersive-vr', 'For VR, open this page in a VR headset.'],
+      ['ar', 'immersive-ar', 'For AR, open this page on an iPhone or iPad, or in a headset that can show your room.'],
+    ]) {
+      const b = $(id);
+      const ok = !!await navigator.xr?.isSessionSupported(mode).catch(() => false);
+      const quick = id === 'ar' && !ok && viewer;
+      const name = `${id.toUpperCase()} mode${ok || quick ? '' : ' (unavailable)'}`;
+      headset ||= ok;
+      b.classList.toggle('off', !ok && !quick);
+      b.classList.toggle('viewer', quick);
+      b.querySelector('g').toggleAttribute('mask', false);
+      if (!ok && !quick) b.querySelector('g').setAttribute('mask', 'url(#cut-out)');
+      b.setAttribute('aria-label', name);
+      b.hidden = false;
+      b.onclick = () => (ok ? this.start(mode) : quick ? link.click() : this.need(needs));
+      // Its name, while something points at it. A finger that touches has no use for that.
+      const label = (on) => { $('mode').textContent = on ? name : ''; };
+      b.onpointerenter = (e) => label(e.pointerType !== 'touch' || !e.buttons);
+      b.onpointerleave = () => label(false);
+      b.onfocus = () => label(b.matches(':focus-visible'));
+      b.onblur = () => label(false);
+    }
+    if (headset) { // its own shaders, too
       this.shadow.prepare(this.renderer);
       this.bake.prepare(this.renderer);
       for (const { view } of this.events) this.renderer.compile(view, this.camera, this.scene);
@@ -301,12 +311,22 @@ class App {
     this.embed();
   }
 
+  /** What is missing, for a few seconds. */
+  need(text) {
+    const say = $('needs');
+    clearTimeout(this.needs);
+    say.textContent = '';
+    void say.offsetWidth; // so that it fades in again
+    say.textContent = text;
+    this.needs = setTimeout(() => { say.textContent = ''; }, 5000);
+  }
+
   /** Full screen shows the whole page, options and all; an embed shrinks back. */
   embed() {
     const root = document.documentElement;
     const can = document.fullscreenEnabled;
     $('full').hidden = !can;
-    $('reset').onclick = () => this.resetCamera();
+    $('reset').onclick = () => this.startOver();
     $('save').onclick = () => this.savePicture();
     $('full').onclick = $('bigger').onclick = () => this.fullScreen();
     if (!can) $('bigger').textContent = 'Open';
@@ -623,6 +643,9 @@ class App {
   }
 
   /** Back to where the camera began, or to the view of this stop of the tour. */
+  /** The button and the key: the camera, or in kiosk mode the whole show. */
+  startOver() { if (this.kiosk) this.kiosk.show(); else this.resetCamera(); }
+
   resetCamera() {
     if (this.tour.on) { this.tour.look(); return; }
     this.view(HOME);

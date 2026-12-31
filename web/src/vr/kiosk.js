@@ -18,7 +18,7 @@ const ASKS = {
   pinch: ['Look at a button and pinch your fingers to press it.'],
   touch: ['Touch the screen to explore MAIA yourself.'],
   mouse: ['Use the mouse to explore MAIA yourself.'],
-  enter: ['Press “Enter VR” to stand beside the detector.', 'none'], // the page as a headset shows it in a window
+  enter: ['Press the headset icon to stand beside the detector.', 'none'], // the page as a headset shows it in a window
 };
 const $ = (id) => document.getElementById(id);
 const OWN = '#tour, #run, #inside, footer, #options, .enter'; // pressing these is not leaving the show
@@ -48,6 +48,8 @@ export class Kiosk {
     // Links do not lead away, or the next visitor would find another page. One in the options ends this.
     addEventListener('click', (e) => { if (e.target.closest?.('a[href]:not(.off)')) e.preventDefault(); }, { capture: true });
     this.words = Object.fromEntries(Object.entries(ASKS).filter(([, a]) => !a[1]).map(([name]) => [name, fetch(`${base}vr/voice/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]));
+    $('reset').title = 'Start over (R)';
+    $('reset').setAttribute('aria-label', 'Start over');
     this.awake();
     document.addEventListener('visibilitychange', () => this.awake());
   }
@@ -58,7 +60,7 @@ export class Kiosk {
   /** How a visitor takes part here. */
   get way() {
     if (this.app.renderer.xr.isPresenting) return this.eyes ? 'pinch' : 'controllers';
-    if (!$('vr').hidden) return 'enter';
+    if (!$('vr').matches('[hidden], .off')) return 'enter';
     return matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
   }
 

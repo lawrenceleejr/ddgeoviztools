@@ -1295,7 +1295,13 @@ const tests = {
     await page.click('#t-next');
     const own = await page.evaluate(() => [app.kiosk.guest, app.tour.on, app.tour.i]);
     check(own.join() === 'true,true,1', `next: ${own}`);
-    await page.evaluate(() => app.kiosk.show());
+    // The reset button gives the show from the start, and so does its key.
+    await page.click('#reset');
+    const over = () => page.evaluate(() => [app.kiosk.guest, app.kiosk.phase, app.tour.on, app.tour.i, document.getElementById('reset').title].join());
+    check(await over() === 'false,tour,true,0,Start over (R)', `reset: ${await over()}`);
+    await page.evaluate(() => app.kiosk.go('ask'));
+    await page.keyboard.press('r');
+    check(await over() === 'false,tour,true,0,Start over (R)', `R: ${await over()}`);
     await page.mouse.click(400, 150);
     const taken = await page.evaluate(() => [app.kiosk.guest, app.tour.on, document.getElementById('invite').hidden]);
     check(taken.join() === 'true,false,true', `touch: ${taken}`);
@@ -1366,9 +1372,24 @@ const tests = {
     clean(page);
   },
 
+  async 'the signs for AR and VR say what they are, and whether they can be used'() {
+    for (const headset of [true, false]) {
+      const page = await open({ headset });
+      for (const id of ['ar', 'vr']) {
+        await page.hover(`#${id}`);
+        const r = await page.evaluate((id) => { const b = document.getElementById(id); const l = document.getElementById('mode'); return [l.textContent, b.getAttribute('aria-label'), b.classList.contains('off'), getComputedStyle(b.querySelector('.slash')).display !== 'none', l.getBoundingClientRect().right < innerWidth].join(); }, id);
+        const name = `${id.toUpperCase()} mode${headset ? '' : ' (unavailable)'}`;
+        check(r === `${name},${name},${!headset},${!headset},true`, r);
+      }
+      await page.mouse.move(600, 400);
+      check(await page.evaluate(() => !document.getElementById('mode').textContent), 'the label stays');
+      clean(page);
+    }
+  },
+
   async 'an iPhone gets a model for its own viewer, and nothing else does'() {
     const page = await open({ phone: true, headset: false });
-    check(await page.evaluate(() => document.getElementById('quick').hidden), 'offered where it cannot open');
+    check(await page.evaluate(() => document.getElementById('ar').className === 'icon off'), 'offered where it cannot open');
     // As Safari on an iPhone answers.
     await page.addInitScript(() => {
       const real = DOMTokenList.prototype.supports;
@@ -1377,7 +1398,8 @@ const tests = {
       HTMLAnchorElement.prototype.click = function () { opened.push([this.rel, this.href, this.children.length, this.firstChild.tagName]); };
     });
     await again(page);
-    await page.click('#quick');
+    check(await page.evaluate(() => document.getElementById('ar').className === 'icon viewer' && document.getElementById('vr').className === 'icon off'), 'not offered');
+    await page.click('#ar');
     const [[rel, href, n, tag]] = await page.evaluate(() => opened);
     check(rel === 'ar' && n === 1 && tag === 'IMG' && /\/vr\/maia\.usdz#canonicalWebPageURL=http[^?]*$/.test(href), [rel, href, n, tag].join());
     const file = await page.evaluate(async (at) => { const r = await fetch(at); const b = new DataView(await r.arrayBuffer()); return { ok: r.ok, size: b.byteLength, zip: b.getUint32(0, true), packed: b.getUint16(8, true) }; }, href);
@@ -1952,12 +1974,15 @@ const tests = {
     await page.tap('#close');
     await page.waitForFunction(() => document.getElementById('options').hidden);
     const sizes = (ids) => page.evaluate((list) => list.map((i) => { const b = document.getElementById(i).getBoundingClientRect(); return [i, b.width, b.height, b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight]; }), ids);
-    for (const [i, w, h, inside] of await sizes(['prev', 'next', 'physics', 'music', 'open', 'reset', 'save', 'full', 'noxr'])) check(w >= 44 && h >= 44 && inside, `${i} is ${w} × ${h}`);
+    for (const [i, w, h, inside] of await sizes(['prev', 'next', 'physics', 'music', 'open', 'reset', 'save', 'full', 'vr', 'ar'])) check(w >= 44 && h >= 44 && inside, `${i} is ${w} × ${h}`);
     check(await page.evaluate(() => document.querySelector('footer').offsetHeight < 140), 'the controls are not compact');
     const needs = () => page.evaluate(() => document.getElementById('needs').textContent);
     check(await needs() === '', 'a word about headsets before it was asked for');
-    await page.tap('#noxr');
-    check(/VR headset/.test(await needs()), 'the VR sign says nothing');
+    await page.tap('#ar');
+    check(/^For AR, .*iPhone/.test(await needs()), 'the AR sign says nothing');
+    await page.tap('#vr');
+    check(/^For VR, .*VR headset/.test(await needs()), 'the VR sign says nothing');
+    check(await page.evaluate(() => !document.getElementById('mode').textContent), 'a label under a finger');
     await page.waitForFunction(() => !document.getElementById('needs').textContent, null, { timeout: 20000 });
     await page.evaluate(() => { window.knocks = []; Object.defineProperty(navigator, 'vibrate', { value: (p) => knocks.push(p) }); });
     await page.tap('#next');

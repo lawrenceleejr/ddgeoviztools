@@ -535,8 +535,8 @@ site is live at <https://lawrenceleejr.github.io/ddgeoviztools/>.
 ## MAIA in VR
 
 Open <https://lawrenceleejr.github.io/ddgeoviztools/vr/> in the headset's own
-browser and choose **Enter VR** (life size: the detector is 12 m long) or
-**View in your room** (a table-top model over passthrough, with its upper half off and
+browser and press the headset icon for VR (life size: the detector is 12 m long) or
+the cube in a frame for AR (a table-top model over passthrough, with its upper half off and
 the cut a foot below your eyes; **Recenter** sets it to your height again). There is nothing to install. The same page works with a mouse on a laptop
 and by touch on a phone (*Add to Home Screen* opens it full screen). After
 one visit it also opens without a network.
@@ -594,18 +594,19 @@ and the diagram can be moved, turned and scaled like the detector.
 the tour and a physics run by itself and then asks people to take over, in words and with a
 spoken line. Whoever touches the screen, or presses a button or picks up the controllers in a headset, has it
 for themselves. After 90 seconds without a touch it puts everything back and starts over. In a
-headset, press **Enter VR** or **View in your room** once when you set it up: the show then
+headset, press the VR or the AR icon once when you set it up: the show then
 starts over for each person who puts it on. Links and downloads are off, and
 **Options → Leave kiosk mode** ends it. Browsers play no sound before the first touch, unless
 Chrome is started with `--autoplay-policy=no-user-gesture-required`; `?kiosk=quiet` never plays any.
 The spoken lines come from `web/scripts/make-voice.py`.
+In kiosk mode the reset button, and the R key, start the show over.
 
-On an iPhone or iPad, **View in your room** opens a still model of the detector and one event, 60 cm
-long, in Apple's own AR viewer; it can be moved, turned and scaled there. Safari has no WebXR on
-those, so nothing in it moves. The file, `maia.usdz`, is made by `web/scripts/make-usdz.py`.
+On an iPhone or iPad, the AR icon opens the detector, 60 cm long, in Apple's own AR viewer,
+with a collision that plays again and again. It can be moved, turned and scaled there. Safari has no
+WebXR on those, so nothing else of the page can be. The file, `maia.usdz`, is made by `web/scripts/make-usdz.py`.
 
 On Apple Vision Pro, look at a button and pinch to press it; hold a pinch to move the detector, and pinch
-with both hands to scale it. Its browser has VR and no WebXR view over the room, so **View in your room** opens the same still model there.
+with both hands to scale it. Its browser has VR and no WebXR view over the room, so the same button opens the same model there.
 
 **Press ▶** next to the events to start a physics run. The beams keep colliding, in real time: the beam-induced
 background sparkles, soft collisions come and go, and the processes of interest arrive by
