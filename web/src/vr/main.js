@@ -332,7 +332,6 @@ class App {
   running(on) {
     document.body.classList.toggle('running', on);
     $('run').hidden = $('r-counts').hidden = !on;
-    if (this.pace.settle(on, coarse.matches) && this.lensOn) this.sizeLens();
     if (on && this.renderer.xr.isPresenting) this.togglePanel(true);
     this.resize();
     this.changed();
@@ -723,8 +722,9 @@ class App {
     const [sx, sy] = this.shift;
     const guide = this.guide.visible;
     this.guide.visible = false;
-    const lit = light.uFine.value;
+    const [lit, clear] = [light.uFine.value, this.studio.clear];
     light.uFine.value = this.fine ? 1 : 0;
+    this.studio.breathe(0);
     try {
       this.shadow.update(renderer);
       this.labels.uniforms.uFlat.value = 1;
@@ -787,6 +787,7 @@ class App {
       lens?.dispose();
       this.guide.visible = guide;
       light.uFine.value = lit;
+      this.studio.breathe(clear);
     }
     // The first pixel waits until all is drawn; the rest is the start of making the file.
     const pixels = new Uint8Array(w * h * 4);
@@ -949,6 +950,7 @@ class App {
       this.saved = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone() };
       this.orbit.enabled = false;
       this.scene.background = ar ? null : VOID;
+      this.studio.clear = 0;
       this.studio.setRoom(!ar, 0);
       this.roomy = ar;
       this.spots = {};
@@ -1146,25 +1148,27 @@ class App {
 
   sizeLens() {
     const { width, height } = this.renderer.domElement;
-    const { size, taps, share } = this.pace;
+    const { size, taps, share, air } = this.pace.now;
     this.lens.setSize(Math.round(width * size), Math.round(height * size));
     this.lens.bokeh.uniforms.uTaps.value = taps;
     this.bib.share = share;
     if (!this.renderer.xr.isPresenting) light.uFine.value = this.lit;
-    document.body.classList.toggle('lean', this.lensOn && this.pace.lean);
+    document.body.classList.toggle('lean', this.lensOn && !air);
   }
 
   pace = new Pace();
 
   /** How much of the light the page works out. */
-  get lit() { return this.fine && (this.pace.fine || !this.lensOn) ? 1 : 0; }
+  get lit() { return this.fine && (this.pace.now.fine || !this.lensOn) ? 1 : 0; }
 
   /** The flat page draws fewer pixels on a machine that falls behind. It keeps its lens: without it all pixels
    *  of the screen would have to be drawn again, which takes longer than the lens does. */
   watch(time) {
     const ms = time - (this.seen ?? time);
     this.seen = time;
-    if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.pace.size : 1);
+    if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.pace.now : null);
+    const clear = this.lensOn && !this.pace.now.air ? 1 : 0; // it goes and comes in half a second
+    if (this.studio.clear !== clear && ms > 0) this.studio.breathe(clear ? Math.min(1, this.studio.clear + ms / 500) : Math.max(0, this.studio.clear - ms / 500));
     if (!this.lensOn || this.steady || ms <= 0 || ms > 1000 || document.hidden) return;
     if (this.pace.tick(ms)) this.sizeLens();
   }

@@ -1337,44 +1337,30 @@ const tests = {
       const wide = () => app.lens.sharp.width / app.renderer.domElement.width;
       const { pace, bib } = app;
       let at = 0;
-      const fresh = () => { app.lensOn = true; Object.assign(pace, { level: 0, brisk: 1e9, strikes: 0, easy: 0, wait: 15000, since: 1e9, rest: 0, tried: 0, sure: 0, least: 0, long: false, window: { t: 0, n: 0 } }); app.sizeLens(); app.seen = at; };
-      const go = (seconds, ms) => { for (let t = 0; t < seconds * 1000; t += ms) app.watch(at += ms); return wide(); };
+      const fresh = () => { app.lensOn = true; Object.assign(pace, { level: 0, strikes: 0, easy: 0, wait: 15000, since: Infinity, window: { t: 0, n: 0 } }); app.sizeLens(); app.studio.breathe(0); app.seen = at; };
+      const has = () => [Number(wide().toFixed(2)), app.light.uHaze.value, app.light.uFine.value, document.body.classList.contains('lean')].join(' ');
+      const go = (seconds, ms) => { for (let t = 0; t < seconds * 1000; t += ms) app.watch(at += ms); return has(); };
       const out = {};
-      fresh(); out.even = go(5, 16.7);
-      out.once = [go(0.75, 25), go(3, 16.7)];   // a short hitch is nothing
-      out.late = go(1.6, 25);                   // but this gets fewer pixels
-      out.later = go(1.6, 25);
-      out.back = go(32, 16.7);                  // and all of them again when there is time
-      out.again = [go(1.6, 25), go(16, 16.7)];  // too much for it, so it waits longer the next time
-      fresh(); go(10, 33.4); out.saving = [wide(), go(20, 33.4), app.lensOn]; // 30 a second and no more: nothing to be gained
-      // Never fast enough, so it tries all pixels again; that is worse, as the phone is hot: back to the fewest, for good.
-      fresh(); go(8, 22); out.hot = [wide(), go(2.5, 30), go(20, 22)];
-      // A physics run on a phone starts with something to spare, and is in no hurry to have more.
-      fresh(); pace.settle(true, true); app.sizeLens(); out.run = [wide(), go(60, 16.7), go(1.6, 25), go(20, 16.7), go(20, 16.7)];
-      pace.settle(false, true); out.after = go(40, 16.7);
-      // On a phone that was fast and is hot, 30 a second is no reason to draw more.
-      fresh(); go(5, 16.7); go(10, 33.4); out.warm = [wide(), go(60, 33.4)];
-      // Slower still: fewer pixels than ever, less light and plain glass, but never all pixels without the lens.
-      out.kept = [document.body.classList.contains('lean'), app.light.uFine.value];
-      go(12, 83); out.end = [app.lensOn, wide() < 0.45, app.light.uFine.value, bib.share < 1, document.body.classList.contains('lean'), getComputedStyle(document.getElementById('options')).backdropFilter];
-      app.still(); out.end.push(app.light.uFine.value);
-      // In a run on a phone that cools down, all comes back: the light at 30 a second, the glass and the rest at 60.
-      const has = () => [Number(wide().toFixed(2)), app.light.uFine.value, document.body.classList.contains('lean')].join(' ');
-      fresh(); pace.settle(true, true); go(12, 83); out.mend = [has()]; go(40, 33.4); out.mend.push(has()); go(40, 16.7); out.mend.push(has());
-      pace.settle(false, true); go(60, 16.7); out.mend.push(has());
+      fresh(); out.even = [go(5, 16.7), go(60, 25), go(60, 33.4)]; // down to 30 a second nothing goes
+      out.once = [go(0.75, 45), go(3, 16.7)];         // and a short hitch is nothing
+      out.late = [go(2, 45), go(1.6, 45), go(1.6, 45)]; // the air first, then pixels
+      const sheet = () => getComputedStyle(document.getElementById('options')).backdropFilter;
+      go(20, 83);
+      out.end = [has(), app.lensOn, bib.share < 1, sheet()]; // never all pixels without the lens
+      app.still(); out.end.push(has());
+      // All of it comes back, sooner at 60 a second than at 30.
+      out.cool = [go(33, 33.4), go(20, 16.7), go(90, 16.7), sheet() !== 'none'];
       // A try that is too much makes it wait longer for the next, not for ever.
-      fresh(); go(12, 83); for (let i = 0; i < 9; i++) { go(20, 33.4); go(2, 50); } out.wait = pace.wait;
-      fresh(); go(12, 83);
-      out.cool = [go(400, 16.7), app.light.uFine.value, document.body.classList.contains('lean')];
+      fresh(); go(20, 83); for (let i = 0; i < 9; i++) { go(40, 33.4); go(2, 50); } out.wait = pace.wait;
+      fresh();
       app.setCut(app.cut); app.draw(false);
       return out;
     });
-    check(r.even === 1 && r.once.join() === '1,1' && r.late < 0.9 && r.later < r.late && r.back === 1 && r.again[0] < 0.9 && r.again[1] < 0.9, `the size of the picture: ${JSON.stringify(r)}`);
-    check(r.hot[0] === 1 && r.hot[1] < 0.6 && r.hot[2] < 0.6, `a hot phone: ${JSON.stringify(r)}`);
-    check(r.run[0] < 0.9 && r.run[1] === r.run[0] && r.run[2] < r.run[0] && r.run[3] === r.run[2] && r.run[4] === r.run[0] && r.after === 1, `a physics run: ${JSON.stringify(r)}`);
-    check(r.saving.join() === '1,1,true' && r.warm[0] < 0.6 && r.warm[1] === r.warm[0] && r.kept.join() === 'true,1', `30 a second: ${JSON.stringify(r)}`);
-    check(r.mend.join() === '0.42 0 true,0.58 1 true,0.7 1 false,1 1 false' && r.wait > 15000 && r.wait <= 120000, `all comes back: ${JSON.stringify(r)}`);
-    check(r.end.join() === 'true,true,0,true,true,none,0' && r.cool.join() === '1,1,false', `slower still: ${JSON.stringify(r)}`);
+    const all = '1 1 1 false';
+    check([...r.even, ...r.once].every((x) => x === all), `something went too soon: ${JSON.stringify(r)}`);
+    check(r.late.join() === '1 0 1 true,0.85 0 1 true,0.7 0 1 true', `the order in which things go: ${JSON.stringify(r)}`);
+    check(r.end.join() === '0.42 0 0 true,true,true,none,0.42 0 0 true', `as slow as can be: ${JSON.stringify(r)}`);
+    check(r.cool.join() === `0.5 0 1 true,0.6 0 1 true,${all},true` && r.wait > 15000 && r.wait <= 240000, `all comes back: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.renderer.setAnimationLoop((time, frame) => app.frame(time, frame)));
     await enter(page);
     const inside = await page.evaluate(async () => {

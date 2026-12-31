@@ -84,12 +84,11 @@ draw twice, 90 times a second.
   bunch. The crossing rate of 30 kHz (a 10 km ring) nine octaves down is a B♭. It stays on
   that note whatever the music does, because the rate does not change. Its harmonics that are 30 kHz a whole
   number of octaves down, from 469 Hz to 3750 Hz, are brought out.
-- **The flat page keeps up with the screen** (`src/vr/pace.js`): when frames come late, the picture behind the lens
-  is made of fewer pixels, in steps from 100 % to 58 % of the width, and below 28 frames a second to 42 %, with
-  plainer light. The glass of the options sheet goes plain at 58 %. Labels are drawn on top at full size. What went comes back a step at a
-  time when there is time for it. The lens stays:
-  without it the whole screen would be drawn at full size again, which is slower. A phone that works at its limit gets hot within about a minute and
-  slows down, so a physics run starts there with 70 %, and more pixels that turn out slower are taken back at once.
+- **The flat page keeps up with the screen** (`src/vr/pace.js`): all of it is drawn as long as 30 frames a second are
+  left. Below 28 the light and dust in the air go first, with some samples of the blur and the glass of the options
+  sheet. Only then is the picture behind the lens made of fewer pixels, in steps from 100 % to 42 % of the width, the last
+  with plainer light. Labels are drawn on top at full size. What went comes back a step at a time when there is time for
+  it. The lens stays: without it the whole screen would be drawn at full size again, which is slower.
   The options show the frames a second. `?lens` turns all of this off.
 - **The histogram** (`src/vr/histogram.js`) has a log scale, a count on each bar, and gaps in the bars for the
   powers of ten in place of grid lines. In a headset its numbers are quads from one texture of digits.
