@@ -32,6 +32,8 @@ import { Music } from './music.js';
 import { Options } from './options.js';
 import { Tour, STOPS, UNDER } from './tour.js';
 
+// Apple Vision Pro: with hand tracking it asks for one more permission, and tells of the same pinch twice.
+const SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.test(navigator.userAgent);
 const BASE = new URL('../', location.href).href; // the site may move to another address
 const EVENTS = Array.from({ length: 10 }, (_, i) => `event_000${i}.json`);
 const VOID = new Color('#0a0a0b');
@@ -1008,7 +1010,7 @@ class App {
     this.guide.wait = 0;
     let session;
     try {
-      session = await navigator.xr.requestSession(mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['layers', 'hand-tracking'] });
+      session = await navigator.xr.requestSession(mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['layers', ...(SAFARI ? [] : ['hand-tracking'])] });
       session.addEventListener('end', () => this.ended());
       const ar = session.environmentBlendMode && session.environmentBlendMode !== 'opaque';
       this.saved = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone() };

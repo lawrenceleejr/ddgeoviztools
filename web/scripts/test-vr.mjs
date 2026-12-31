@@ -1214,6 +1214,63 @@ const tests = {
     clean(page);
   },
 
+  async 'look and pinch: a pointer that is there only while it is pressed'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      t.slowClock();
+      const session = app.renderer.xr.getSession();
+      const real = [...session.inputSources];
+      const of = (hand) => real.find((s) => s.handedness === hand);
+      let there = []; // as on Apple Vision Pro: nobody is there until they pinch
+      Object.defineProperty(session, 'inputSources', { get: () => there });
+      app.input.reset();
+      // The ray comes from the eyes, and where the hand is comes with it.
+      const source = (hand) => ({ handedness: hand, targetRayMode: 'transient-pointer', targetRaySpace: of(hand).targetRaySpace, gripSpace: of(hand).gripSpace, profiles: ['generic-hand-select'] });
+      const tell = (type, more) => new Promise((ok) => session.requestAnimationFrame((_, frame) => { session.dispatchEvent(Object.assign(new Event(type), { frame }, more)); ok(); }));
+      const down = async (s) => { there = [...there, s]; await tell('inputsourceschange', { added: [s], removed: [] }); await tell('selectstart', { inputSource: s }); await t.frames(2); };
+      const up = async (s) => { await tell('selectend', { inputSource: s }); there = there.filter((o) => o !== s); await tell('inputsourceschange', { added: [], removed: [s] }); await t.frames(2); };
+
+      const out = { none: app.input.hands.some((h) => h.tracked || h.ray.visible) };
+      t.aim('right', 'next'); await t.frames(2);
+      let s = source('right');
+      await down(s);
+      out.next = app.eventIndex;
+      out.ray = app.input.hands[1].ray.visible;
+      await up(s);
+      out.gone = app.input.hands[1].source === null;
+
+      // A pinch at nothing brings the menu back.
+      app.togglePanel(false);
+      const c = xrd.controllers;
+      t.point(c.right, { x: 0.2, y: 1.2, z: 0 }, { x: 0.2, y: 1.2, z: 5 }); await t.frames(2);
+      s = source('right'); await down(s); await up(s);
+      out.menu = app.panel.visible;
+
+      // Held, it moves the detector with the hand, and two hands change its size.
+      const held = async (list) => { for (const q of list) await down(q); for (const h of app.input.hands) if (h.select) h.select = performance.now() - 1000; await t.frames(2); };
+      const a = source('right');
+      await held([a]);
+      let w = t.world();
+      c.right.position.x += 0.3; await t.frames(3);
+      { const v = t.world(); out.moved = Math.hypot(v.x - w.x, v.y - w.y, v.z - w.z); }
+      await up(a);
+      c.left.position.set(-0.2, 1.2, 0); c.right.position.set(0.2, 1.2, 0); await t.frames(2);
+      const b = [source('left'), source('right')];
+      await held(b);
+      w = t.world();
+      c.left.position.x = -0.1; c.right.position.x = 0.1; await t.frames(3);
+      out.size = t.world().s / w.s;
+      for (const q of b) await up(q);
+      out.free = app.input.grabbing === 0 && app.input.hands.every((h) => !h.source);
+      return out;
+    });
+    check(!r.none && r.next === 1 && !r.ray && r.gone, JSON.stringify(r));
+    check(r.menu, 'a pinch did not bring the menu back');
+    check(Math.abs(r.moved - 0.3) < 0.02 && Math.abs(r.size - 0.5) < 0.06 && r.free, JSON.stringify(r));
+    clean(page);
+  },
+
   async 'passthrough opens at table scale with nothing behind it'() {
     const page = await open();
     await enter(page, 'ar');
