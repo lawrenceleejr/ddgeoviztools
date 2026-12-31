@@ -600,8 +600,12 @@ starts over for each person who puts it on. Links and downloads are off, and
 Chrome is started with `--autoplay-policy=no-user-gesture-required`; `?kiosk=quiet` never plays any.
 The spoken lines come from `web/scripts/make-voice.py`.
 
+On an iPhone or iPad, **View in your room** opens a still model of the detector and one event, 60 cm
+long, in Apple's own AR viewer; it can be moved, turned and scaled there. Safari has no WebXR on
+those, so nothing in it moves. The file, `maia.usdz`, is made by `web/scripts/make-usdz.py`.
+
 On Apple Vision Pro, look at a button and pinch to press it; hold a pinch to move the detector, and pinch
-with both hands to scale it. Its browser has VR and no view over the room.
+with both hands to scale it. Its browser has VR and no WebXR view over the room, so **View in your room** opens the same still model there.
 
 **Press ▶** next to the events to start a physics run. The beams keep colliding, in real time: the beam-induced
 background sparkles, soft collisions come and go, and the processes of interest arrive by

@@ -278,6 +278,12 @@ class App {
       $(id).hidden = !ok;
       $(id).onclick = () => this.start(mode);
     }
+    // iPhones, iPads and Apple Vision Pro have a viewer of their own for this. It gets a still model
+    // (scripts/make-usdz.py), and opens only from a link of this kind around a picture.
+    const link = Object.assign(document.createElement('a'), { rel: 'ar', href: `${BASE}vr/maia.usdz#canonicalWebPageURL=${encodeURIComponent(location.href.split(/[?#]/)[0])}` });
+    link.append(document.createElement('img'));
+    $('quick').hidden = !link.relList.supports?.('ar') || !navigator.maxTouchPoints || !$('ar').hidden || embedded;
+    $('quick').onclick = () => link.click();
     $('noxr').hidden = !($('vr').hidden && $('ar').hidden);
     $('noxr').onclick = () => { // what is missing, for a few seconds
       const say = $('needs');
