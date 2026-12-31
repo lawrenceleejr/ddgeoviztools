@@ -1380,11 +1380,90 @@ const tests = {
     clean(page);
   },
 
+  async 'a view that stands still is drawn over a copy, and looks the same'() {
+    const page = await open({ headset: false, query: '?lens' });
+    const r = await page.evaluate(() => {
+      const { renderer, plate, light, lens, camera, orbit } = app;
+      const gl = renderer.getContext();
+      renderer.setAnimationLoop(null);
+      app.setCut(90);
+      app.hold();
+      const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+      const read = (over, d) => { const p = new Uint8Array(w * h * 4); lens.render(renderer, app.scene, camera, d, 1, over); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, p); return p; };
+      const { view } = app.events[0];
+      app.bib.visible = false;
+      const out = [];
+      // Before a collision, at its flash, from close by, and after it.
+      for (const [front, d] of [[-2, 18], [0.05, 18], [0.6, 18], [0.3, 2.5], [1e9, 18]]) {
+        camera.position.setLength(d);
+        orbit.update(0);
+        app.reach();
+        view.front = light.uFront.value = front;
+        light.uNear.value = Math.min(1, d / 16);
+        for (const dt of [0.02, 0.2]) plate.look(camera, d, dt);
+        const plain = read(null, d);
+        const over = read(plate, d);
+        let sum = 0;
+        let odd = 0;
+        for (let i = 0; i < plain.length; i++) { const x = Math.abs(plain[i] - over[i]); sum += x; if (x > 12) odd++; }
+        out.push({ front, using: plate.using, mean: sum / plain.length, odd: odd / plain.length, lit: plain.reduce((s, x) => s + x, 0) / plain.length });
+      }
+      // The flash alone needs no new copy; any of these does.
+      const { made } = plate;
+      const again = (change) => { change(); plate.look(camera, 18, 0.02); const kept = plate.same(plate.held); plate.look(camera, 18, 0.2); read(plate, 18); return kept; };
+      const kept = [() => { light.uFront.value = 1; }, () => { light.uTime.value += 1; }].map(again);
+      const anew = [() => camera.position.multiplyScalar(1.01), () => app.cutTo(45), () => app.toggleGroup(8), () => app.toggleLattice(false), () => app.setHaze(false), () => app.setFine(false)].map(again);
+      return { out, kept, anew, made: plate.made - made, shown: app.detector.visible && app.studio.dome.visible && !plate.back.visible };
+    });
+    check(r.out.every((x) => x.using && x.mean < 0.4 && x.odd < 0.004 && x.lit > 5), `the copy looks different: ${JSON.stringify(r.out)}`);
+    check(r.kept.every((x) => x) && !r.anew.some((x) => x) && r.made === r.anew.length && r.shown, `when it is made again: ${JSON.stringify(r)}`);
+    clean(page);
+    return `off by ${Math.max(...r.out.map((x) => x.mean)).toFixed(2)} of 255 at most`;
+  },
+
+  async 'nothing is drawn when nothing moves'() {
+    const page = await open({ headset: false, phone: true, query: '?lens' });
+    const r = await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      let n = 0;
+      app.lens.render = () => { n++; };
+      app.lens.sharpness = async () => 1;
+      app.touched = true;
+      app.setCut(90);
+      const frames = (s) => { n = 0; for (let i = 0; i < Math.round(s / 0.02); i++) app.frame(app.last + 20); return n / Math.round(s / 0.02); };
+      const out = { drifts: frames(8) };
+      app.hold();
+      frames(10); // the collision, and the background dies away
+      out.dust = frames(2);
+      app.studio.haze = false; app.studio.breathe(0);
+      frames(2);
+      out.still = frames(4);
+      app.changed(); out.changed = frames(0.5);
+      frames(4);
+      document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })); out.hand = frames(0.5);
+      frames(4);
+      app.stepEvent(1); out.event = frames(3);
+      frames(8);
+      app.view([0, 0, 18]); out.glide = frames(1);
+      frames(8);
+      app.run.start(); out.run = frames(3);
+      app.run.end();
+      frames(8);
+      out.after = frames(2);
+      return out;
+    });
+    const all = ['drifts', 'changed', 'hand', 'event', 'glide', 'run'];
+    check(all.every((k) => r[k] === 1) && r.dust > 0.15 && r.dust < 0.3 && r.still > 0 && r.still < 0.04 && r.after < 0.04, JSON.stringify(r));
+    clean(page);
+    return `${(50 * r.dust).toFixed(0)} of 50 frames a second with dust, ${(50 * r.still).toFixed(0)} without`;
+  },
+
   async 'the lens draws, keeps out of the headset, and draws less if slow'() {
     const page = await open({ query: '', full: true });
     const r = await page.evaluate(async () => {
       app.renderer.setAnimationLoop(null);
       const wide = () => app.lens.sharp.width / app.renderer.domElement.width;
+      app.plate.rested = app.resting = 0; // the pace of a view that moves
       const { pace, bib } = app;
       let at = 0;
       const fresh = () => { app.lensOn = true; Object.assign(pace, { level: 0, strikes: 0, easy: 0, wait: 3000, since: Infinity, trial: false, window: { t: 0, n: 0, worst: 0 } }); app.sizeLens(); app.studio.breathe(0); app.seen = at; };

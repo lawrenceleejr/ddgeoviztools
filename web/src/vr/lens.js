@@ -216,22 +216,25 @@ void main() {
     this.cam.uFar.value = camera.far;
   }
 
-  /** `open`: how wide the aperture is, 1 for the full effect. */
-  render(renderer, scene, camera, focus, open = 1) {
+  /** One material over the whole of a picture. */
+  pass(renderer, material, to) {
+    this.quad.material = material;
+    renderer.setRenderTarget(to);
+    renderer.render(this.scene, this.camera);
+  }
+
+  /** `open`: how wide the aperture is, 1 for the full effect. `plate`: copies what stands still (plate.js). */
+  render(renderer, scene, camera, focus, open = 1, plate = null) {
     const { cam } = this;
     this.aim(camera);
     cam.uFocus.value = focus;
     cam.uAperture.value = this.height * 0.014 * open;
     cam.uMax.value = this.height * 0.010;
     light.uPost.value = 1;
-    renderer.setRenderTarget(this.sharp);
-    renderer.render(scene, camera);
+    if (plate) plate.draw(renderer, camera, this);
+    else { renderer.setRenderTarget(this.sharp); renderer.render(scene, camera); }
     light.uPost.value = 0;
-    for (const [material, to] of [[this.down, this.near], [this.bokeh, this.soft], [this.blurX, this.glowA], [this.blurY, this.glowB], [this.print, null]]) {
-      this.quad.material = material;
-      renderer.setRenderTarget(to);
-      renderer.render(this.scene, this.camera);
-    }
+    for (const [material, to] of [[this.down, this.near], [this.bokeh, this.soft], [this.blurX, this.glowA], [this.blurY, this.glowB], [this.print, null]]) this.pass(renderer, material, to);
   }
 }
 
@@ -259,12 +262,6 @@ export class Still extends Lens {
     this.blurX.uniforms.uMap.value = this.wide.texture;
   }
 
-  run(renderer, material, to) {
-    this.quad.material = material;
-    renderer.setRenderTarget(to);
-    renderer.render(this.scene, this.camera);
-  }
-
   /** Add view `i` of `n`. `shot.aim(x, y, dx, dy)`: point the camera from (x, y) on the
    *  opening, of radius 1, and move the picture by a part of a pixel. */
   view({ renderer, scene, camera, open, aim }, i, n) {
@@ -280,11 +277,11 @@ export class Still extends Lens {
     renderer.setRenderTarget(this.sharp);
     renderer.render(scene, camera);
     light.uPost.value = 0;
-    this.run(renderer, this.down, this.near);
-    this.run(renderer, this.bokeh, this.soft);
+    this.pass(renderer, this.down, this.near);
+    this.pass(renderer, this.bokeh, this.soft);
     this.add.uniforms.uShare.value = 1 / n;
     renderer.autoClear = false;
-    this.run(renderer, this.add, this.sum);
+    this.pass(renderer, this.add, this.sum);
     renderer.autoClear = true;
   }
 
@@ -302,7 +299,7 @@ export class Still extends Lens {
     for (let i = 0; i < 2; i++) { // the first one also sets things up
       const from = performance.now();
       this.view(shot, 0, 8);
-      this.run(renderer, this.probe, this.spot);
+      this.pass(renderer, this.probe, this.spot);
       // Reading a pixel waits until the graphics card is done.
       renderer.readRenderTargetPixels(this.spot, 0, 0, 1, 1, new Uint8Array(4));
       ms = performance.now() - from;
@@ -318,12 +315,12 @@ export class Still extends Lens {
 
     this.down.uniforms.uMap.value = this.sum.texture;
     this.print.uniforms.uMap.value = this.sum.texture;
-    this.run(renderer, this.down, this.wide);
-    this.run(renderer, this.blurX, this.glowA);
-    this.run(renderer, this.blurY, this.glowB);
+    this.pass(renderer, this.down, this.wide);
+    this.pass(renderer, this.blurX, this.glowA);
+    this.pass(renderer, this.blurY, this.glowB);
     renderer.setRenderTarget(this.soft); // blurred already
     renderer.clear();
-    this.run(renderer, this.print, out);
+    this.pass(renderer, this.print, out);
   }
 
   dispose() {

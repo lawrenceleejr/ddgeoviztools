@@ -122,8 +122,7 @@ export class Run {
     for (const [, view] of this.pool) view.visible = false;
     this.chart.visible = false;
     app.showEvent = this.saved;
-    app.pace.relax();
-    app.sizeLens();
+    app.relax();
     app.running(false);
     app.showCurrent();
   }
@@ -132,7 +131,7 @@ export class Run {
   play(on = !this.playing) {
     if (!this.on || on === this.playing || (on && this.app.inside.on)) return;
     this.playing = on;
-    if (on) { this.since = this.clock; this.until = 1e9; } else { this.until = this.clock; this.keep(); this.app.pace.relax(); this.app.sizeLens(); }
+    if (on) { this.since = this.clock; this.until = 1e9; } else { this.until = this.clock; this.keep(); this.app.relax(); }
     const b = $('r-play');
     b.setAttribute('aria-pressed', on);
     b.setAttribute('aria-label', on ? 'Pause the run' : 'Resume the run');

@@ -92,6 +92,13 @@ draw twice, 90 times a second.
   with plainer light. Labels are drawn on top at full size. More than 30 frames a second are spent
   on what went, within seconds. When a run stops or pauses, all of it is back at once. The lens stays: without it the whole screen would be drawn at full size again, which is slower.
   The options show the frames a second. `?lens` turns all of this off.
+- **What stands still is drawn once** (`src/vr/plate.js`): the detector, the floor and the machine take about half of
+  a frame. While the camera stands still they are copied, with their depth, and tracks, background and beams are
+  drawn over the copy. A second copy keeps what each surface makes of light from the collision, so a flash is added
+  to it and does not spoil it. Any change of the camera by more than a tenth of a pixel, or of anything these parts
+  are drawn with, makes a new one. A still view and a moving one each keep their own pace.
+- **Nothing is drawn when nothing moves** (`doze()` in `main.js`): a dozen frames a second for the dust, one without it.
+  A new kind of movement on the page has to be added there.
 - **The histogram** (`src/vr/histogram.js`) has a log scale, a count on each bar, and gaps in the bars for the
   powers of ten in place of grid lines. In a headset its numbers are quads from one texture of digits.
 - **The ten example events are drawn, not simulated** (`src/vr/generate.js`, `scripts/make-events.mjs`):

@@ -100,6 +100,7 @@ export const light = {
   uKick: { value: 1 }, // 0 for people who asked for less motion: no flash
   uNear: { value: 1 }, // the flash is for the eye at home; less of it for one close by, down to 0
   uEnds: { value: 0 }, // 1 when both ends of the detector are out of the way, for the view along the beam
+  uPaint: { value: 0 }, // 1 to draw only what surfaces make of light from the collision (plate.js)
   uTime: { value: 0 },
 };
 
@@ -135,7 +136,7 @@ const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})
 export const LIGHT = /* glsl */ `
 uniform highp sampler2DShadow uShadow;
 uniform highp sampler2D uBlock, uGrid;
-uniform float uBaked, uWedge, uOuter, uHaze, uFine, uPost, uFront, uKick, uNear, uEnds, uTime;
+uniform float uBaked, uWedge, uOuter, uHaze, uFine, uPost, uFront, uKick, uNear, uEnds, uPaint, uTime;
 
 uniform vec3 uKey;
 uniform mat3 uKeyFrame;
@@ -246,22 +247,28 @@ float open(vec3 p, vec3 n) {
 /** The flash of the collision: there at once, gone in half a second. */
 float flash() { return uFront < 0.0 ? 0.0 : exp(-uFront * 1.3); }
 
-/** Light from the event: the beams on their way in, the flash, a glow that stays
- *  at the collision and the wave that leaves it. */
+const vec3 GLOW_C = vec3(1.0, 0.80, 0.58);
+
+/** Light from the event: the beams on their way in, the flash and the wave that leaves it. */
+float wave(vec3 p, float d) {
+  if (uFront >= 1e8) return 0.0;
+  float x = (d - uFront) * 2.6;
+  float z = abs(p.z) - abs(uFront); // to the nearer beam
+  return exp(-x * x) * 1.5 / (1.0 + 0.35 * d * d)
+    + uKick * (flash() * uNear * 2.4 / (0.25 + d * d) + 0.05 * exp(-max(uFront, 0.0) * 0.45) / (0.04 + dot(p.xy, p.xy) + z * z));
+}
+
+/** How much of it a surface takes, by the way it faces. */
+float facing(vec3 p, vec3 n, float d) { return 0.35 + 0.65 * max(dot(n, -p / max(d, 1e-3)), 0.0); }
+
+/** That and a glow that stays at the collision. */
 vec3 eventLight(vec3 p, vec3 n) {
   float d = length(p);
-  float face = 0.35 + 0.65 * max(dot(n, -p / max(d, 1e-3)), 0.0);
-  float wave = 0.0;
-  if (uFront < 1e8) {
-    float x = (d - uFront) * 2.6;
-    wave = exp(-x * x) * 1.5 / (1.0 + 0.35 * d * d);
-    float z = abs(p.z) - abs(uFront); // to the nearer beam
-    wave += uKick * (flash() * uNear * 2.4 / (0.25 + d * d) + 0.05 * exp(-max(uFront, 0.0) * 0.45) / (0.04 + dot(p.xy, p.xy) + z * z));
-  }
-  return vec3(1.0, 0.80, 0.58) * face * (0.10 / (0.10 + d * d) + wave);
+  return GLOW_C * facing(p, n, d) * (0.10 / (0.10 + d * d) + wave(p, d));
 }
 
 vec3 shade(vec3 p, vec3 n, vec3 v, vec3 albedo, float rough, float metal, float sh, float occ) {
+  if (uPaint > 0.5) return albedo * (1.0 - 0.75 * metal) * 0.42 * facing(p, n, length(p)); // as below, for light that is worth 1
   float nv = max(dot(n, v), 0.02);
   if (uFine > 1.5) {
     // The lamp has a cone: brightest on the collision, and falling off towards the outside.
@@ -312,16 +319,21 @@ float shafts(vec3 o, vec3 d, float T) {
   return dot(area * g * ends, POWER);
 }
 
+/** A small glow hangs at the collision point: ∫ dt / (t² + h²). */
+float glow(vec3 eye, vec3 d, float T) {
+  float t0 = -dot(eye, d);
+  float h = sqrt(max(dot(eye, eye) - t0 * t0, 0.0) + 0.02);
+  return (atan((T - t0) / h) + atan(t0 / h)) / h * 0.0022;
+}
+/** How many times brighter the flash makes it. */
+float flashed() { return (6.0 + mix(3.0, 22.0, uPost) * uKick) * flash() * uNear; }
+
 vec3 haze(vec3 eye, vec3 p) {
-  if (uHaze <= 0.0 || uFine < 0.5) return vec3(0.0);
+  if (uHaze <= 0.0 || uFine < 0.5 || uPaint > 0.5) return vec3(0.0);
   vec3 d = p - eye;
   float T = length(d);
   d /= T;
-  // A small glow hangs at the collision point: ∫ dt / (t² + h²).
-  float t0 = -dot(eye, d);
-  float h = sqrt(max(dot(eye, eye) - t0 * t0, 0.0) + 0.02);
-  float glow = (atan((T - t0) / h) + atan(t0 / h)) / h;
-  vec3 c = vec3(1.0, 0.80, 0.58) * glow * 0.0022 * (1.0 + (6.0 + mix(3.0, 22.0, uPost) * uKick) * flash() * uNear);
+  vec3 c = GLOW_C * glow(eye, d, T) * (1.0 + flashed());
   if (uWedge > 0.1) {
     float s = shafts(eye, d, T);
     // Haze scatters forwards: shafts brighten as you look up into the light.
