@@ -10,6 +10,7 @@ const pit = { value: 1 }; // the floor is open around the detector
 
 export const BACKDROP = /* glsl */ `
 vec3 backdrop(vec3 d) {
+  if (uPaint > 0.5) return vec3(0.0);
   float up = d.y;
   vec3 c = mix(vec3(0.0155, 0.0145, 0.0145), vec3(0.0050, 0.0050, 0.0055), smoothstep(-0.05, 0.75, up));
   // The wall behind the detector catches a little of the rim light.
@@ -46,6 +47,7 @@ void main() {
     if (gap < 0.0) discard;
     trim = 1.0 - smoothstep(0.05, 0.05 + max(fwidth(gap), 0.004), gap);
   }
+  if (uPaint > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; } // the collision does not light the floor
   vec3 v = normalize(vEye - vP);
   float r = length(vP.xz);
   float sh = r < 14.0 ? shadow(vS, 0.012) : 1.0; // the map ends there

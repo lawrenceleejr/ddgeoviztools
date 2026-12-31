@@ -21,6 +21,7 @@ import { light, Shadow } from './light.js';
 import { Bake } from './bake.js';
 import { Studio } from './studio.js';
 import { Lens, Still } from './lens.js';
+import { Plate } from './plate.js';
 import { Lattice, girth } from './lattice.js';
 import { Beams } from './beams.js';
 import { Bib } from './bib.js';
@@ -47,6 +48,8 @@ const BLIND = 2; // s with nothing sharp in view, before the focus goes back to 
 const GIVE = 0.35; // how much the view turns with the hand that shows how, 1 being a real finger
 const OPEN = { wait: 0.3, time: 0.55, rest: 0.35 }; // s: closed, being cut open, and before the collision
 const THUMB = 150; // px that one finger moves to come 2.7 times closer
+const AWAKE = 1; // s for which it goes on drawing after anything has happened
+const DOZE = [0.08, 1]; // s from one drawing to the next when only the dust moves, and when nothing does
 const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
@@ -133,6 +136,7 @@ class App {
     this.studio = new Studio(this.world);
     this.scene.add(this.studio);
     this.lens = new Lens();
+    this.plate = new Plate(this.scene, this.world, [this.studio.floor, this.studio.dome, this.detector, this.lattice]);
     this.inside = new Inside(this, OVERLAY);
 
     this.events = [];
@@ -178,6 +182,7 @@ class App {
     this.inside.listen(canvas);
     this.pinching(canvas);
     addEventListener('pointerdown', () => { this.touched = true; }, { capture: true, once: true });
+    for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'input']) addEventListener(type, () => { this.awake = AWAKE; }, { capture: true, passive: true });
     this.options = new Options(this);
     this.setCut(90);
     this.setWorld('life');
@@ -200,6 +205,10 @@ class App {
     this.draw(this.lensOn);
     if (this.lensOn) await this.lens.distance(this.renderer, 0.5, 0.5, 0.01);
     this.lens.prepare(this.renderer);
+    this.plate.look(this.camera, 1, 0);
+    this.plate.rested = 1;
+    if (this.lensOn) this.lens.render(this.renderer, this.scene, this.camera, this.focus, 1, this.plate);
+    this.paces[1].relax();
     this.inside.on = true;
     this.inside.update(0);
     this.draw(this.lensOn);
@@ -320,6 +329,7 @@ class App {
   aperture = 1;
 
   changed() {
+    this.awake = AWAKE;
     this.panel.draw();
     this.options?.sync();
     this.tellTour();
@@ -936,6 +946,7 @@ class App {
 
   resize() {
     if (this.renderer.xr.isPresenting) return;
+    this.awake = AWAKE;
     this.fitName();
     document.body.style.setProperty('--foot', `${document.querySelector('footer').offsetHeight}px`); // the tour's words stand on it
     // A new size means new memory for all that is drawn, which takes a moment.
@@ -1104,7 +1115,9 @@ class App {
       this.orbit.update(dt);
       this.inside.give(dt);
       this.stepAxis(dt);
+      this.settle();
       this.reach();
+      if (this.lensOn && !this.inside.on) this.plate.look(this.camera, this.orbit.getDistance(), dt); else this.plate.rested = 0;
       this.watch(time);
     }
     if (session) _v.copy(this.head).applyMatrix4(this.rig.matrixWorld); else _v.copy(this.camera.position);
@@ -1123,7 +1136,7 @@ class App {
     this.soft.update(run, run.on && !this.inside.on && !calm.matches);
     if (this.inside.on) this.inside.update(dt);
     this.ring = 0;
-    this.draw(!session && this.lensOn, dt);
+    if (session || !this.doze(dt)) this.draw(!session && this.lensOn, dt);
     if (dt) this.sounds(dt, !!session);
     this.swept = 0;
   }
@@ -1141,6 +1154,45 @@ class App {
     this.gliding = !!this.glide;
     const servo = own && !calm.matches ? (zoom + Math.min(turn, 2 * Math.PI - turn) + tilt) / dt : 0;
     if (away) foley.move(0, this.swept); else foley.move(this.ring + (own ? 0 : (0.8 * zoom) / dt), servo);
+  }
+
+  awake = AWAKE; // s left
+  dozing = false; // nothing moves, except perhaps the dust
+
+  /** Whether this frame can be left out: when nothing in view moves, the last one still stands.
+   *  The dust drifts so slowly that a dozen pictures a second show it. */
+  doze(dt) {
+    this.awake = Math.max(0, this.awake - dt);
+    const { studio, labels, guide, orbit, camera, focus } = this;
+    const still = this.awake === 0 && this.plate.rested > 0.5 && !this.run.on && !this.tour.on && !this.opening && !this.glide
+      && !(this.colliding && light.uFront.value < 1e8) && !this.beams.visible && !this.bib.visible && !this.soft.visible
+      && this.pull === 1 && !this.tap && !this.blind && $('focus').hidden && !guide.visible && !(guide.wait > 0)
+      && (studio.clear === 0 || studio.clear === 1) && (labels.uniforms.uFade.value === 1 || !labels.visible)
+      && this.apart === (this.xy ? 1 : 0) && Math.abs(this.aperture - 1) < 0.002
+      && (!!this.subject || Math.abs(focus / camera.position.distanceTo(orbit.target) - 1) < 0.001);
+    if (still !== this.dozing) {
+      this.dozing = still;
+      this.seen = null; // the time between two of these says nothing about how fast it draws
+      if (still && this.pace.level) { this.pace.relax(); this.sizeLens(); }
+    }
+    this.lately = still ? this.lately + dt : 0;
+    if (!still || this.lately >= DOZE[studio.dust.visible && !calm.matches ? 0 : 1]) { this.lately = 0; return false; }
+    return true;
+  }
+
+  lately = 0; // s since the last drawing, meanwhile
+
+  /** The view turns on a little after a swipe. The last of it, too slow to see, goes on for seconds:
+   *  stop it there. */
+  settle() {
+    const { orbit, camera } = this;
+    const moved = this.stoodAt ? this.stoodAt.distanceTo(camera.position) : 0;
+    this.stoodAt = (this.stoodAt ?? new Vector3()).copy(camera.position);
+    if (!moved || this.grip || this.glide || orbit.autoRotate || this.opening || this.tour.on) return;
+    if (moved > (0.4 * 2 * Math.tan((camera.fov * Math.PI) / 360) * orbit.getDistance()) / this.renderer.domElement.height) return;
+    orbit.enableDamping = false;
+    orbit.update(0);
+    orbit.enableDamping = true;
   }
 
   /** What is in front of the camera: the detector, or the collision itself. */
@@ -1184,7 +1236,7 @@ class App {
     else this.focus = this.focus && !calm.matches ? this.focus + (want - this.focus) * Math.min(1, dt * 1.6) : want;
     camera.layers.set(0);
     this.aperture += ((this.tour.on && !this.subject ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
-    this.lens.render(renderer, scene, camera, this.focus, this.aperture * (1 - this.apart)); // a drawing is sharp all over
+    this.lens.render(renderer, scene, camera, this.focus, this.aperture * (1 - this.apart), this.inside.on || !this.last ? null : this.plate); // a drawing is sharp all over
     if (this.tap) this.focusOn(this.tap); else this.autofocus(dt);
     this.markAt();
     // Labels stay sharp: they are type, not scenery.
@@ -1202,14 +1254,22 @@ class App {
   sizeLens() {
     const { width, height } = this.renderer.domElement;
     const { size, taps, share, air } = this.pace.now;
-    this.lens.setSize(Math.round(width * size), Math.round(height * size));
+    const at = [Math.round(width * size), Math.round(height * size)];
+    if (at.join() !== this.plate.size?.join()) { this.lens.setSize(...at); this.plate.setSize(...at); }
     this.lens.bokeh.uniforms.uTaps.value = taps;
     this.bib.share = share;
     if (!this.renderer.xr.isPresenting) light.uFine.value = this.lit;
     document.body.classList.toggle('lean', this.lensOn && !air);
   }
 
-  pace = new Pace();
+  // A view that stands still takes much less time than one that moves (plate.js). So each has a
+  // pace of its own, and neither has to find out again at every touch.
+  paces = [new Pace(), new Pace()];
+  resting = 0; // which one: 1 when it stands still
+  get pace() { return this.paces[this.resting]; }
+
+  /** Nothing takes much time any more: everything at full quality, at once. */
+  relax() { for (const p of this.paces) p.relax(); this.sizeLens(); }
 
   /** How much of the light the page works out. */
   get lit() { return this.fine && (this.pace.now.fine || !this.lensOn) ? 1 : 0; }
@@ -1219,10 +1279,12 @@ class App {
   watch(time) {
     const ms = time - (this.seen ?? time);
     this.seen = time;
-    if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.pace.now : null);
+    if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.pace.now : null, this.dozing);
     const clear = this.lensOn && !this.pace.now.air ? 1 : 0; // it goes and comes in half a second
     if (this.studio.clear !== clear && ms > 0) this.studio.breathe(clear ? Math.min(1, this.studio.clear + ms / 500) : Math.max(0, this.studio.clear - ms / 500));
-    if (!this.lensOn || this.steady || ms <= 0 || ms > 1000 || document.hidden) return;
+    if (!this.lensOn || this.steady || ms <= 0 || ms > 1000 || document.hidden || this.dozing) return;
+    const resting = this.plate.rested > 0.2 ? 1 : 0;
+    if (resting !== this.resting) { this.resting = resting; this.sizeLens(); return; }
     if (this.pace.tick(ms)) this.sizeLens();
   }
 
