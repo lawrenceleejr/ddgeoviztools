@@ -1387,27 +1387,6 @@ const tests = {
     }
   },
 
-  async 'an iPhone gets a model for its own viewer, and nothing else does'() {
-    const page = await open({ phone: true, headset: false });
-    check(await page.evaluate(() => document.getElementById('ar').className === 'icon off'), 'offered where it cannot open');
-    // As Safari on an iPhone answers.
-    await page.addInitScript(() => {
-      const real = DOMTokenList.prototype.supports;
-      DOMTokenList.prototype.supports = function (t) { return t === 'ar' || real.call(this, t); };
-      window.opened = [];
-      HTMLAnchorElement.prototype.click = function () { opened.push([this.rel, this.href, this.children.length, this.firstChild.tagName]); };
-    });
-    await again(page);
-    check(await page.evaluate(() => document.getElementById('ar').className === 'icon viewer' && document.getElementById('vr').className === 'icon off'), 'not offered');
-    await page.click('#ar');
-    const [[rel, href, n, tag]] = await page.evaluate(() => opened);
-    check(rel === 'ar' && n === 1 && tag === 'IMG' && /\/vr\/maia\.usdz#canonicalWebPageURL=http[^?]*$/.test(href), [rel, href, n, tag].join());
-    const file = await page.evaluate(async (at) => { const r = await fetch(at); const b = new DataView(await r.arrayBuffer()); return { ok: r.ok, size: b.byteLength, zip: b.getUint32(0, true), packed: b.getUint16(8, true) }; }, href);
-    check(file.ok && file.zip === 0x04034b50 && file.packed === 0 && file.size > 1e6 && file.size < 5e6, JSON.stringify(file)); // a zip that is not compressed
-    clean(page);
-    return `${(file.size / 1e6).toFixed(1)} MB`;
-  },
-
   async 'passthrough opens at table scale with nothing behind it'() {
     const page = await open();
     await enter(page, 'ar');
@@ -1979,7 +1958,7 @@ const tests = {
     const needs = () => page.evaluate(() => document.getElementById('needs').textContent);
     check(await needs() === '', 'a word about headsets before it was asked for');
     await page.tap('#ar');
-    check(/^For AR, .*iPhone/.test(await needs()), 'the AR sign says nothing');
+    check(/^For AR, .*headset/.test(await needs()), 'the AR sign says nothing');
     await page.tap('#vr');
     check(/^For VR, .*VR headset/.test(await needs()), 'the VR sign says nothing');
     check(await page.evaluate(() => !document.getElementById('mode').textContent), 'a label under a finger');

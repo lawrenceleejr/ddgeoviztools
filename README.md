@@ -601,12 +601,8 @@ Chrome is started with `--autoplay-policy=no-user-gesture-required`; `?kiosk=qui
 The spoken lines come from `web/scripts/make-voice.py`.
 In kiosk mode the reset button, and the R key, start the show over.
 
-On an iPhone or iPad, the AR icon opens the detector, 60 cm long, in Apple's own AR viewer,
-with a collision that plays again and again. It can be moved, turned and scaled there. Safari has no
-WebXR on those, so nothing else of the page can be. The file, `maia.usdz`, is made by `web/scripts/make-usdz.py`.
-
 On Apple Vision Pro, look at a button and pinch to press it; hold a pinch to move the detector, and pinch
-with both hands to scale it. Its browser has VR and no WebXR view over the room, so the same button opens the same model there.
+with both hands to scale it. Its browser has VR and no view over the room.
 
 **Press ▶** next to the events to start a physics run. The beams keep colliding, in real time: the beam-induced
 background sparkles, soft collisions come and go, and the processes of interest arrive by
