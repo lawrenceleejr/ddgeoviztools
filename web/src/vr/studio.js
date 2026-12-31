@@ -162,9 +162,17 @@ export class Studio extends Group {
 
   setRoom(on, floorY) {
     this.visible = on;
-    this.dust.visible = on && this.haze;
-    light.uHaze.value = on && this.haze ? 1 : 0;
     this.floor.position.y = floorY;
+    this.breathe(this.clear);
+  }
+
+  clear = 0; // 1 when there is no time to draw what is in the air
+
+  breathe(clear) {
+    this.clear = clear;
+    const air = this.visible && this.haze ? 1 - clear : 0;
+    this.dust.visible = air > 0;
+    light.uHaze.value = air;
   }
 
   /** Close the floor under a detector that hangs in the air. */

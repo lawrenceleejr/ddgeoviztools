@@ -102,12 +102,12 @@ export class Options {
   isOpen = false;
   beats = { t: 0, n: 0 };
 
-  /** A frame took `ms`, with a picture of `size`. Once a second, how many there are. */
-  beat(ms, size) {
+  /** A frame took `ms`, with what `now` of pace.js leaves of the picture. Once a second, how many there are. */
+  beat(ms, now) {
     const b = this.beats;
     b.t += ms; b.n++;
     if (b.t < 1000) return;
-    $('fps').textContent = `${Math.round((b.n * 1000) / b.t)} FPS${size < 1 ? ` at ${Math.round(size * 100)}% resolution` : ''}`;
+    $('fps').textContent = `${Math.round((b.n * 1000) / b.t)} FPS${now?.size < 1 ? ` at ${Math.round(now.size * 100)}% resolution` : ''}${now?.air === false && this.app.studio.haze ? ', light and dust off' : ''}`;
     b.t = b.n = 0;
   }
 
