@@ -273,29 +273,21 @@ class App {
       if (e.key === 'ArrowRight') this.stepEvent(1);
       if (e.key === 'ArrowLeft') this.stepEvent(-1);
     });
-    // iPhones, iPads and Apple Vision Pro have a viewer of their own for AR. It gets a model with a collision
-    // that plays again and again (scripts/make-usdz.py), and opens only from a link of this kind around a picture.
-    const link = Object.assign(document.createElement('a'), { rel: 'ar', href: `${BASE}vr/maia.usdz#canonicalWebPageURL=${encodeURIComponent(location.href.split(/[?#]/)[0])}` });
-    link.append(document.createElement('img'));
-    const viewer = !!link.relList.supports?.('ar') && navigator.maxTouchPoints > 0;
     // Both signs are always there: one that cannot be used is grey and struck out, and says what it needs.
     let headset = false;
     for (const [id, mode, needs] of [
       ['vr', 'immersive-vr', 'For VR, open this page in a VR headset.'],
-      ['ar', 'immersive-ar', 'For AR, open this page on an iPhone or iPad, or in a headset that can show your room.'],
+      ['ar', 'immersive-ar', 'For AR, open this page in a headset that can show your room.'],
     ]) {
       const b = $(id);
       const ok = !!await navigator.xr?.isSessionSupported(mode).catch(() => false);
-      const quick = id === 'ar' && !ok && viewer;
-      const name = `${id.toUpperCase()} mode${ok || quick ? '' : ' (unavailable)'}`;
+      const name = `${id.toUpperCase()} mode${ok ? '' : ' (unavailable)'}`;
       headset ||= ok;
-      b.classList.toggle('off', !ok && !quick);
-      b.classList.toggle('viewer', quick);
-      b.querySelector('g').toggleAttribute('mask', false);
-      if (!ok && !quick) b.querySelector('g').setAttribute('mask', 'url(#cut-out)');
+      b.classList.toggle('off', !ok);
+      if (!ok) b.querySelector('g').setAttribute('mask', 'url(#cut-out)');
       b.setAttribute('aria-label', name);
       b.hidden = false;
-      b.onclick = () => (ok ? this.start(mode) : quick ? link.click() : this.need(needs));
+      b.onclick = () => (ok ? this.start(mode) : this.need(needs));
       // Its name, while something points at it. A finger that touches has no use for that.
       const label = (on) => { $('mode').textContent = on ? name : ''; };
       b.onpointerenter = (e) => label(e.pointerType !== 'touch' || !e.buttons);
