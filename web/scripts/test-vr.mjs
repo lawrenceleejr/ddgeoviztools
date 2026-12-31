@@ -1561,7 +1561,7 @@ const tests = {
         const out = app.events.flatMap((_, i) => {
           app.eventIndex = i;
           app.showCurrent();
-          return e.offsetHeight > 24 || e.scrollWidth > e.clientWidth || parseFloat(getComputedStyle(e).fontSize) < 12 ? [`${e.textContent} ${e.style.fontSize}`] : [];
+          return e.offsetHeight > 24 || e.scrollWidth > e.clientWidth || parseFloat(getComputedStyle(e).fontSize) < 12 || document.getElementById('physics').getBoundingClientRect().right > innerWidth - 23.5 ? [`${e.textContent} ${e.style.fontSize}`] : [];
         });
         app.eventIndex = at;
         app.showCurrent();

@@ -883,7 +883,10 @@ class App {
   fitName() {
     const e = $('event');
     e.style.fontSize = '';
-    if (e.clientWidth && e.scrollWidth > e.clientWidth) e.style.fontSize = `${Math.max(12, Math.floor((160 * e.clientWidth) / e.scrollWidth) / 10)}px`;
+    if (!e.clientWidth || e.scrollWidth <= e.clientWidth) return;
+    let size = (16 * e.clientWidth) / e.scrollWidth;
+    // Type does not shrink quite evenly, so look, and take off a little more if need be.
+    do e.style.fontSize = `${Math.max(12, size).toFixed(2)}px`; while (e.scrollWidth > e.clientWidth && (size -= 0.15) > 12);
   }
 
   /** The distance at which the detector fits the width of the screen. */
