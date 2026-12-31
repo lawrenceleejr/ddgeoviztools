@@ -1350,7 +1350,7 @@ const tests = {
       // Never fast enough, so it tries all pixels again; that is worse, as the phone is hot: back to the fewest, for good.
       fresh(); go(8, 22); out.hot = [wide(), go(2.5, 30), go(20, 22)];
       // A physics run on a phone starts with something to spare, and is in no hurry to have more.
-      fresh(); pace.settle(true, true); app.sizeLens(); out.run = [wide(), go(60, 16.7), go(3, 25), go(40, 16.7), go(40, 16.7)];
+      fresh(); pace.settle(true, true); app.sizeLens(); out.run = [wide(), go(60, 16.7), go(1.6, 25), go(40, 16.7), go(40, 16.7)];
       pace.settle(false, true); out.after = go(40, 16.7);
       fresh(); go(6, 100);
       out.end = [app.lensOn, app.light.uPost.value, bib.share < 1];
