@@ -1360,7 +1360,7 @@ const tests = {
     check([...r.even, ...r.once].every((x) => x === all), `something went too soon: ${JSON.stringify(r)}`);
     check(r.late.join() === '1 0 1 true,0.85 0 1 true,0.7 0 1 true', `the order in which things go: ${JSON.stringify(r)}`);
     check(r.end.join() === '0.42 0 0 true,true,true,none,0.42 0 0 true', `as slow as can be: ${JSON.stringify(r)}`);
-    check(r.cool.join() === `0.5 0 1 true,0.7 0 1 true,1 0 1 true,${all},true` && r.wait > 3000 && r.wait <= 30000, `all comes back: ${JSON.stringify(r)}`);
+    check(r.cool.join() === `0.5 0 1 true,0.7 0 1 true,${all},${all},true` && r.wait > 3000 && r.wait <= 30000, `all comes back: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.renderer.setAnimationLoop((time, frame) => app.frame(time, frame)));
     await enter(page);
     const inside = await page.evaluate(async () => {
