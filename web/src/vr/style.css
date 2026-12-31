@@ -59,7 +59,13 @@ button:hover { text-decoration-color: #fff; }
 :focus-visible, .file:focus-within { outline: 2px solid #f5eee6; outline-offset: 4px; }
 .enter button { font-size: 24px; }
 .enter { display: flex; flex-wrap: wrap; align-items: center; }
-#noxr { opacity: 0.5; margin-left: -8px; }
+.modes { position: relative; display: flex; align-items: center; margin-left: -8px; }
+.modes svg { overflow: visible; }
+.modes > svg { position: absolute; }
+.slash { display: none; }
+.off { opacity: 0.5; }
+.off .slash { display: inline; }
+#mode { position: absolute; left: 100%; margin-left: 10px; white-space: nowrap; font-size: 15px; color: #d9cfc4; pointer-events: none; }
 #next { margin-left: -4px; }
 #needs { animation: say 5s both; }
 @keyframes say { from, to { opacity: 0; } 5%, 90% { opacity: 1; } }
@@ -289,7 +295,7 @@ textarea {
 /* ── at an exhibit ─────────────────────────────────────────────────────── */
 /* No way off the page, and nothing that is only of use at home. */
 .kiosk a[href]:not(.off) { text-decoration: none; cursor: default; }
-.kiosk .file, .kiosk #quick, .kiosk .about, .kiosk section:has(> #snippet), .kiosk #noxr, .kiosk #save, .kiosk .press { display: none; }
+.kiosk .file, .kiosk .modes .viewer, .kiosk .modes .off, .kiosk .about, .kiosk section:has(> #snippet), .kiosk #save, .kiosk .press { display: none; }
 .kiosk .touring .enter, .kiosk .running .enter { display: flex; }
 .kiosk .touring #explore, .kiosk .running #explore { display: none; }
 #invite { text-wrap: balance; font-size: 17px; color: #d9cfc4; margin-top: 10px; }
