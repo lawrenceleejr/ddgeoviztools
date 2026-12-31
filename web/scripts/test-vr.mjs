@@ -1337,19 +1337,19 @@ const tests = {
       const wide = () => app.lens.sharp.width / app.renderer.domElement.width;
       const { pace, bib } = app;
       let at = 0;
-      const fresh = () => { app.lensOn = true; Object.assign(pace, { level: 0, strikes: 0, easy: 0, wait: 15000, since: Infinity, window: { t: 0, n: 0 } }); app.sizeLens(); app.studio.breathe(0); app.seen = at; };
+      const fresh = () => { app.lensOn = true; Object.assign(pace, { level: 0, strikes: 0, easy: 0, wait: 3000, since: Infinity, window: { t: 0, n: 0, worst: 0 } }); app.sizeLens(); app.studio.breathe(0); app.seen = at; };
       const has = () => [Number(wide().toFixed(2)), app.light.uHaze.value, app.light.uFine.value, document.body.classList.contains('lean')].join(' ');
       const go = (seconds, ms) => { for (let t = 0; t < seconds * 1000; t += ms) app.watch(at += ms); return has(); };
       const out = {};
       fresh(); out.even = [go(5, 16.7), go(60, 25), go(60, 33.4)]; // down to 30 a second nothing goes
-      out.once = [go(0.75, 45), go(3, 16.7)];         // and a short hitch is nothing
+      out.once = [go(0.75, 45), go(3, 16.7), go(0.9, 900), go(3, 16.7)]; // and a hitch is nothing, short or long
       out.late = [go(2.4, 45), go(1.6, 45), go(1.6, 45)]; // the air first, then pixels
       const sheet = () => getComputedStyle(document.getElementById('options')).backdropFilter;
       go(20, 83);
       out.end = [has(), app.lensOn, bib.share < 1, sheet()]; // never all pixels without the lens
       app.still(); out.end.push(has());
-      // All of it comes back, sooner at 60 a second than at 30.
-      out.cool = [go(33, 33.4), go(20, 16.7), go(90, 16.7), sheet() !== 'none'];
+      // More than 30 a second is time for more pixels, at once; at 30 it only tries.
+      out.cool = [go(27, 33.4), go(5, 16.7), go(4, 16.7), go(4, 16.7), sheet() !== 'none'];
       // A try that is too much makes it wait longer for the next, not for ever.
       fresh(); go(20, 83); for (let i = 0; i < 9; i++) { go(40, 33.4); go(2, 50); } out.wait = pace.wait;
       fresh();
@@ -1360,7 +1360,7 @@ const tests = {
     check([...r.even, ...r.once].every((x) => x === all), `something went too soon: ${JSON.stringify(r)}`);
     check(r.late.join() === '1 0 1 true,0.85 0 1 true,0.7 0 1 true', `the order in which things go: ${JSON.stringify(r)}`);
     check(r.end.join() === '0.42 0 0 true,true,true,none,0.42 0 0 true', `as slow as can be: ${JSON.stringify(r)}`);
-    check(r.cool.join() === `0.5 0 1 true,0.6 0 1 true,${all},true` && r.wait > 15000 && r.wait <= 240000, `all comes back: ${JSON.stringify(r)}`);
+    check(r.cool.join() === `0.5 0 1 true,0.7 0 1 true,1 0 1 true,${all},true` && r.wait > 3000 && r.wait <= 30000, `all comes back: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.renderer.setAnimationLoop((time, frame) => app.frame(time, frame)));
     await enter(page);
     const inside = await page.evaluate(async () => {
