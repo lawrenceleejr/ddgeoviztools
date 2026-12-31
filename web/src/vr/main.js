@@ -879,11 +879,22 @@ class App {
     document.body.dataset.error = 'true';
   }
 
+  /** The name of the event stays on one line. On a phone a long one is set a little smaller. */
+  fitName() {
+    const e = $('event');
+    e.style.fontSize = '';
+    if (!e.clientWidth || e.scrollWidth <= e.clientWidth) return;
+    let size = (16 * e.clientWidth) / e.scrollWidth;
+    // Type does not shrink quite evenly, so look, and take off a little more if need be.
+    do e.style.fontSize = `${Math.max(12, size).toFixed(2)}px`; while (e.scrollWidth > e.clientWidth && (size -= 0.15) > 12);
+  }
+
   /** The distance at which the detector fits the width of the screen. */
   fitting() { return Math.max(18.4, 15 / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect)); }
 
   resize() {
     if (this.renderer.xr.isPresenting) return;
+    this.fitName();
     document.body.style.setProperty('--foot', `${document.querySelector('footer').offsetHeight}px`); // the tour's words stand on it
     // A new size means new memory for all that is drawn, which takes a moment.
     const fine = Math.min(devicePixelRatio, 2);
@@ -1359,6 +1370,7 @@ class App {
     $('event').textContent = ev ? ev.title || this.eventName : 'No event loaded';
     $('source').replaceChildren(...(ev ? [Object.assign(document.createElement('span'), { className: 'whose', textContent: `${ev.title ? this.eventName : 'event'} ` }), `${this.eventIndex + 1} of ${this.events.length} · ${ev.tracks} tracks`,
       Object.assign(document.createElement('span'), { className: 'hits', textContent: ` · ${ev.hits.length} hits` }), ` · ${ev.energy.toFixed(0)} GeV`] : []));
+    this.fitName();
     this.changed();
   }
 

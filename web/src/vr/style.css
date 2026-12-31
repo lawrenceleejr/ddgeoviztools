@@ -151,8 +151,9 @@ textarea {
 @media (max-width: 700px) {
   /* Everything to the full width of the phone. */
   footer { column-gap: 12px; }
-  .event { flex: 1 1 100%; }
+  .event { flex: 1 1 100%; min-width: 0; gap: 10px; }
   .event p { flex: 1; min-width: 0; }
+  #event { line-height: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* fitName() in main.js makes a long one smaller */
   #source { font-size: 12px; }
   #source .hits, #source .whose { display: none; }
   footer .cut { flex: 1 1 100%; }

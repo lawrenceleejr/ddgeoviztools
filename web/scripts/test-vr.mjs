@@ -1550,6 +1550,26 @@ const tests = {
 
   async 'a thumb works the sliders and buttons on a phone'() {
     const page = await open({ phone: true, headset: false });
+    // The names of the events stay on one line, whatever the phone, and are whole.
+    const { width, height } = page.viewportSize();
+    for (const w of [430, 402, 375, 360]) {
+      await page.setViewportSize({ width: w, height });
+      await page.waitForFunction((w) => app.camera.aspect === w / innerHeight, w);
+      const bad = await page.evaluate(() => {
+        const e = document.getElementById('event');
+        const at = app.eventIndex;
+        const out = app.events.flatMap((_, i) => {
+          app.eventIndex = i;
+          app.showCurrent();
+          return e.offsetHeight > 24 || e.scrollWidth > e.clientWidth || parseFloat(getComputedStyle(e).fontSize) < 12 || document.getElementById('physics').getBoundingClientRect().right > innerWidth - 23.5 ? [`${e.textContent} ${e.style.fontSize}`] : [];
+        });
+        app.eventIndex = at;
+        app.showCurrent();
+        return out;
+      });
+      check(!bad.length, `names that do not fit in ${w} px: ${bad}`);
+    }
+    await page.setViewportSize({ width, height });
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
     const at = (id) => page.evaluate((i) => { const e = document.getElementById(i); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, knob: b.left + 14 + ((e.value - e.min) / (e.max - e.min)) * (b.width - 28), value: Number(e.value) }; }, id);
