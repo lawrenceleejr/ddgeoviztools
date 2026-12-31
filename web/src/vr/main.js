@@ -182,7 +182,7 @@ class App {
     this.setWorld('life');
     this.studio.setRoom(true, FLAT_FLOOR);
     this.lensOn = !query.has('nolens');
-    this.keepLens = this.steady = query.has('lens'); // as good as it can be, however long it takes
+    this.steady = query.has('lens'); // as good as it can be, however long it takes
     this.fine = true;
     this.focus = calm.matches ? 0 : 4; // the opening focus pull starts here
     this.showCurrent();
@@ -675,8 +675,8 @@ class App {
 
   nameParts() { this.labels.visible = this.showLabels && (this.cut > 0 || this.labels.axis > 0) && !this.tour?.on; }
 
-  setLens(on) { this.lensOn = this.keepLens = on; this.pace.slow = 0; this.changed(); }
-  setFine(on) { this.fine = on; light.uFine.value = on ? 1 : 0; this.changed(); }
+  setLens(on) { this.lensOn = on; this.changed(); }
+  setFine(on) { this.fine = on; this.sizeLens(); this.changed(); }
   setHaze(on) { this.studio.haze = on; this.studio.setRoom(true, FLAT_FLOOR); this.changed(); }
 
   /** The view as a file, with the logo and the title small in a corner. */
@@ -723,6 +723,8 @@ class App {
     const [sx, sy] = this.shift;
     const guide = this.guide.visible;
     this.guide.visible = false;
+    const lit = light.uFine.value;
+    light.uFine.value = this.fine ? 1 : 0;
     try {
       this.shadow.update(renderer);
       this.labels.uniforms.uFlat.value = 1;
@@ -784,6 +786,7 @@ class App {
       camera.layers.enable(OVERLAY);
       lens?.dispose();
       this.guide.visible = guide;
+      light.uFine.value = lit;
     }
     // The first pixel waits until all is drawn; the rest is the start of making the file.
     const pixels = new Uint8Array(w * h * 4);
@@ -988,7 +991,7 @@ class App {
     this.panel.visible = false;
     this.studio.setRoom(true, FLAT_FLOOR);
     this.toggleLattice(this.showLattice);
-    light.uFine.value = this.fine ? 1 : 0;
+    light.uFine.value = this.lit;
     this.scene.background = VOID;
     this.rig.position.set(0, 0, 0);
     this.rig.rotation.set(0, 0, 0);
@@ -1147,18 +1150,23 @@ class App {
     this.lens.setSize(Math.round(width * size), Math.round(height * size));
     this.lens.bokeh.uniforms.uTaps.value = taps;
     this.bib.share = share;
+    if (!this.renderer.xr.isPresenting) light.uFine.value = this.lit;
+    document.body.classList.toggle('lean', this.lensOn && this.pace.lean);
   }
 
   pace = new Pace();
 
-  /** The flat page draws fewer pixels on a machine that falls behind, and gives up its lens if that is not enough. */
+  /** How much of the light the page works out. */
+  get lit() { return this.fine && (this.pace.fine || !this.lensOn) ? 1 : 0; }
+
+  /** The flat page draws fewer pixels on a machine that falls behind. It keeps its lens: without it all pixels
+   *  of the screen would have to be drawn again, which takes longer than the lens does. */
   watch(time) {
     const ms = time - (this.seen ?? time);
     this.seen = time;
     if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.pace.size : 1);
     if (!this.lensOn || this.steady || ms <= 0 || ms > 1000 || document.hidden) return;
     if (this.pace.tick(ms)) this.sizeLens();
-    if (this.pace.slow > 2000 && !this.keepLens) { this.lensOn = false; this.changed(); }
   }
 
   head = new Vector3(0, 1.6, 0); // in rig space

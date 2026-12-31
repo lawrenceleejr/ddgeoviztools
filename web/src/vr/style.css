@@ -6,6 +6,8 @@ html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
    tilde in them (scripts/math-font.py). OFL: public/fonts/stix-two-math-OFL.txt. */
 @font-face { font-family: 'STIX Two Math'; font-display: block; src: url('/fonts/stix-two-math-maia-4.woff2') format('woff2'); }
 html, body { height: 100%; overflow: hidden; touch-action: none; overscroll-behavior: none; background: #0a0a0b; }
+/* Opened from the home screen of an iPhone, 100% is short by the height of the status bar and leaves a black band below. */
+@media (display-mode: standalone), (display-mode: fullscreen) { html:not(.embed), html:not(.embed) body { height: 100vh; } }
 body { color: #f5eee6; font: 400 16px/1.5 Inter, sans-serif; }
 #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 /* Where a tap has put the focus: a camera's square, for as long as the focus moves. */
@@ -108,13 +110,15 @@ output { font: 400 15px 'IBM Plex Mono', monospace; min-width: 4ch; }
 html:not(.embed) #options[hidden] { display: flex !important; visibility: hidden; will-change: auto; } /* laid out already when it is called for */
 #options.up { transform: none; }
 @media (prefers-reduced-motion: reduce) { #options { transition: none; } }
+/* The glass has to be blurred again for each frame, which a phone that falls behind can do without. */
+.lean #options { background: var(--glass), rgba(27, 26, 28, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { #options { background-color: rgba(10, 10, 11, 0.9); } }
 #options .scroll {
   position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 24px max(24px, env(safe-area-inset-bottom));
   scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
 }
 #options .top { display: flex; justify-content: space-between; align-items: center; padding: 8px 24px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.16); }
-#fps { margin: 5px auto 0 14px; font-size: 12px; font-variant-numeric: tabular-nums; color: #a89f96; }
+#fps { min-height: 1.5em; font-variant-numeric: tabular-nums; }
 #options .top button { margin: 0 -10px 0 0; }
 h2 { font: 300 28px/1.1 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02em; }
 h3, th { font: 400 15px/1.5 Inter, sans-serif; color: #a89f96; text-align: left; }

@@ -85,9 +85,10 @@ draw twice, 90 times a second.
   that note whatever the music does, because the rate does not change. Its harmonics that are 30 kHz a whole
   number of octaves down, from 469 Hz to 3750 Hz, are brought out.
 - **The flat page keeps up with the screen** (`src/vr/pace.js`): when frames come late, the picture behind the lens
-  is made of fewer pixels, in steps from 100 % to 58 % of the width. Labels are drawn on top at full size. Only if
-  that is not enough does the lens go. A phone that works at its limit gets hot within about a minute and
-  slows down, so a physics run starts there with 85 %, and more pixels that turn out slower are taken back at once.
+  is made of fewer pixels, in steps from 100 % to 58 % of the width, and below 28 frames a second to 42 %, with
+  plainer light. The glass of the options sheet goes plain at 58 %. Labels are drawn on top at full size. The lens stays:
+  without it the whole screen would be drawn at full size again, which is slower. A phone that works at its limit gets hot within about a minute and
+  slows down, so a physics run starts there with 70 %, and more pixels that turn out slower are taken back at once.
   The options show the frames a second. `?lens` turns all of this off.
 - **The histogram** (`src/vr/histogram.js`) has a log scale, a count on each bar, and gaps in the bars for the
   powers of ten in place of grid lines. In a headset its numbers are quads from one texture of digits.
