@@ -2,8 +2,7 @@
 // start, so the first frame the headset shows is already the detector.
 import {
   WebGLRenderer, WebGLRenderTarget, Scene, Group, Color, Vector3, Euler, Quaternion,
-  Matrix4, Spherical,
-  TOUCH,
+  Matrix4, Spherical, TOUCH,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadDetector, Detector } from './detector.js';
@@ -420,6 +419,7 @@ class App {
   pull = 1; // how far a focus pull has come, 0..1
   pullFrom = 0;
   pullTime = PULL;
+  asked = 0; // how often
   arrive = 1; // the share of that time until it is there, before it makes sure
   hunt = 0; // how much it does so, 0..1
 
@@ -481,6 +481,7 @@ class App {
         this.hold();
         // The tap was not about the focus.
         this.tap = null;
+        this.asked++;
         if (this.subject !== thumb.was) { this.pullTo(thumb.was); this.marking?.cancel(); }
       } else this.zoom((by * this.nearer) / THUMB);
       thumb.y = e.clientY;
@@ -511,12 +512,13 @@ class App {
   /** Pull the focus to what is under the tap; past everything, back to the middle. */
   async focusOn({ x, y }) {
     this.tap = null;
+    const mine = ++this.asked;
     const { camera } = this;
     const [u, v] = [x / innerWidth, 1 - y / innerHeight];
     const [m, place] = [camera.projectionMatrix.elements.slice(), camera.matrixWorld.clone()];
     const glide = this.glide;
     const z = await this.lens.distance(this.renderer, u, v, TIP / innerHeight).catch(() => NaN);
-    if (Number.isNaN(z) || this.glide !== glide || this.thumb?.on) return; // the camera was sent elsewhere meanwhile
+    if (Number.isNaN(z) || this.glide !== glide || this.asked !== mine) return; // the camera was sent elsewhere meanwhile, or it was no tap
     const w = m[15] - z * m[11];
     this.pullTo(Number.isFinite(z) ? new Vector3(((2 * u - 1) * w + m[8] * z - m[12]) / m[0], ((2 * v - 1) * w + m[9] * z - m[13]) / m[5], -z).applyMatrix4(place) : null);
   }
