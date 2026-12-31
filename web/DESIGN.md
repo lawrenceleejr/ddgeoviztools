@@ -53,6 +53,8 @@ draw twice, 90 times a second.
   picture behind it blurred by the browser, and a tile of fine grain for a matte surface.
 - **A tap pulls the focus** to what is under the finger, read from the depth of the
   last picture, in 1.3 s of even steps in 1 / distance. It then stays on that spot.
+- **One finger zooms as in a maps app:** a tap, then a touch that is held and dragged. Up comes closer on an iPhone
+  and down does elsewhere, as in Apple's maps and in others. The tap before it does not move the focus.
 - **The camera is heard, barely** (`src/vr/foley.js`): the ticking of a small gear in
   the lens for focus and zoom, and of a larger one when the page moves the camera.
   The ticks come faster as the movement does, over a faint, rough whirr; the pitch
