@@ -364,6 +364,56 @@ const tests = {
     clean(page);
   },
 
+  async 'on a phone one finger zooms after a tap, as in a maps app'() {
+    const page = await open({ phone: true, query: '?lens' });
+    const cdp = await page.context().newCDPSession(page);
+    let at = Date.now() / 1000; // the times are given, however slow the machine
+    const touch = (type, pts, wait = 0.02) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })), timestamp: (at += wait) });
+    await page.evaluate(() => { app.hold(); app.orbit.enableDamping = false; });
+    const state = () => page.evaluate(() => ({ d: app.orbit.getDistance(), turn: app.orbit.getAzimuthalAngle(), tilt: app.orbit.getPolarAngle(), subject: !!app.subject || !!app.tap, grip: !!app.grip, rotate: app.orbit.touches.ONE === 0 }));
+    const drag = async (gap, y, way, second) => {
+      await page.evaluate(() => { app.camera.position.setLength(14); app.subject = null; });
+      await touch('touchStart', [[200, y]], 1); await touch('touchEnd', [], 0.06);
+      await touch('touchStart', [[204, y + 5]], gap);
+      for (let k = 1; k <= 10; k++) await touch('touchMove', [[204 + k, y + 5 + way * 15 * k]]);
+      if (second) {
+        await touch('touchStart', [[214, y + 5 + way * 150], [260, y + 5 + way * 150]]);
+        for (let k = 1; k <= 6; k++) await touch('touchMove', [[214, y + 5 + way * 150], [260 + 10 * k, y + 5 + way * 150]]);
+      }
+      await touch('touchEnd', []);
+      await page.waitForTimeout(150);
+      return state();
+    };
+    const was = await state();
+    check(await page.evaluate(() => app.nearer) === 1, 'not an iPhone');
+    const down = await drag(0.12, 400, 1);
+    near(down.d, 14 * Math.exp(-135 / 150), 0.3, 'down brings it closer');
+    const up = await drag(0.12, 500, -1);
+    near(up.d, 14 * Math.exp(135 / 150), 0.8, 'up takes it away');
+    await page.evaluate(() => { app.nearer = -1; });
+    near((await drag(0.12, 500, -1)).d, down.d, 0.05, 'on an iPhone up brings it closer');
+    for (const r of [down, up]) check(Math.abs(r.turn - was.turn) < 1e-3 && Math.abs(r.tilt - was.tilt) < 1e-3 && !r.subject && !r.grip && r.rotate, `it did more than zoom: ${JSON.stringify([was, r])}`);
+    const two = await drag(0.12, 500, -1, true);
+    check(two.d < down.d * 0.8, `a second finger makes it a pinch: ${down.d} → ${two.d}`);
+    // Later than that the finger turns the view, as ever.
+    const late = await drag(0.6, 400, 1);
+    near(late.d, 14, 0.05, 'a touch long after a tap zoomed');
+    check(Math.abs(late.tilt - was.tilt) > 0.1, 'and did not turn the view');
+    // At the closest, more of it breaks through.
+    await page.evaluate(() => { app.camera.position.setLength(0.062); });
+    await page.waitForTimeout(100);
+    for (let i = 0; i < 4 && !(await page.evaluate(() => app.inside.on)); i++) {
+      await touch('touchStart', [[200, 650]], 1); await touch('touchEnd', [], 0.06);
+      await touch('touchStart', [[200, 650]], 0.1);
+      for (let y = 630; y > 150; y -= 20) { await touch('touchMove', [[200, y]]); await page.waitForTimeout(20); }
+      await page.waitForTimeout(150);
+      await touch('touchEnd', []);
+      await page.waitForTimeout(100);
+    }
+    check(await page.evaluate(() => app.inside.on), 'one finger did not push through');
+    clean(page);
+  },
+
   async 'on a phone two fingers push through, and the picture there can be saved'() {
     const page = await open({ phone: true });
     const cdp = await page.context().newCDPSession(page);

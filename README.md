@@ -574,7 +574,8 @@ detector changes size in front of you and you stay where you are. A link to
 `vr/?tour` starts it directly.
 
 On a laptop or a phone, **Options** has the event list, cutaway, detector parts,
-viewpoints, volume, sounds and picture settings. A tap sets the focus. With nothing
+viewpoints, volume, sounds and picture settings. On a phone, pinch to zoom, or do it
+with one finger as in a maps app: tap, touch again and drag up or down. A tap sets the focus. With nothing
 sharp in view for two seconds, it goes back to the collision. "Along the beam (x–y)"
 is a parallel projection of the barrel with the event drawn over it. It also comes when
 the camera is left within 14° of the beam for a second, or inside

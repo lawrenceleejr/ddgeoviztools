@@ -3,6 +3,7 @@
 import {
   WebGLRenderer, WebGLRenderTarget, Scene, Group, Color, Vector3, Euler, Quaternion,
   Matrix4, Spherical,
+  TOUCH,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadDetector, Detector } from './detector.js';
@@ -14,7 +15,7 @@ import { ease, MOVE } from './ease.js';
 import { Pace } from './pace.js';
 import { Panel } from './panel.js';
 import { Guide } from './guide.js';
-import { Inside, NEAREST } from './inside.js';
+import { Inside, NEAREST, PINCH } from './inside.js';
 import { Input } from './input.js';
 import { FrameStats } from './stats.js';
 import { light, Shadow } from './light.js';
@@ -46,6 +47,7 @@ const HUNT = 0.5; // s more for a long pull, in which it makes sure of the focus
 const BLIND = 2; // s with nothing sharp in view, before the focus goes back to the collision
 const GIVE = 0.35; // how much the view turns with the hand that shows how, 1 being a real finger
 const OPEN = { wait: 0.3, time: 0.55, rest: 0.35 }; // s: closed, being cut open, and before the collision
+const THUMB = 150; // px that one finger moves to come 2.7 times closer
 const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
@@ -452,20 +454,58 @@ class App {
     addEventListener('click', (e) => { if (pinched && e.detail) { e.preventDefault(); e.stopPropagation(); } pinched = false; }, true);
   }
 
-  /** A tap that is not a drag or a pinch chooses what is sharp. */
+  /** A tap that is not a drag or a pinch chooses what is sharp. A touch right after it, held
+   *  and moved up or down, zooms with one finger, as maps do. */
   tapping(canvas) {
-    const down = new Map();
+    const down = new Set();
     let from = null;
+    let last = null; // the tap before
+    const again = (e) => last && e.pointerType === 'touch' && !down.size && e.timeStamp - last.t < 300 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 40;
+    const { touches } = this.orbit;
+    addEventListener('pointerdown', (e) => { if (e.target === canvas && again(e)) touches.ONE = null; }, true); // then the finger does not turn the view
     canvas.addEventListener('pointerdown', (e) => {
-      down.set(e.pointerId, true);
+      touches.ONE = TOUCH.ROTATE;
+      this.thumb = again(e) ? { id: e.pointerId, y: e.clientY, was: last.was } : null; // a second finger makes it a pinch
+      last = null;
+      down.add(e.pointerId);
       from = down.size === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
     });
+    canvas.addEventListener('pointermove', (e) => {
+      const { thumb } = this;
+      if (thumb?.id !== e.pointerId) return;
+      const by = e.clientY - thumb.y;
+      if (!thumb.on) {
+        if (Math.abs(by) < 6) return;
+        thumb.on = this.grip = true;
+        from = null;
+        this.hold();
+        // The tap was not about the focus.
+        this.tap = null;
+        if (this.subject !== thumb.was) { this.pullTo(thumb.was); this.marking?.cancel(); }
+      } else this.zoom((by * this.nearer) / THUMB);
+      thumb.y = e.clientY;
+    });
+    const up = (e) => { down.delete(e.pointerId); if (this.thumb?.id === e.pointerId) { this.thumb = null; this.grip = false; } };
     canvas.addEventListener('pointerup', (e) => {
-      down.delete(e.pointerId);
-      if (from && e.timeStamp - from.t < 400 && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 10 && this.lensOn) this.tap = { x: e.clientX, y: e.clientY };
+      up(e);
+      if (from && e.timeStamp - from.t < 400 && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 10) {
+        last = { x: e.clientX, y: e.clientY, t: e.timeStamp, was: this.subject };
+        if (this.lensOn) this.tap = { x: e.clientX, y: e.clientY };
+      }
       from = null;
     });
-    canvas.addEventListener('pointercancel', (e) => { down.delete(e.pointerId); from = null; });
+    canvas.addEventListener('pointercancel', (e) => { up(e); from = last = null; });
+  }
+
+  nearer = /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? -1 : 1; // the way that brings the map closer: up in Apple's, down in others
+
+  /** Closer by `k`, as a logarithm, or further away. At the closest it pushes, like a pinch. */
+  zoom(k) {
+    const { orbit, camera } = this;
+    this.inside.pushed(k / PINCH);
+    if (!orbit.enableZoom) return;
+    const d = Math.min(orbit.maxDistance, Math.max(orbit.minDistance, orbit.getDistance() * Math.exp(-k)));
+    camera.position.sub(orbit.target).setLength(d).add(orbit.target);
   }
 
   /** Pull the focus to what is under the tap; past everything, back to the middle. */
@@ -476,7 +516,7 @@ class App {
     const [m, place] = [camera.projectionMatrix.elements.slice(), camera.matrixWorld.clone()];
     const glide = this.glide;
     const z = await this.lens.distance(this.renderer, u, v, TIP / innerHeight).catch(() => NaN);
-    if (Number.isNaN(z) || this.glide !== glide) return; // the camera was sent elsewhere meanwhile
+    if (Number.isNaN(z) || this.glide !== glide || this.thumb?.on) return; // the camera was sent elsewhere meanwhile
     const w = m[15] - z * m[11];
     this.pullTo(Number.isFinite(z) ? new Vector3(((2 * u - 1) * w + m[8] * z - m[12]) / m[0], ((2 * v - 1) * w + m[9] * z - m[13]) / m[5], -z).applyMatrix4(place) : null);
   }

@@ -7,7 +7,7 @@ import { Immerse } from './immerse.js';
 const $ = (id) => document.getElementById(id);
 export const NEAREST = 0.06; // m from the collision, before pushing
 const WHEEL = 1500; // px of scrolling that break through
-const PINCH = 0.95; // and how far apart fingers have to go, as a logarithm
+export const PINCH = 0.95; // and how far apart fingers have to go, as a logarithm
 const CENTRE = new Vector3(0, 0.22, 0);
 const smooth = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 
