@@ -87,8 +87,8 @@ draw twice, 90 times a second.
 - **The flat page keeps up with the screen** (`src/vr/pace.js`): all of it is drawn as long as 30 frames a second are
   left. Below 28 the light and dust in the air go first, with some samples of the blur and the glass of the options
   sheet. Only then is the picture behind the lens made of fewer pixels, in steps from 100 % to 42 % of the width, the last
-  with plainer light. Labels are drawn on top at full size. What went comes back a step at a time when there is time for
-  it. The lens stays: without it the whole screen would be drawn at full size again, which is slower.
+  with plainer light. Labels are drawn on top at full size. More than 30 frames a second are spent
+  on what went, within seconds. The lens stays: without it the whole screen would be drawn at full size again, which is slower.
   The options show the frames a second. `?lens` turns all of this off.
 - **The histogram** (`src/vr/histogram.js`) has a log scale, a count on each bar, and gaps in the bars for the
   powers of ten in place of grid lines. In a headset its numbers are quads from one texture of digits.
