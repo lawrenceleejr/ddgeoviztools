@@ -332,6 +332,7 @@ class App {
   running(on) {
     document.body.classList.toggle('running', on);
     $('run').hidden = $('r-counts').hidden = !on;
+    if (this.pace.settle(on, coarse.matches) && this.lensOn) this.sizeLens();
     if (on && this.renderer.xr.isPresenting) this.togglePanel(true);
     this.resize();
     this.changed();
@@ -1154,6 +1155,7 @@ class App {
   watch(time) {
     const ms = time - (this.seen ?? time);
     this.seen = time;
+    if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.pace.size : 1);
     if (!this.lensOn || this.steady || ms <= 0 || ms > 1000 || document.hidden) return;
     if (this.pace.tick(ms)) this.sizeLens();
     if (this.pace.slow > 2000 && !this.keepLens) { this.lensOn = false; this.changed(); }

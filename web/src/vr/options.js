@@ -100,6 +100,17 @@ export class Options {
   }
 
   isOpen = false;
+  beats = { t: 0, n: 0 };
+
+  /** A frame took `ms`, with a picture of `size`. Once a second, how many there are. */
+  beat(ms, size) {
+    const b = this.beats;
+    b.t += ms; b.n++;
+    if (b.t < 1000) return;
+    $('fps').textContent = `${Math.round((b.n * 1000) / b.t)} FPS${size < 1 ? ` at ${Math.round(size * 100)}% resolution` : ''}`;
+    b.t = b.n = 0;
+  }
+
   held = false; // a finger is moving the sheet
 
   /** On a phone the sheet can be pulled down by its top. */
