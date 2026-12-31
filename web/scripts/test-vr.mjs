@@ -1381,7 +1381,7 @@ const tests = {
   },
 
   async 'a view that stands still is drawn over a copy, and looks the same'() {
-    const page = await open({ headset: false, query: '?lens' });
+    const page = await open({ headset: false, query: '?lens', full: true, motion: 'no-preference' });
     const r = await page.evaluate(() => {
       const { renderer, plate, light, lens, camera, orbit } = app;
       const gl = renderer.getContext();
@@ -1422,7 +1422,7 @@ const tests = {
   },
 
   async 'nothing is drawn when nothing moves'() {
-    const page = await open({ headset: false, phone: true, query: '?lens' });
+    const page = await open({ headset: false, phone: true, query: '?lens', motion: 'no-preference' });
     const r = await page.evaluate(() => {
       app.renderer.setAnimationLoop(null);
       let n = 0;

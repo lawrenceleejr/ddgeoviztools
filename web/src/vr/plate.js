@@ -41,7 +41,7 @@ export class Plate {
     const own = new Set(LIVE.map((k) => light[k]));
     this.uniforms = [...new Set(parts.flatMap((p) => Object.values(p.material.uniforms)))].filter((u) => !own.has(u) && !u.value?.isTexture);
     this.now = [];
-    this.was = [];
+    this.since = []; // as it was when it last changed
     const depth = new DepthTexture(4, 4, UnsignedIntType);
     this.picture = new WebGLRenderTarget(4, 4, { type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture: depth });
     this.paint = new WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
@@ -98,8 +98,7 @@ void main() {
 
   /** Once a frame, before it is drawn: has anything changed? `reach`: m to what the camera looks at. */
   look(camera, reach, dt) {
-    [this.now, this.was] = [this.was, this.now];
-    const { now, was } = this;
+    const { now } = this;
     now.length = 0;
     camera.updateMatrixWorld();
     now.push(...camera.matrixWorld.elements, ...camera.projectionMatrix.elements);
@@ -110,7 +109,8 @@ void main() {
     // Radians to a pixel, about, and metres.
     this.turn = (SLACK * 2) / (camera.projectionMatrix.elements[5] * innerHeight * Math.min(devicePixelRatio, 2));
     this.shift = this.turn * reach;
-    this.rested = this.same(was) ? this.rested + dt : 0;
+    // Not beside the last frame: a slow drift would go unnoticed.
+    if (this.same(this.since)) this.rested += dt; else { this.rested = 0; this.since = [...now]; }
   }
 
   /** Is this what `other` shows, to a tenth of a pixel? */
