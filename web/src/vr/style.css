@@ -289,7 +289,7 @@ textarea {
 /* ── at an exhibit ─────────────────────────────────────────────────────── */
 /* No way off the page, and nothing that is only of use at home. */
 .kiosk a[href]:not(.off) { text-decoration: none; cursor: default; }
-.kiosk .file, .kiosk .about, .kiosk section:has(> #snippet), .kiosk #noxr, .kiosk #save, .kiosk .press { display: none; }
+.kiosk .file, .kiosk #quick, .kiosk .about, .kiosk section:has(> #snippet), .kiosk #noxr, .kiosk #save, .kiosk .press { display: none; }
 .kiosk .touring .enter, .kiosk .running .enter { display: flex; }
 .kiosk .touring #explore, .kiosk .running #explore { display: none; }
 #invite { text-wrap: balance; font-size: 17px; color: #d9cfc4; margin-top: 10px; }

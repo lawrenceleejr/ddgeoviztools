@@ -1366,6 +1366,26 @@ const tests = {
     clean(page);
   },
 
+  async 'an iPhone gets a model for its own viewer, and nothing else does'() {
+    const page = await open({ phone: true, headset: false });
+    check(await page.evaluate(() => document.getElementById('quick').hidden), 'offered where it cannot open');
+    // As Safari on an iPhone answers.
+    await page.addInitScript(() => {
+      const real = DOMTokenList.prototype.supports;
+      DOMTokenList.prototype.supports = function (t) { return t === 'ar' || real.call(this, t); };
+      window.opened = [];
+      HTMLAnchorElement.prototype.click = function () { opened.push([this.rel, this.href, this.children.length, this.firstChild.tagName]); };
+    });
+    await again(page);
+    await page.click('#quick');
+    const [[rel, href, n, tag]] = await page.evaluate(() => opened);
+    check(rel === 'ar' && n === 1 && tag === 'IMG' && /\/vr\/maia\.usdz#canonicalWebPageURL=http[^?]*$/.test(href), [rel, href, n, tag].join());
+    const file = await page.evaluate(async (at) => { const r = await fetch(at); const b = new DataView(await r.arrayBuffer()); return { ok: r.ok, size: b.byteLength, zip: b.getUint32(0, true), packed: b.getUint16(8, true) }; }, href);
+    check(file.ok && file.zip === 0x04034b50 && file.packed === 0 && file.size > 1e6 && file.size < 5e6, JSON.stringify(file)); // a zip that is not compressed
+    clean(page);
+    return `${(file.size / 1e6).toFixed(1)} MB`;
+  },
+
   async 'passthrough opens at table scale with nothing behind it'() {
     const page = await open();
     await enter(page, 'ar');
