@@ -37,13 +37,24 @@ export class Pace {
   easy = 0; // ms
   wait = SOON; // longer after each try that was too much
   since = Infinity; // ms since it last tried
+  eager = 0; // ms in which it tries without waiting
 
   /** What to draw now. */
   get now() { return LEVELS[this.level]; }
 
+  /** What took the time is over: back to all of it as fast as that goes. */
+  relax() {
+    this.window = none();
+    this.strikes = 0;
+    this.wait = SOON;
+    this.since = Infinity;
+    this.eager = 10000;
+  }
+
   /** After each frame, which took `ms`. True when the level has changed. */
   tick(ms) {
     this.since += ms;
+    this.eager -= ms;
     const w = this.window;
     w.t += ms; w.n++;
     w.worst = Math.max(w.worst, ms);
@@ -56,13 +67,13 @@ export class Pace {
     this.strikes = mean > LATE ? this.strikes + 1 : 0;
     if (this.since > 60000 && this.since < Infinity) { this.wait = SOON; this.since = Infinity; } // the last try did no harm
     if (this.level < LEVELS.length - 1 && (this.strikes > 1 || mean > AWFUL)) {
-      if (this.since < 30000) this.wait = Math.min(LATER, this.wait * 2);
+      if (this.since < 30000) { this.wait = Math.min(LATER, this.wait * 2); this.eager = 0; }
       this.since = Infinity;
       this.strikes = this.easy = 0;
       this.level++;
       return true;
     }
-    if (!this.level || this.easy < this.wait) return false;
+    if (!this.level || !(this.easy >= this.wait || (this.eager > 0 && mean < EASY))) return false;
     this.easy = this.since = 0;
     this.level = Math.min(most, this.level - 1);
     return true;
