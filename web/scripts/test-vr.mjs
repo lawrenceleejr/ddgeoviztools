@@ -1350,7 +1350,7 @@ const tests = {
       // Never fast enough, so it tries all pixels again; that is worse, as the phone is hot: back to the fewest, for good.
       fresh(); go(8, 22); out.hot = [wide(), go(2.5, 30), go(20, 22)];
       // A physics run on a phone starts with something to spare, and is in no hurry to have more.
-      fresh(); pace.settle(true, true); app.sizeLens(); out.run = [wide(), go(60, 16.7), go(1.6, 25), go(40, 16.7), go(40, 16.7)];
+      fresh(); pace.settle(true, true); app.sizeLens(); out.run = [wide(), go(60, 16.7), go(1.6, 25), go(20, 16.7), go(20, 16.7)];
       pace.settle(false, true); out.after = go(40, 16.7);
       // On a phone that was fast and is hot, 30 a second is no reason to draw more.
       fresh(); go(5, 16.7); go(10, 33.4); out.warm = [wide(), go(60, 33.4)];
@@ -1358,6 +1358,13 @@ const tests = {
       out.kept = [document.body.classList.contains('lean'), app.light.uFine.value];
       go(12, 83); out.end = [app.lensOn, wide() < 0.45, app.light.uFine.value, bib.share < 1, document.body.classList.contains('lean'), getComputedStyle(document.getElementById('options')).backdropFilter];
       app.still(); out.end.push(app.light.uFine.value);
+      // In a run on a phone that cools down, all comes back: the light at 30 a second, the glass and the rest at 60.
+      const has = () => [Number(wide().toFixed(2)), app.light.uFine.value, document.body.classList.contains('lean')].join(' ');
+      fresh(); pace.settle(true, true); go(12, 83); out.mend = [has()]; go(40, 33.4); out.mend.push(has()); go(40, 16.7); out.mend.push(has());
+      pace.settle(false, true); go(60, 16.7); out.mend.push(has());
+      // A try that is too much makes it wait longer for the next, not for ever.
+      fresh(); go(12, 83); for (let i = 0; i < 9; i++) { go(20, 33.4); go(2, 50); } out.wait = pace.wait;
+      fresh(); go(12, 83);
       out.cool = [go(400, 16.7), app.light.uFine.value, document.body.classList.contains('lean')];
       app.setCut(app.cut); app.draw(false);
       return out;
@@ -1366,6 +1373,7 @@ const tests = {
     check(r.hot[0] === 1 && r.hot[1] < 0.6 && r.hot[2] < 0.6, `a hot phone: ${JSON.stringify(r)}`);
     check(r.run[0] < 0.9 && r.run[1] === r.run[0] && r.run[2] < r.run[0] && r.run[3] === r.run[2] && r.run[4] === r.run[0] && r.after === 1, `a physics run: ${JSON.stringify(r)}`);
     check(r.saving.join() === '1,1,true' && r.warm[0] < 0.6 && r.warm[1] === r.warm[0] && r.kept.join() === 'true,1', `30 a second: ${JSON.stringify(r)}`);
+    check(r.mend.join() === '0.42 0 true,0.58 1 true,0.7 1 false,1 1 false' && r.wait > 15000 && r.wait <= 120000, `all comes back: ${JSON.stringify(r)}`);
     check(r.end.join() === 'true,true,0,true,true,none,0' && r.cool.join() === '1,1,false', `slower still: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.renderer.setAnimationLoop((time, frame) => app.frame(time, frame)));
     await enter(page);
