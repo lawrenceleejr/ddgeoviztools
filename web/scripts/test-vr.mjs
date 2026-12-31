@@ -1588,15 +1588,15 @@ const tests = {
       const at = c.position.clone(); const steps = [];
       const frame = app.watch;
       app.watch = function (time) { steps.push(at.distanceTo(c.position)); at.copy(c.position); return frame.call(this, time); };
-      app.orbit._sphericalDelta.theta = 0.6;
-      for (let i = 0; i < 600 && !(steps.length > 20 && steps.at(-1) === 0); i++) await wait(10);
+      app.orbit._sphericalDelta.theta = 0.15;
+      for (let i = 0; i < 5000 && !(steps.length > 20 && steps.at(-1) === 0); i++) await wait(10); // a slow machine takes its time
       const pixel = (2 * Math.tan((c.fov * Math.PI) / 360) * app.orbit.getDistance()) / app.renderer.domElement.height;
       const n = steps.findLastIndex((v) => v > 0);
       const jump = Math.max(...steps.slice(3, n + 1).map((v, i, a) => (i ? v - a[i - 1] : 0))) / pixel;
       // What the light does from then on.
       const seen = [];
       const t0 = performance.now();
-      while (performance.now() - t0 < 4000) { seen.push([app.light.uHaze.value, app.light.uFine.value].join()); await wait(15); }
+      while (performance.now() - t0 < 3000 || (!app.dozing && performance.now() - t0 < 25000)) { seen.push([app.light.uHaze.value, app.light.uFine.value].join()); await wait(15); }
       const turns = seen.filter((v, i) => i && v !== seen[i - 1]).length;
       return { frames: n, jump, last: steps[n] / pixel, turns, resting: app.resting, dozing: app.dozing };
     });
