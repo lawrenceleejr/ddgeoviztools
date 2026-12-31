@@ -1343,7 +1343,7 @@ const tests = {
       const out = {};
       fresh(); out.even = [go(5, 16.7), go(60, 25), go(60, 33.4)]; // down to 30 a second nothing goes
       out.once = [go(0.75, 45), go(3, 16.7)];         // and a short hitch is nothing
-      out.late = [go(2, 45), go(1.6, 45), go(1.6, 45)]; // the air first, then pixels
+      out.late = [go(2.4, 45), go(1.6, 45), go(1.6, 45)]; // the air first, then pixels
       const sheet = () => getComputedStyle(document.getElementById('options')).backdropFilter;
       go(20, 83);
       out.end = [has(), app.lensOn, bib.share < 1, sheet()]; // never all pixels without the lens
