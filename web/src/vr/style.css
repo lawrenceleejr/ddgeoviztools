@@ -66,6 +66,7 @@ button:hover { text-decoration-color: #fff; }
 .off { opacity: 0.5; }
 .off .slash { display: inline; }
 #mode { position: absolute; left: 100%; margin-left: 10px; white-space: nowrap; font-size: 15px; color: #d9cfc4; pointer-events: none; }
+@media (max-width: 480px) { #mode { width: min-content; min-width: 90px; white-space: normal; line-height: 1.2; } }
 #next { margin-left: -4px; }
 #needs { animation: say 5s both; }
 @keyframes say { from, to { opacity: 0; } 5%, 90% { opacity: 1; } }
