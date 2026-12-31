@@ -547,7 +547,8 @@ one visit it also opens without a network.
 | Move the detector | hold grip | hold a pinch |
 | Scale it | hold both grips, pull apart | pinch with both hands |
 | Move the menu | point at the bar under it, hold trigger or grip | point at the bar, hold a pinch |
-| Turn the detector about the collision | right stick, left and right | hold a pinch and turn the hand |
+| VR: look left and right | right stick, left and right | turn around |
+| AR: turn the detector about the collision | right stick, left and right | hold a pinch and turn the hand |
 | Walk · rise | left stick · right stick, up and down | walk in the room |
 | Next, previous event | A, B | panel |
 | Into the collision and back | X | panel |

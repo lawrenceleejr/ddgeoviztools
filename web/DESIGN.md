@@ -60,7 +60,7 @@ draw twice, 90 times a second.
   The ticks come faster as the movement does, over a faint, rough whirr; the pitch
   gives by 12 %. More sounds like an animal. A collision is a deep thud and, on an Android phone or a controller, a knock
   (`haptics.js`).
-  In a headset the larger gear is heard while the right stick turns the detector.
+  In a headset the larger gear is heard while the right stick turns the detector, over passthrough.
 - **Depth of field is for the page only** (`src/vr/lens.js`), with bloom and a
   vignette. In a headset the eye does the focusing, and a blur it did not ask
   for is uncomfortable. The page drops the lens by itself if frames take longer
@@ -142,9 +142,9 @@ draw twice, 90 times a second.
   the light thrown back by 384 lit points. That costs four texture reads a pixel.
   Metal reflects strip lights overhead, and tracks carry their
   own glow, as there is no pass over the finished picture.
-- **The right stick turns the detector** about the collision, softly and at up to 1.3 rad/s,
-  so that every side of the event can be seen from one place. The tunnel goes with it
-  and fades where it would pass through the user.
+- **The right stick** turns the user in VR, as in a first-person game: about the head, smoothly
+  and at up to 1.9 rad/s. Over passthrough the room cannot turn, so there it turns the detector
+  about the collision, at up to 1.3 rad/s, and every side of the event can be seen from one place.
 - **The panel can be put anywhere.** Its bar, or any part without a button, is held with
   the trigger, the grip or a pinch. By itself it stands clear of a table-top model.
   Over passthrough there is only the table-top scale. It opens with the upper half off
