@@ -37,9 +37,20 @@ export class Pace {
   easy = 0; // ms
   wait = SOON; // longer after each try that was too much
   since = Infinity; // ms since it last tried
+  trial = false; // whether it has just gone back to all of it
 
   /** What to draw now. */
   get now() { return LEVELS[this.level]; }
+
+  /** What took the time is over: all of it at once. If that is too much after all, the first
+   *  few frames show it, and how much is not. */
+  relax() {
+    this.window = none();
+    this.level = this.strikes = this.easy = 0;
+    this.wait = SOON;
+    this.since = Infinity;
+    this.trial = true;
+  }
 
   /** After each frame, which took `ms`. True when the level has changed. */
   tick(ms) {
@@ -47,9 +58,16 @@ export class Pace {
     const w = this.window;
     w.t += ms; w.n++;
     w.worst = Math.max(w.worst, ms);
-    if (w.t - w.worst < 700 || w.n < 5) return false;
+    if (w.t - w.worst < (this.trial ? 300 : 700) || w.n < 5) return false;
     const mean = (w.t - w.worst) / (w.n - 1); // one long frame, as after a pause, says nothing
     this.window = none();
+    if (this.trial) {
+      this.trial = false;
+      if (mean <= LATE) return false;
+      const fits = LEVELS.findIndex((l) => (mean * l.cost) / this.now.cost < AIM);
+      this.level = fits < 0 ? LEVELS.length - 1 : fits;
+      return true;
+    }
     let most = this.level; // the best that there is time for
     while (most && (mean * LEVELS[most - 1].cost) / this.now.cost < AIM) most--;
     this.easy = mean < EASY ? this.easy + w.t * (most < this.level ? 1 : GUESS) : 0;
