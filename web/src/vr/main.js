@@ -1194,10 +1194,16 @@ class App {
     const moved = this.stoodAt ? this.stoodAt.distanceTo(camera.position) : 0;
     this.stoodAt = (this.stoodAt ?? new Vector3()).copy(camera.position);
     if (!moved || this.grip || this.glide || orbit.autoRotate || this.opening || this.tour.on) return;
-    if (moved > (0.4 * 2 * Math.tan((camera.fov * Math.PI) / 360) * orbit.getDistance()) / this.renderer.domElement.height) return;
+    if (moved > (0.03 * 2 * Math.tan((camera.fov * Math.PI) / 360) * orbit.getDistance()) / this.renderer.domElement.height) return;
+    // Without the damping the controls would go the rest of the way in one step, so that is taken back.
+    const [at, to] = [camera.position.clone(), orbit.target.clone()];
     orbit.enableDamping = false;
     orbit.update(0);
     orbit.enableDamping = true;
+    camera.position.copy(at);
+    orbit.target.copy(to);
+    camera.lookAt(to);
+    this.stoodAt.copy(at);
   }
 
   /** What is in front of the camera: the detector, or the collision itself. */
@@ -1258,13 +1264,13 @@ class App {
 
   sizeLens() {
     const { width, height } = this.renderer.domElement;
-    const { size, taps, share, air } = this.pace.now;
+    const { size, taps, share } = this.pace.now;
     const at = [Math.round(width * size), Math.round(height * size)];
     if (at.join() !== this.plate.size?.join()) { this.lens.setSize(...at); this.plate.setSize(...at); }
     this.lens.bokeh.uniforms.uTaps.value = taps;
     this.bib.share = share;
     if (!this.renderer.xr.isPresenting) light.uFine.value = this.lit;
-    document.body.classList.toggle('lean', this.lensOn && !air);
+    document.body.classList.toggle('lean', this.lensOn && !this.moving.air);
   }
 
   // A view that stands still takes much less time than one that moves (plate.js). So each has a
@@ -1277,7 +1283,11 @@ class App {
   relax() { for (const p of this.paces) p.relax(); this.sizeLens(); }
 
   /** How much of the light the page works out. */
-  get lit() { return this.fine && (this.pace.now.fine || !this.lensOn) ? 1 : 0; }
+  /** What there is time for while the view moves. The light goes by this at rest, too, where a copy holds it
+   *  and it takes no time: it must not go and come each time that the camera stops. */
+  get moving() { return this.paces[0].now; }
+
+  get lit() { return this.fine && (this.moving.fine || !this.lensOn) ? 1 : 0; }
 
   /** The flat page draws fewer pixels on a machine that falls behind. It keeps its lens: without it all pixels
    *  of the screen would have to be drawn again, which takes longer than the lens does. */
@@ -1285,7 +1295,7 @@ class App {
     const ms = time - (this.seen ?? time);
     this.seen = time;
     if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.pace.now : null, this.dozing);
-    const clear = this.lensOn && !this.pace.now.air ? 1 : 0; // it goes and comes in half a second
+    const clear = this.lensOn && !this.moving.air ? 1 : 0; // it goes and comes in half a second
     if (this.studio.clear !== clear && ms > 0) this.studio.breathe(clear ? Math.min(1, this.studio.clear + ms / 500) : Math.max(0, this.studio.clear - ms / 500));
     if (!this.lensOn || this.steady || ms <= 0 || ms > 1000 || document.hidden || this.dozing) return;
     const resting = this.plate.rested > 0.2 ? 1 : 0;

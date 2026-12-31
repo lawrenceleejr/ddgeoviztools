@@ -45,8 +45,8 @@ export class Kiosk {
       addEventListener(type, (e) => { if (!app.renderer.xr.isPresenting) this.touch(!!e.target.closest?.(OWN)); }, { capture: true, passive: true });
     }
     addEventListener('pointermove', () => { this.idle = 0; }, { capture: true, passive: true });
-    // Nobody leaves the page, or the next visitor would find something else.
-    addEventListener('click', (e) => { if (e.target.closest?.('a[href]')) e.preventDefault(); }, { capture: true });
+    // Links do not lead away, or the next visitor would find another page. One in the options ends this.
+    addEventListener('click', (e) => { if (e.target.closest?.('a[href]:not(.off)')) e.preventDefault(); }, { capture: true });
     this.words = Object.fromEntries(Object.entries(ASKS).filter(([, a]) => !a[1]).map(([name]) => [name, fetch(`${base}vr/voice/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]));
     this.awake();
     document.addEventListener('visibilitychange', () => this.awake());

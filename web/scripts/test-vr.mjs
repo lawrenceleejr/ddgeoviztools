@@ -1304,16 +1304,23 @@ const tests = {
     const left = await page.evaluate(async () => {
       app.setCut(180); app.toggleGroup(1); app.toggleLattice(false); app.toggleLabels(); app.stepEvent(3); app.music.set({ on: false }); app.options.toggle(true);
       const kept = app.kiosk.guest && app.shown[1] === false;
-      app.kiosk.idle = 1e3; await t.frames(4);
+      app.kiosk.idle = 1e3;
+      for (let i = 0; i < 300 && app.kiosk.guest; i++) await new Promise((ok) => { setTimeout(ok, 10); });
       const { tour } = app;
       const now = { kept, tour: tour.on, guest: app.kiosk.guest, open: app.options.isOpen, shown: app.shown.every(Boolean), lattice: app.showLattice, labels: app.showLabels, event: app.eventIndex, sound: app.music.on, cut: tour.saved.cut };
       return now;
     });
     check(JSON.stringify(left) === JSON.stringify({ kept: true, tour: true, guest: false, open: false, shown: true, lattice: true, labels: true, event: 0, sound: true, cut: 90 }), JSON.stringify(left));
-    // Links do not lead away.
+    // Links do not lead away, but for the one in the options that ends this.
     await page.evaluate(() => document.querySelector('.title a').click());
     await page.waitForTimeout(100);
     check(page.context().pages().length === 1 && page.url().includes('kiosk'), 'a link led away');
+    const ways = () => page.evaluate(() => [...document.querySelectorAll('#exhibit a')].filter((a) => getComputedStyle(a).display !== 'none').map((a) => a.textContent).join());
+    check(await ways() === 'Leave kiosk mode', await ways());
+    await page.evaluate(() => document.querySelector('#exhibit .off').click());
+    await page.waitForURL((u) => !u.search);
+    await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
+    check(await page.evaluate(() => !app.kiosk) && await ways() === 'Start kiosk mode', 'still in kiosk mode');
     clean(page);
   },
 
@@ -1355,7 +1362,7 @@ const tests = {
       return out;
     });
     check(r.tour && r.goes && r.run && r.ask && r.lies && r.up && r.next && r.press && r.down, JSON.stringify(r));
-    check(r.words.join() === 'controllers,true,begin' && r.free === ',false,true,true,false' && r.cut === 90 && r.scale === 'life', JSON.stringify(r));
+    check(r.words.join() === 'controllers,true,begin' && r.free === ',false,true,true,true' && r.cut === 90 && r.scale === 'life', JSON.stringify(r));
     clean(page);
   },
 
@@ -1564,6 +1571,39 @@ const tests = {
     check(r.kept.every((x) => x) && !r.anew.some((x) => x) && r.made === r.anew.length && r.shown, `when it is made again: ${JSON.stringify(r)}`);
     clean(page);
     return `off by ${Math.max(...r.out.map((x) => x.mean)).toFixed(2)} of 255 at most`;
+  },
+
+  async 'the view comes to rest without a jump, and then its light stays as it is'() {
+    const page = await open({ headset: false, phone: true, query: '', motion: 'no-preference' });
+    const r = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+      app.setCut(90); // not the opening
+      app.touched = true; // no hand that shows how, and moves the view a little
+      app.orbit.autoRotate = false;
+      for (const p of app.paces) p.tick = () => false; // how fast this machine is does not matter
+      app.paces[0].level = 6; app.paces[1].level = 0; // a slow phone: all of it only at rest
+      app.sizeLens();
+      const c = app.camera;
+      // A swipe that is let go.
+      const at = c.position.clone(); const steps = [];
+      const frame = app.watch;
+      app.watch = function (time) { steps.push(at.distanceTo(c.position)); at.copy(c.position); return frame.call(this, time); };
+      app.orbit._sphericalDelta.theta = 0.6;
+      for (let i = 0; i < 600 && !(steps.length > 20 && steps.at(-1) === 0); i++) await wait(10);
+      const pixel = (2 * Math.tan((c.fov * Math.PI) / 360) * app.orbit.getDistance()) / app.renderer.domElement.height;
+      const n = steps.findLastIndex((v) => v > 0);
+      const jump = Math.max(...steps.slice(3, n + 1).map((v, i, a) => (i ? v - a[i - 1] : 0))) / pixel;
+      // What the light does from then on.
+      const seen = [];
+      const t0 = performance.now();
+      while (performance.now() - t0 < 4000) { seen.push([app.light.uHaze.value, app.light.uFine.value].join()); await wait(15); }
+      const turns = seen.filter((v, i) => i && v !== seen[i - 1]).length;
+      return { frames: n, jump, last: steps[n] / pixel, turns, resting: app.resting, dozing: app.dozing };
+    });
+    check(r.frames > 20 && r.jump < 0.1 && r.last < 0.1, `it jumps: ${JSON.stringify(r)}`);
+    check(r.turns === 0 && r.resting === 1 && r.dozing, `the light changes: ${JSON.stringify(r)}`);
+    clean(page);
+    return `the last step is ${r.last.toFixed(3)} pixels`;
   },
 
   async 'nothing is drawn when nothing moves'() {

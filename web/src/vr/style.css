@@ -284,9 +284,11 @@ textarea {
 #nsf, #nsf img { display: block; width: 64px; height: 64px; }
 #nsf { margin: 16px 0 8px; }
 
+#exhibit .off, .kiosk #exhibit .on { display: none; }
+.kiosk #exhibit .off { display: inline; }
 /* ── at an exhibit ─────────────────────────────────────────────────────── */
 /* No way off the page, and nothing that is only of use at home. */
-.kiosk a[href] { text-decoration: none; cursor: default; }
+.kiosk a[href]:not(.off) { text-decoration: none; cursor: default; }
 .kiosk .file, .kiosk .about, .kiosk section:has(> #snippet), .kiosk #noxr, .kiosk #save, .kiosk .press { display: none; }
 .kiosk .touring .enter, .kiosk .running .enter { display: flex; }
 .kiosk .touring #explore, .kiosk .running #explore { display: none; }

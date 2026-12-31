@@ -265,7 +265,7 @@ export class Panel extends Group {
     rule(FOOT - 46);
     button('home', 'Recenter', L, FOOT, () => { app.spots = {}; app.place(app.scaleName); }, { box: true, w: 124 });
     button('hide', 'Hide', L + 134, FOOT, () => app.togglePanel(false), { box: true, w: 82 });
-    if (!app.kiosk) button('exit', 'Exit', L + 226, FOOT, () => app.exit(), { box: true, w: 82 }); // coming back takes a press on the page
+    button('exit', 'Exit', L + 226, FOOT, () => app.exit(), { box: true, w: 82 });
     this.credit(text);
   }
 

@@ -590,6 +590,19 @@ make the event. **Options → Look From → Inside the collision** goes there to
 pulling back out returns to the detector. In a headset the X button goes there and back,
 and the diagram can be moved, turned and scaled like the detector.
 
+**Kiosk mode**, `vr/?kiosk` or from the options, is for a stand or a museum. The page gives
+the tour and a physics run by itself and then asks people to take over, in words and with a
+spoken line. Whoever touches the screen, or presses a button or picks up the controllers in a headset, has it
+for themselves. After 90 seconds without a touch it puts everything back and starts over. In a
+headset, press **Enter VR** or **View in your room** once when you set it up: the show then
+starts over for each person who puts it on. Links and downloads are off, and
+**Options → Leave kiosk mode** ends it. Browsers play no sound before the first touch, unless
+Chrome is started with `--autoplay-policy=no-user-gesture-required`; `?kiosk=quiet` never plays any.
+The spoken lines come from `web/scripts/make-voice.py`.
+
+On Apple Vision Pro, look at a button and pinch to press it; hold a pinch to move the detector, and pinch
+with both hands to scale it. Its browser has VR and no view over the room.
+
 **Press ▶** next to the events to start a physics run. The beams keep colliding, in real time: the beam-induced
 background sparkles, soft collisions come and go, and the processes of interest arrive by
 chance at the rates of [arXiv:2508.06239](https://arxiv.org/abs/2508.06239) for 10 TeV, a

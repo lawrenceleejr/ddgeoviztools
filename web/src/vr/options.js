@@ -107,7 +107,7 @@ export class Options {
     const b = this.beats;
     b.t += ms; b.n++;
     if (b.t < 1000) return;
-    $('fps').textContent = dozing ? 'Nothing is moving, so the picture is only drawn now and then.' : `${Math.round((b.n * 1000) / b.t)} FPS${now?.size < 1 ? ` at ${Math.round(now.size * 100)}% resolution` : ''}${now?.air === false && this.app.studio.haze ? ', light and dust off' : ''}`;
+    $('fps').textContent = dozing ? 'Nothing is moving, so the picture is only drawn now and then.' : `${Math.round((b.n * 1000) / b.t)} FPS${now?.size < 1 ? ` at ${Math.round(now.size * 100)}% resolution` : ''}${now && !this.app.moving.air && this.app.studio.haze ? ', light and dust off' : ''}`;
     b.t = b.n = 0;
   }
 
