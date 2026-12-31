@@ -874,12 +874,54 @@ const tests = {
     clean(page);
   },
 
-  async 'sticks walk, rise and turn the detector about its middle'() {
+  async 'in VR the sticks walk, rise and look around, as in a first-person game'() {
     const page = await open();
     await enter(page);
     const r = await page.evaluate(async () => {
-      xrd.position.set(0.8, 1.6, 0.6); await t.frames();
+      xrd.position.set(0.8, 1.6, 0.6); await t.frames(); // away from the middle of the room
       const L = xrd.controllers.left; const R = xrd.controllers.right;
+      const rest = async () => { do await t.frames(); while (app.spinning); };
+      const push = async (c, x, y, n) => { c.updateAxes('thumbstick', x, y); await t.frames(n); c.updateAxes('thumbstick', 0, 0); await rest(); };
+      const still = () => [...app.world.matrix.elements, ...app.inside.quanta.matrix.elements].join();
+      const { spin } = app;
+      let asked = 0;
+      app.spin = function (p, dt) { spin.call(this, p, dt); asked += 1.9 * p * dt; };
+      const heard = []; const { foley } = app.music;
+      app.music.foley = { move: (lens, servo) => heard.push(servo), hum() {}, thud() {}, out: { gain: { setTargetAtTime() {} } } };
+      const look = async (x) => { // how far it turned to the right, of what was asked, how far the head moved, and whether anything else did
+        asked = 0;
+        const a = t.eye(); const w = still(); await push(R, x, 0.2, 8); const b = t.eye();
+        return [Math.atan2(a.fx * b.fz - a.fz * b.fx, a.fx * b.fx + a.fz * b.fz), asked, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), w === still()];
+      };
+      const out = { looks: [await look(1), await look(-0.6)] };
+      app.place('table'); await t.frames();
+      out.looks.push(await look(1));
+      app.place('life'); await t.frames();
+      await look(1); // then forwards is where one looks now
+      const e = t.eye(); await push(L, 0, -1, 6); const c = t.eye(); await push(R, 0, -1, 6);
+      out.walk = { b: e, c, d: t.eye() };
+      app.inside.immerse.toggle(true); await t.frames();
+      while (app.inside.immerse.going) await t.frames();
+      out.looks.push(await look(1));
+      out.heard = Math.max(...heard);
+      app.music.foley = foley;
+      return out;
+    });
+    r.looks.forEach(([d, asked, moved, rest], i) => check(Math.sign(d) === (i === 1 ? -1 : 1) && d / asked > 0.9 && d / asked < 1.01 && moved < 0.001 && rest, `look ${i}: ${[d, asked, moved, rest]}`));
+    check(r.heard === 0, 'the servo is heard, and nothing turns');
+    const { b, c, d } = r.walk;
+    const way = [c.x - b.x, c.z - b.z];
+    check((way[0] * b.fx + way[1] * b.fz) / Math.hypot(...way) > 0.99, 'did not walk forwards');
+    check(d.y > c.y + 0.02, 'did not rise');
+    clean(page);
+  },
+
+  async 'over passthrough the right stick turns the detector about its middle'() {
+    const page = await open();
+    await enter(page, 'ar');
+    const r = await page.evaluate(async () => {
+      xrd.position.set(0.8, 1.6, 0.6); await t.frames();
+      const R = xrd.controllers.right;
       const turned = () => { const e = app.world.matrix.elements; return Math.atan2(e[8], e[10]); };
       const hold = async (x, y, n) => { R.updateAxes('thumbstick', x, y); await t.frames(n); R.updateAxes('thumbstick', 0, 0); do await t.frames(); while (app.spinning); };
       const a = t.eye(); const w = t.world();
@@ -916,18 +958,8 @@ const tests = {
         return turned() - from;
       };
       out.far = [Array(30).fill(0.01), [0.05, 0.01, 0.05, 0.04, 0.05, 0.02, 0.05, 0.03], [0.004, 0.05, 0.05, 0.05, 0.05, 0.05, 0.046]].map(far);
-      // A turned tunnel is not swung through the user.
-      const { x, z } = t.eye();
-      app.moveWorld(app.world.matrix.makeRotationY(Math.atan2(x, z)));
-      app.spun = true; await t.frames();
-      out.close = app.lattice.there.value;
-      app.place('life'); await t.frames();
-      out.again = [app.lattice.there.value, turned()];
-      const e = t.eye();
-      L.updateAxes('thumbstick', 0, -1); await t.frames(6); L.updateAxes('thumbstick', 0, 0); await t.frames();
-      const c = t.eye();
-      R.updateAxes('thumbstick', 0, -1); await t.frames(6); R.updateAxes('thumbstick', 0, 0); await t.frames();
-      out.walk = { b: e, c, d: t.eye() };
+      app.place('table'); await t.frames();
+      out.again = turned();
       // The diagram of the collision turns, too, and the detector stays as it was.
       app.inside.immerse.toggle(true); await t.frames();
       const q = () => { const m = app.inside.quanta.matrix.elements; return [Math.atan2(m[8], m[10]), m[12], m[13], m[14]]; };
@@ -940,13 +972,9 @@ const tests = {
     const [full, some, none] = r.heard;
     check(full[0] > 0.5 && some[0] > 0.05 && some[0] < full[0] && none[0] === 0 && [full, some, none].every((h) => h[1] === 0 && h[2] === 0), `heard: ${JSON.stringify(r.heard)}`);
     r.far.forEach((d) => near(d, 1.3 * 0.5 * 0.3, 0.002, 'turned in 0.3 s'));
-    check(r.moved < 0.001 && r.middle < 1e-6 && Math.abs(r.size - 1) < 1e-6, `the user moved ${r.moved}, the middle ${r.middle}, size ${r.size}`);
-    check(r.close === 0 && r.again[0] === 1 && r.again[1] === 0, `tunnel: ${r.close}, then ${r.again}`);
+    check(r.moved < 0.001 && r.middle < 1e-6 && Math.abs(r.size - 0.1) < 1e-6, `the user moved ${r.moved}, the middle ${r.middle}, size ${r.size}`);
+    check(r.again === 0, `Recenter leaves it turned: ${r.again}`);
     check(r.micro[0] > 0.01 && r.micro[1] < 1e-6 && r.micro[2] === 0, `diagram: ${r.micro}`);
-    const { b, c, d } = r.walk;
-    const way = [c.x - b.x, c.z - b.z];
-    check((way[0] * b.fx + way[1] * b.fz) / Math.hypot(...way) > 0.99, 'did not walk forwards');
-    check(d.y > c.y + 0.02, 'did not rise');
     clean(page);
   },
 

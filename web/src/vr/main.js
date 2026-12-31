@@ -80,6 +80,7 @@ const PLACES = {
 };
 
 const SPIN = 1.3; // rad/s, how fast the stick turns the detector at most
+const TURN = 1.9; // rad/s, the same for the user in VR
 const SOFT = 0.12; // s, how softly it starts and stops
 const ARRIVE = 2.5; // s from the first sight of the detector in a headset to the collision
 
@@ -1149,7 +1150,6 @@ class App {
     if (session) _v.copy(this.head).applyMatrix4(this.rig.matrixWorld); else _v.copy(this.camera.position);
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     light.uNear.value = Math.min(1, _v.length() / 16);
-    if (session) this.clearTunnel(_v);
     if (!calm.matches) light.uTime.value += dt;
     const { run } = this;
     if (run.on && !(session && session.visibilityState !== 'visible')) run.step(dt, !!session && light.uFine.value > 0);
@@ -1357,8 +1357,6 @@ class App {
   setWorld(name) {
     const { scale, under, world = [0, this.head.y - under, 0] } = PLACES[this.roomy ? 'room' : name];
     this.scaleName = name;
-    if (this.spun && !this.tour.on) this.toggleLattice(this.showLattice);
-    this.spun = false;
     this.moveWorld(new Matrix4().makeScale(scale, scale, scale).setPosition(...world));
   }
 
@@ -1380,36 +1378,39 @@ class App {
     this.rig.updateMatrixWorld();
   }
 
-  /** Turn the detector, or the diagram of the collision, about its own middle.
-   *  `push`: -1 to 1; to the right the near side goes to the right. */
+  /** The right stick, `push` -1 to 1. In VR it turns the user, as in a first-person game. Over
+   *  passthrough the room stays where it is, so it turns the detector, or the diagram of the
+   *  collision, about its own middle: to the right the near side goes to the right. */
   spin(push, dt) {
     // It starts and stops softly, and turns as far at any frame rate.
     const late = (this.spinning - push) * (1 - Math.exp(-dt / SOFT));
-    const angle = SPIN * (push * dt + late * SOFT);
+    const angle = push * dt + late * SOFT;
     this.spinning -= late;
     if (Math.abs(this.spinning) < 0.004) { this.spinning = 0; return; }
+    if (!this.roomy) { this.turn(-TURN * angle); return; }
     const micro = this.inside.immerse.on;
     if (!micro && this.tour.on && this.tour.world.t < 1) return; // it is being moved already
     const m = micro ? this.inside.quanta.matrix : this.world.matrix;
     const { x, y, z } = _v.setFromMatrixPosition(m);
-    m.premultiply(_m.makeRotationY(angle)).setPosition(x, y, z);
-    this.swept = Math.abs(angle) / dt;
-    if (micro) return;
-    this.spun = true;
-    this.moveWorld(m);
+    m.premultiply(_m.makeRotationY(SPIN * angle)).setPosition(x, y, z);
+    this.swept = (SPIN * Math.abs(angle)) / dt;
+    if (!micro) this.moveWorld(m);
+  }
+
+  /** Turn the user where they stand: about the head, which can be anywhere in their room. */
+  turn(angle) {
+    const { rig, head } = this;
+    const { x, z } = _v.copy(head).applyMatrix4(rig.matrixWorld);
+    rig.rotation.y += angle;
+    rig.updateMatrixWorld();
+    _v.copy(head).applyMatrix4(rig.matrixWorld);
+    rig.position.x += x - _v.x;
+    rig.position.z += z - _v.z;
+    rig.updateMatrixWorld();
   }
 
   spinning = 0;
-  swept = 0; // rad/s, how fast it was turned in this frame
-  spun = false; // the tunnel has been swung round with the detector
-
-  /** The tunnel is not swung through anyone: it fades where it comes close. `at`: the head, in the detector. */
-  clearTunnel({ x, y, z }) {
-    if (!this.spun || this.tour.on) return;
-    const k = Math.min(1, Math.max(0, (Math.hypot(x, y) - 2.5) / 2.5));
-    this.lattice.there.value = Math.abs(z) < 5 ? 1 : k * k * (3 - 2 * k);
-    this.lattice.visible = this.showLattice && !this.roomy && this.lattice.there.value > 0.01;
-  }
+  swept = 0; // rad/s, how fast the detector was turned in this frame
 
   roomy = false; // the user's own room is around the detector
   spots = {}; // where the user has put the menu, for each scenery: [to the left, m from the head, up]
@@ -1535,7 +1536,6 @@ class App {
   toggleLattice(on = !this.showLattice) {
     this.showLattice = on;
     this.lattice.visible = on;
-    if (this.spun) this.lattice.there.value = 1;
     this.changed();
   }
 
