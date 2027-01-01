@@ -987,11 +987,19 @@ class App {
     $('error').textContent = bad.join(' ');
     if (!added.length) return;
     this.run.end();
-    for (const e of this.events) { this.world.remove(e.view); e.view.dispose(); }
-    this.events = added;
-    this.eventIndex = 0;
+    const { events, eventIndex } = this;
     for (const e of added) this.world.add(e.view);
-    this.showCurrent();
+    let gone = events;
+    try {
+      [this.events, this.eventIndex] = [added, 0];
+      this.showCurrent();
+    } catch (e) { // then the events from before stay
+      console.error(e);
+      $('error').textContent = `${added[0].name}: ${e.message}`;
+      [this.events, this.eventIndex, gone] = [events, eventIndex, added];
+      this.showCurrent();
+    }
+    for (const e of gone) { this.world.remove(e.view); e.view.dispose(); }
   }
 
   fail(message) {

@@ -2106,6 +2106,38 @@ const tests = {
     await enter(page);
   },
 
+  async 'an event file with odd values shows what is good in it, and loses nothing'() {
+    const page = await open({ headset: false });
+    const load = (o) => page.setInputFiles('#file', { name: 'odd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(o)) });
+    const track = { charge: 1, points: [[0, 0, 0], [100, 100, 100], [500, 500, 400]] };
+    await load({
+      process: 'constructor', tracks: [track],
+      calo_hits: [{ position: [2000, 0, 0], energy_gev: '12.5' }, { position: [2000, 0, 0], energy_gev: 2 }, { position: [2000, 0, 0], energy_gev: true }],
+      unseen: [{ vertex: [0, 0, 0], end_vertex: [0, 1e15, 0] }, { vertex: [0, 0, 0], end_vertex: [0, 0, 1e300] }, { vertex: [0, 0, 0], end_vertex: [0, 1000, 0] }],
+    });
+    await page.waitForFunction(() => app.eventName === 'odd.json');
+    const r = await page.evaluate(() => {
+      const { hits, energy, lines } = app.event;
+      app.inside.enter();
+      const out = { hits: hits.length, energy, lines: lines.length, far: Math.max(...lines.flatMap((l) => l.pts.map((p) => p.length()))), name: app.inside.quanta.process.name, said: document.getElementById('source').textContent };
+      app.inside.leave();
+      return out;
+    });
+    check(r.hits === 1 && r.energy === 2 && r.lines < 450 && r.far < 51 && typeof r.name === 'string' && / 2 GeV$/.test(r.said), JSON.stringify(r));
+    clean(page);
+    // One that fails only when it is shown.
+    const kept = await page.evaluate(async () => {
+      const before = [...app.events];
+      const n = app.world.children.length;
+      const show = app.showCurrent;
+      app.showCurrent = function (...a) { if (!before.includes(app.events[0])) throw new Error('cannot be shown'); return show.apply(this, a); };
+      await app.openFiles([new File([JSON.stringify({ tracks: [] })], 'bad.json')]);
+      delete app.showCurrent;
+      return [app.events.length === before.length && app.events.every((e, i) => e === before[i]), app.world.children.length === n, app.events[0].view.visible, document.getElementById('error').textContent].join();
+    });
+    check(kept === 'true,true,true,bad.json: cannot be shown', kept);
+  },
+
   async 'a failed download is explained'() {
     const page = await open({ route: (p) => p.route('**/detector.bin*', (r) => r.fulfill({ status: 503 })) });
     check(await page.evaluate(() => /HTTP 503/.test(document.getElementById('error').textContent) && document.getElementById('vr').hidden), 'no message, or VR offered without a detector');
