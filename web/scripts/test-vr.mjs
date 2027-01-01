@@ -1037,6 +1037,37 @@ const tests = {
     clean(page);
   },
 
+  async 'with one controller, pressing its stick changes between walking and looking around'() {
+    const page = await open();
+    await enter(page);
+    await page.waitForFunction(() => app.input.hands.every((h) => h.real.model));
+    const r = await page.evaluate(async () => {
+      const { left, right } = xrd.controllers;
+      const out = {};
+      const words = (i) => { app.input.hands[i].tips.draw(app.input.hands[i], app); return app.input.hands[i].tips.words[2]; };
+      const does = async (c) => {
+        const [p, yaw] = [app.rig.position.clone(), app.rig.rotation.y];
+        c.updateAxes('thumbstick', c === left ? 0 : 1, c === left ? 1 : 0); await t.frames(8);
+        c.updateAxes('thumbstick', 0, 0); await t.frames(20);
+        const e = Math.abs(app.rig.rotation.y - yaw) > 0.01;
+        return e ? 'looks' : app.rig.position.distanceTo(p) > 0.01 ? 'walks' : '';
+      };
+      const press = async (c) => { c.updateButtonValue('thumbstick', 1); await t.frames(); c.updateButtonValue('thumbstick', 0); await t.frames(); };
+      // With both it does nothing, and nothing is said of it.
+      await press(right); out.both = [await does(right), words(0), words(1)].join('|');
+      left.connected = false; await t.frames(4);
+      out.alone = [await does(right), words(1)].join('|');
+      await press(right); out.pressed = [await does(right), words(1)].join('|');
+      await press(right); out.back = [await does(right), words(1)].join('|');
+      await press(right);
+      left.connected = true; await t.frames(4);
+      out.two = [await does(right), words(1)].join('|');
+      return out;
+    });
+    check(r.both === 'looks|Walk|Look around · rise' && r.alone === 'looks|Look around · press to walk' && r.pressed === 'walks|Walk · press to look around' && r.back === r.alone && r.two === 'looks|Look around · rise', JSON.stringify(r));
+    clean(page);
+  },
+
   async 'over passthrough the right stick turns the detector about its middle'() {
     const page = await open();
     await enter(page, 'ar');
@@ -1846,11 +1877,11 @@ const tests = {
       const wait = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
       const until = async (f) => { for (let i = 0; i < 400 && !f(); i++) await wait(10); return f(); };
       const out = {};
-      app.ride.t = 30; await t.frames(2).catch(() => {});
+      app.ride.t = 30; await t.frames(2);
       left.updateButtonValue('thumbstick', 1); await wait(2400); out.one = shows;
       right.updateButtonValue('thumbstick', 1); await wait(900); out.short = shows;
       out.ride = await until(() => shows === 1) && app.ride.on && app.ride.t < 5;
-      k.both = k.both === -Infinity ? k.both : 0; await wait(300); out.once = shows === 1 && k.both === -Infinity;
+      await wait(300); out.once = shows === 1 && k.both === -Infinity;
       left.updateButtonValue('thumbstick', 0); await until(() => k.both === 0);
       // And for a visitor who has it.
       k.free(); await wait(100); out.guest = k.guest;

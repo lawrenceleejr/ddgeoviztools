@@ -554,7 +554,8 @@ one visit it also opens without a network.
 | Into the collision and back | X | panel |
 | Panel on, off | Y | tap a pinch to bring it back |
 
-Hold a controller up in front of your face to see what each of its buttons does.
+Hold a controller up in front of your face to see what each of its buttons does. With only one controller, press its
+stick to change between walking and looking around.
 
 For each collision a bunch of muons comes in from either side, they cross at the
 interaction point with a flash, and the particles they made fly out. Where the device

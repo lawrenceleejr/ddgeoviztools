@@ -20,10 +20,14 @@ const BUTTON = { left: ['x_button', 'y_button'], right: ['a_button', 'b_button']
 /** What each of them does now, in the order of PARTS. */
 function says(side, app) {
   const micro = app.inside.immerse.on;
-  const grab = ['Press · hold to drag', 'Grab · both to resize'];
-  if (side === 'left') return [...grab, 'Walk', micro ? 'Back to the detector' : 'Into the collision', app.panel.visible ? 'Hide the menu' : 'Show the menu'];
+  const { alone, swapped } = app.input; // one controller does both, in turn
+  const turn = app.roomy ? `Turn the ${micro ? 'diagram' : 'detector'}` : 'Look around';
+  const walks = (side === 'left') !== !!swapped;
+  const stick = alone ? (walks ? `Walk · press to ${turn.toLowerCase()}` : `${turn} · press to walk`) : walks ? 'Walk' : app.roomy ? turn : `${turn} · rise`;
+  const grab = ['Press · hold to drag', 'Grab · both to resize', stick];
+  if (side === 'left') return [...grab, micro ? 'Back to the detector' : 'Into the collision', app.panel.visible ? 'Hide the menu' : 'Show the menu'];
   const [next, last] = app.tour.on ? ['Next stop', 'Previous stop'] : app.run.on ? ['Next collision', 'Previous collision'] : ['Next event', 'Previous event'];
-  return [...grab, app.roomy ? `Turn the ${micro ? 'diagram' : 'detector'}` : 'Look around · rise', next, last];
+  return [...grab, next, last];
 }
 
 export class Tips extends Mesh {
