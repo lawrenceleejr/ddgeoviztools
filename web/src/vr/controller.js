@@ -71,8 +71,9 @@ export class Controller extends Group {
 
   /** The model for what the headset says it has: a list, from the most to the least exact. */
   async load(profiles) {
-    const name = profiles.find((p) => KNOWN.includes(p)) ?? KNOWN[0];
-    if (this.asked === name) return;
+    // One that is not known looks like those as long as it has a stick.
+    const name = profiles.find((p) => KNOWN.includes(p)) ?? (profiles.some((p) => /touchpad|vive|wmr|windows-mixed/.test(p)) ? null : KNOWN[0]);
+    if (!name || this.asked === name) return;
     this.asked = name;
     try {
       const made = await (this.made[name] ??= this.make(name));

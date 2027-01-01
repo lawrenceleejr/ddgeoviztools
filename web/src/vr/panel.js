@@ -267,7 +267,7 @@ export class Panel extends Group {
     rule(FOOT - 46);
     button('home', 'Recenter', L, FOOT, () => { app.spots = {}; app.place(app.scaleName); }, { box: true, w: 124 });
     button('hide', 'Hide', L + 134, FOOT, () => app.togglePanel(false), { box: true, w: 82 });
-    button('exit', 'Exit', L + 226, FOOT, () => app.exit(), { box: true, w: 82 });
+    app.kiosk ? button('exit', 'Restart', L + 226, FOOT, () => app.kiosk.show(), { box: true, w: 82 }) : button('exit', 'Exit', L + 226, FOOT, () => app.exit(), { box: true, w: 82 }); // or the session would be over for the next visitor, too
     this.credit(text);
   }
 
@@ -348,7 +348,7 @@ export class Panel extends Group {
     if (process) {
       c.fillStyle = INK;
       drawFormula(c, process.formula, 0, 68, 25);
-      say(often(SEEN[kind]), 98, 17, DIM);
+      say(often(SEEN[kind], process.name), 98, 17, DIM);
       if (SEEN[kind].note) say(SEEN[kind].note, 121, 15, DIM);
     } else say('Most crossings leave nothing but background.', 64, 17, DIM);
     this.liveTex.needsUpdate = true;

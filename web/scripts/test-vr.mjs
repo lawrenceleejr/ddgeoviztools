@@ -66,7 +66,7 @@ function inPage() {
 
 const here = new AsyncLocalStorage(); // the browser of a test, and what it opened there
 
-async function open({ sw = 'block', route, full = !!shots, query = '?nolens', phone = false, headset = true, motion = 'reduce' } = {}) {
+async function open({ sw = 'block', route, full = !!shots, query = '?nolens', phone = false, headset = true, motion = 'reduce', agent } = {}) {
   const { browser, contexts } = here.getStore();
   const context = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 400 } }), serviceWorkers: sw, reducedMotion: motion });
   const page = await context.newPage();
@@ -83,6 +83,10 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
       xrd.installRuntime({ forceInstall: true });
     });
   }
+  if (agent) await page.addInitScript(([name, formFactors]) => { // the emulator brings a name of its own
+    Object.defineProperty(navigator, 'userAgent', { get: () => name, configurable: true });
+    Object.defineProperty(navigator, 'userAgentData', { value: { mobile: formFactors[0] === 'Mobile', getHighEntropyValues: async () => ({ formFactors }) } });
+  }, agent);
   // Software drawing is slow. This reaches reloads and embedded frames too, so
   // that no page a test opens by itself starves the others.
   if (!full) await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.25 }));
@@ -725,6 +729,9 @@ const tests = {
       out.crossings = Number(words('r-crossings').replaceAll(',', ''));
       out.most = app.run.seen.length;
       dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      // The ways to decay come as often as they do there, but each can be asked for.
+      const ways = (kind, n, ...a) => { const c = {}; for (let i = 0; i < n; i++) { app.run.show(kind, ...a); const p = app.run.seen.at(-1).view.event.process; c[p] = (c[p] ?? 0) + 1 / n; } return c; };
+      out.ways = [ways(1, 300)['WW>H>aa'] ?? 0, ways(1, 60, true)['WW>H>aa'], ways(0, 400)['WW>Z>mumu']];
       const at = app.run.time;
       go(0.5); out.fizzle = [app.bib.visible, app.soft.visible].join();
       go(8); out.paused = [app.bib.visible, app.soft.visible, app.beams.visible, lit(), app.run.time === at].join();
@@ -750,6 +757,7 @@ const tests = {
     [938, 208, 105, 103, 8.2, 4.2, 0.8, 0.5, 0.3].forEach((mean, i) => near(r.counts[i], mean, 5 * Math.sqrt(mean) + 3, `events of kind ${i} in twenty minutes`));
     check(r.thuds === 0, `${r.thuds} more thuds than events`);
     near(r.crossings, 3612e4, 6e4, 'crossings');
+    check(r.ways[0] < 0.04 && r.ways[1] > 0.05 && r.ways[2] > 0.005 && r.ways[2] < 0.12, `decays: ${r.ways}`);
     check(r.most >= 1 && r.most < 9, `${r.most} events at once`);
     check(r.fizzle === 'true,true' && r.paused === 'false,false,false,1,true', `paused: ${r.fizzle} then ${r.paused}`);
     check(r.wimp === '1,true,true,true,true,true' && r.axis === 'Hypothetical' && r.under, `a WIMP: ${r.wimp} ${r.axis} ${r.under}`);
@@ -915,6 +923,9 @@ const tests = {
         return [Math.atan2(a.fx * b.fz - a.fz * b.fx, a.fx * b.fx + a.fz * b.fz), asked, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), w === still()];
       };
       const out = { looks: [await look(1), await look(-0.6)] };
+      // A controller with a trackpad and no stick has only two axes.
+      const p = app.rig.position.clone(); app.input.pad(app.input.hands[0], { gamepad: { axes: [0, -1], buttons: [] }, handedness: 'left' }, 0.1);
+      out.pad = p.distanceTo(app.rig.position);
       app.place('table'); await t.frames();
       out.looks.push(await look(1));
       app.place('life'); await t.frames();
@@ -930,6 +941,7 @@ const tests = {
     });
     r.looks.forEach(([d, asked, moved, rest], i) => check(Math.sign(d) === (i === 1 ? -1 : 1) && d / asked > 0.9 && d / asked < 1.01 && moved < 0.001 && rest, `look ${i}: ${[d, asked, moved, rest]}`));
     check(r.heard === 0, 'the servo is heard, and nothing turns');
+    check(r.pad > 0.1, 'a trackpad does not walk');
     const { b, c, d } = r.walk;
     const way = [c.x - b.x, c.z - b.z];
     check((way[0] * b.fx + way[1] * b.fz) / Math.hypot(...way) > 0.99, 'did not walk forwards');
@@ -1652,16 +1664,18 @@ const tests = {
       // Then it is theirs. The menu waits for the controllers.
       ride.step = step;
       await t.frames(3);
+      out.stays = ride.car.visible && !ride.car.sign.visible && Math.abs(eye().y - 3.1) < 0.02 && Math.abs(eye().x - 5) < 0.1;
       out.theirs = k.guest && !ride.on && !app.run.on && !app.inside.immerse.on && app.showLabels && app.scaleName === 'life' && app.world.matrix.elements[0] === 1 && app.studio.floor.scale.x === 1 && !app.panel.visible;
       ride.appear(5);
       out.light = !veil.visible;
       right.position.set(0.2, 1.0, -0.2); await t.frames(4); right.position.set(0.2, 1.3, -0.2); await t.frames(4);
-      out.menu2 = app.panel.visible;
+      out.menu2 = app.panel.visible && !ride.car.visible && app.rig.position.y === 0;
       await t.tap('right', 'a-button');
       out.press = app.eventIndex === 1;
       // Left alone for a while, it starts over; and for the next head, who is one more.
-      k.idle = 1e3; await t.frames(3);
-      out.again = ride.t < 2 && ride.on && came === 0 && !app.panel.visible;
+      k.lies = false; k.idle = 1e3; k.still = 0; await t.frames(3); const early = !k.guest;
+      k.still = 1e3; await t.frames(3); k.still = 0;
+      out.again = !early && ride.t < 2 && ride.on && came === 0 && !app.panel.visible;
       app.last -= 10000; await t.frames(3);
       out.next = came === 1 && ride.t < 2 && ride.on;
       return out;
@@ -1670,7 +1684,7 @@ const tests = {
     near(r.child[0], 3.3, 0.02, 'the eyes of a child'); near(r.child[1], 2.2, 0.02, 'the platform under its feet');
     check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.arrow && r.aside && r.along, `something is missing: ${JSON.stringify(r)}`);
     check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.size > 20 && r.rate < 0.9, `no comfortable ride: ${JSON.stringify(r)}`);
-    check(r.theirs && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
+    check(r.theirs && r.stays && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.exit());
     await page.waitForFunction(() => !app.renderer.xr.isPresenting);
     await page.waitForFunction(() => app.kiosk.phase === 'tour');
@@ -1812,11 +1826,77 @@ const tests = {
     check(await page.evaluate(() => !document.getElementById('error').textContent), 'old error still shown');
   },
 
-  async 'a lost graphics context ends the session with a message'() {
+  async 'a lost graphics context ends the session with a message, and the page starts again'() {
     const page = await open();
     await enter(page);
+    await page.evaluate(() => { window.before = true; });
     await page.evaluate(() => app.renderer.getContext().getExtension('WEBGL_lose_context').loseContext());
     await page.waitForFunction(() => document.getElementById('error').textContent.includes('Reload') && !app.renderer.xr.getSession());
+    await page.waitForFunction(() => !window.before && document.body.dataset.ready, null, { timeout: 60000 });
+    // Not for ever: a second time within a minute it waits for someone.
+    await page.evaluate(() => { window.before = true; app.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); });
+    await page.waitForTimeout(3600);
+    check(await page.evaluate(() => window.before && document.getElementById('error').textContent.includes('Reload')), 'it would reload for ever');
+  },
+
+  async 'the page says what is wrong when it cannot start, and does without what it can miss'() {
+    // Fonts that are blocked are no reason to show nothing.
+    const plain = await open({ headset: false, route: (p) => p.route(/\.woff2?$/, (r) => r.abort()) });
+    check(await plain.evaluate(() => app.events.length === 10 && !document.body.dataset.error), 'no page without the fonts');
+    await plain.context().close();
+    const said = async (route, init) => {
+      const context = await here.getStore().browser.newContext();
+      const page = await context.newPage();
+      if (init) await page.addInitScript(init);
+      if (route) await page.route(...route);
+      await page.goto(`${URL_}?nolens`, { timeout: 60000 });
+      await page.waitForFunction(() => document.body.dataset.error, null, { timeout: 30000 });
+      const r = await page.evaluate(() => [document.getElementById('error').textContent, document.getElementById('status').textContent]);
+      await context.close();
+      return r;
+    };
+    const [gl, js] = await Promise.all([
+      said(null, () => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return /webgl/.test(kind) ? null : get.call(this, kind, ...a); }; }),
+      said([/assets\/.*\.js$/, (r) => r.abort()]),
+    ]);
+    check(/cannot draw in 3D/.test(gl[0]) && !gl[1], `without WebGL: ${gl}`);
+    check(/could not start/.test(js[0]) && !js[1], `without the script: ${js}`);
+  },
+
+  async 'Safari on a Mac: a pinch on the trackpad comes closer'() {
+    const page = await open({ headset: false });
+    const [a, b, c] = await page.evaluate(() => {
+      const gl = document.getElementById('gl');
+      const say = (type, scale) => gl.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale }));
+      const far = () => app.orbit.getDistance();
+      const out = [far()];
+      say('gesturestart', 1); for (const s of [1.1, 1.3, 1.5]) say('gesturechange', s); out.push(far());
+      say('gesturestart', 1); for (const s of [0.9, 0.75]) say('gesturechange', s); out.push(far());
+      return out;
+    });
+    near(a / b, 1.5, 0.02, 'closer'); near(c / b, 1 / 0.75, 0.02, 'and farther');
+    clean(page);
+  },
+
+  async 'a phone that offers VR for a cardboard box does not get it, a headset with Android does'() {
+    const r = await Promise.all([['Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36', ['Mobile']],
+      ['Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', ['XR']],
+      ['Mozilla/5.0 (Linux; Android 10; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/40.0 Chrome/143.0.0.0 Mobile VR Safari/537.36', []]].map(async ([agent, is]) => {
+      const page = await open({ agent: [agent, is] });
+      const off = await page.evaluate(() => document.getElementById('vr').classList.contains('off'));
+      await page.context().close();
+      return off;
+    }));
+    check(r.join() === 'true,false,false', `no VR: ${r}`);
+  },
+
+  async 'a kiosk goes to the home screen as a kiosk'() {
+    for (const [q, start] of [['?nolens&kiosk', './?kiosk'], ['?nolens&kiosk=ride,quiet', './?kiosk=ride']]) {
+      const page = await open({ headset: false, query: q });
+      const m = await page.evaluate(async () => (await fetch(document.querySelector('link[rel=manifest]').href)).json());
+      check(m.start_url === start && m.id === start && m.icons.length === 4, JSON.stringify(m));
+      await page.context().close();
+    }
   },
 
   async 'bad and missing event files are reported, good ones load'() {
@@ -2981,6 +3061,9 @@ const tests = {
     await page.context().setOffline(true);
     await again(page);
     check(await page.evaluate(() => app.events.length === 10 && document.fonts.check('500 21px Inter')), 'incomplete offline copy');
+    // The same page with another end of its address, which nobody has opened here before.
+    await page.goto(page.url().replace(/\?.*/, '?nolens&kiosk'));
+    await page.waitForFunction(() => document.body.dataset.ready && app.kiosk);
     check(await page.evaluate(async () => { await app.gear; return app.input.hands.every((h) => h.real.model); }), 'the controllers are not in the offline copy');
   },
 

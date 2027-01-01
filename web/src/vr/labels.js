@@ -125,7 +125,7 @@ void main() {
     right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
     up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
   }
-  float em = min(0.0135 * far, aLook.z > 0.5 ? 0.08 : 0.40);
+  float em = min((uFlat > 0.5 ? 0.0135 : 0.018) * far, aLook.z > 0.5 ? 0.08 : 0.40);
   float hair = 0.0007 * far;
   // Which way the text runs: away from the detector, to whichever side that is.
   vec3 along = mat3(modelMatrix) * (uAxis > 0.5 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, -uEnd));

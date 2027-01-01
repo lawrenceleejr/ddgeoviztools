@@ -209,7 +209,7 @@ export class Input {
 
   pad(h, { gamepad, handedness }, dt) {
     const { app } = this;
-    const [, , x = 0, y = 0] = gamepad.axes;
+    const [x = 0, y = 0] = gamepad.axes.slice(gamepad.axes.length > 2 ? 2 : 0); // a stick, or a trackpad if there is none
     if (h.menu) { // the stick brings the menu nearer or sends it away
       if (Math.abs(y) > DEAD) h.menu = Math.min(3, Math.max(0.35, h.menu * (1 - 1.2 * y * dt)));
     } else if (handedness === 'left') {

@@ -98,7 +98,7 @@ export const STOPS = [
 ];
 
 /** Long enough to read, then a little to look, s. */
-const seconds = ({ text }) => Math.round(5 + 0.27 * text.split(' ').length);
+const seconds = ({ text, facts }) => Math.round(5 + 0.27 * text.split(' ').length + 1.2 * facts.length);
 for (const s of STOPS) s.time = seconds(s);
 
 const CLOSE = 2.6; // the last seconds of a stop, when the pieces come together

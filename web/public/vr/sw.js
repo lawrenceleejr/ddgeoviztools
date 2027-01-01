@@ -11,7 +11,8 @@ self.addEventListener('fetch', (e) => {
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const saved = await cache.match(request, { ignoreVary: true });
+    // `?kiosk`, `?tour` and the rest are the same page.
+    const saved = await cache.match(request, { ignoreVary: true, ignoreSearch: request.mode === 'navigate' });
     const fresh = fetch(request).then((r) => {
       if (r.type === 'opaqueredirect') return r; // the site has moved: follow it
       if (r.status === 200) cache.put(request, r.clone()).catch(() => {});

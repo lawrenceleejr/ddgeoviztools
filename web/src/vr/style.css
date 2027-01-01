@@ -288,6 +288,7 @@ textarea {
 #credit button { margin: 0 0 0 auto; padding: 10px 0; white-space: nowrap; }
 @media (max-width: 420px) { .embed #credit { gap: 8px; } #credit a, #credit button { font-size: 11px; } #credit a + a { display: none; } }
 #options p.dim + p.dim { margin-top: 10px; }
+.colors i { font-style: normal; } .colors .plus { color: #ecbfa3; } .colors .minus { color: #abc3e0; } .colors .none { color: #f7f1e9; }
 #nsf, #nsf img { display: block; width: 64px; height: 64px; }
 #nsf { margin: 16px 0 8px; }
 
@@ -300,6 +301,7 @@ textarea {
 .kiosk .touring .enter, .kiosk .running .enter { display: flex; }
 .ride #ar { display: none; }
 .kiosk .touring #explore, .kiosk .running #explore { display: none; }
+.kiosk header, .kiosk footer, .kiosk #tour, .kiosk #run, .kiosk #inside, .kiosk #options { zoom: var(--big, 1); }
 #invite { text-wrap: balance; font-size: 17px; color: #d9cfc4; margin-top: 10px; }
 .asking #explore { display: none; }
 .asking #invite {

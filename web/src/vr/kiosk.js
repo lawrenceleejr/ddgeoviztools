@@ -11,6 +11,8 @@ import { Ride } from './ride.js';
 const RUN = 45; // s of data taking in the show
 const ASK = 15; // s that the invitation stays
 const AWAY = 90; // s without a touch, or a press in a headset, until the visitor is taken to be gone
+const QUIET = 8; // s without a movement of the head, after the ride
+const HERE = { stand: [5.0, 0, 3.25], look: [0, 0, 0], up: 3.1 }; // where the ride ends, so that nothing jumps
 const DOWN = 30; // s that a headset hardly moves: nobody has it on
 const LAID = 2; // s that it does not move at all, as no head can
 const RAISED = 0.25; // m that one is then lifted to be put on
@@ -23,6 +25,7 @@ const ASKS = {
   pinch: 'Look at a button and pinch your fingers to press it.',
   touch: 'Touch the screen to explore MAIA yourself.',
   mouse: 'Use the mouse to explore MAIA yourself.',
+  both: 'Touch the screen or use the mouse to explore MAIA yourself.',
   ride: 'Press the headset icon once. After that, the ride starts for everyone who puts the headset on.',
   enter: 'Press the headset icon to stand beside the detector.', // the page as a headset shows it in a window
 };
@@ -66,18 +69,13 @@ export class Kiosk {
     addEventListener('click', (e) => { if (e.target.closest?.('a[href]:not(.off)')) e.preventDefault(); }, { capture: true });
     $('reset').title = 'Start over (R)';
     $('reset').setAttribute('aria-label', 'Start over');
-    this.awake();
-    document.addEventListener('visibilitychange', () => this.awake());
   }
-
-  /** The screen stays on, where the browser can do that. */
-  awake() { if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => {}); }
 
   /** How a visitor takes part here. */
   get way() {
     if (this.app.renderer.xr.isPresenting) return this.eyes ? 'pinch' : 'controllers';
     if (!$('vr').matches('[hidden], .off')) return this.app.ride ? 'ride' : 'enter';
-    return matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
+    return matchMedia('(pointer: coarse)').matches ? 'touch' : matchMedia('(any-pointer: coarse)').matches ? 'both' : 'mouse';
   }
 
   get asking() { return this.phase === 'ask' ? ASKS[this.way] : ''; }
@@ -107,6 +105,8 @@ export class Kiosk {
     const { app } = this;
     app.ride.end(true);
     this.reset();
+    app.standAt(HERE);
+    app.ride.stay();
     app.togglePanel(false);
     this.guest = this.loose = true;
     this.phase = '';
@@ -141,9 +141,16 @@ export class Kiosk {
   /** Someone does something. `own`: with the buttons of what is on, which then goes on. */
   touch(own = false) {
     this.idle = 0;
-    if (this.guest) this.loose = false;
+    if (this.loose) this.land();
     if (this.guest || !this.phase || this.phase === 'ride') return;
     this.take(own);
+  }
+
+  /** From the platform of the ride down to the floor. */
+  land() {
+    this.loose = false;
+    this.app.ride.car.visible = false;
+    this.app.place('life');
   }
 
   take(own) {
@@ -168,8 +175,8 @@ export class Kiosk {
       if (!app.ride || !xr) { if (this.idle > AWAY || this.still > DOWN) this.show(); return; }
       // After the ride one may just look around. The menu comes with the controllers.
       app.ride.appear(dt);
-      if (this.loose && this.picked()) { this.loose = false; app.togglePanel(true); }
-      if (this.idle > AWAY && !this.lies) this.show();
+      if (this.loose && this.picked()) { this.land(); app.togglePanel(true); }
+      if (this.idle > AWAY && this.still > QUIET && !this.lies) this.show(); // someone who still looks around is not gone
       return;
     }
     if (this.phase === 'ride') {
