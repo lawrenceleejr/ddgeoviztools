@@ -1178,6 +1178,8 @@ class App {
     if (!frame && !this.onScreen) return; // scrolled out of the page around it
     // The sheet stays under the finger only if it need not wait for a drawing.
     if (!frame && this.options.held) { this.seen = null; return; }
+    // With nobody at it 60 drawings a second do, on a screen that can show 120 as well. One with 90 gets them all.
+    if (!frame && !this.awake && !this.options.isOpen && Math.abs(time - this.last) < 10.5) return;
     // After a pause (headset off, system menu) carry on without a jump.
     const passed = Math.max(0, (time - this.last) / 1000);
     const dt = Math.min(0.05, passed);

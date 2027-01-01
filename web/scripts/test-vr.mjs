@@ -2127,8 +2127,17 @@ const tests = {
       app.run.end();
       frames(8);
       out.after = frames(2);
+      // A screen that shows 120 a second gets 60 of them while the view drifts and nobody is there.
+      const fast = (ms) => { n = 0; for (let t = 0; t < 2000; t += ms) app.frame(T += ms); return Math.round(n / 2); };
+      app.orbit.autoRotate = true;
+      frames(2);
+      let T = app.last;
+      out.screens = [1000 / 60, 1000 / 90, 1000 / 120].map(fast);
+      app.awake = 9;
+      out.screens.push(fast(1000 / 120));
       return out;
     });
+    check([60, 90, 60, 120].every((k, i) => Math.abs(r.screens[i] - k) <= 1), `drawings a second: ${r.screens}`);
     const all = ['drifts', 'changed', 'hand', 'event', 'glide', 'run'];
     check(all.every((k) => r[k] === 1) && r.dust > 0.15 && r.dust < 0.3 && r.still > 0 && r.still < 0.04 && r.after < 0.04, JSON.stringify(r));
     clean(page);
