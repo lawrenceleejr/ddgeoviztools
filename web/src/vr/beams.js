@@ -15,6 +15,7 @@ const QUADS = 5;
 
 export class Beams extends Group {
   steady = { value: 0 };
+  long = { value: 9 }; // m of it on each side
 
   constructor() {
     super();
@@ -30,12 +31,12 @@ export class Beams extends Group {
     g.setAttribute('aQuad', new BufferAttribute(new Float32Array(quad), 1));
     g.setIndex(index);
     const material = (depthFunc, share) => new ShaderMaterial({
-      uniforms: { ...light, uShare: { value: share }, uSteady: this.steady },
+      uniforms: { ...light, uShare: { value: share }, uSteady: this.steady, uLong: this.long },
       depthFunc,
       side: DoubleSide, // a trail faces either way, depending on which way its beam goes
       vertexShader: /* glsl */ `
 attribute float aQuad;
-uniform float uFront, uSteady;
+uniform float uFront, uSteady, uLong;
 varying vec2 vQ;
 varying float vQuad, vTrail;
 ${CAMERA_LOCAL}
@@ -54,7 +55,7 @@ void main() {
   // What a shutter would see: the faster, the longer.
   vTrail = 0.10 * (uFront < 0.0 ? sqrt(36.0 - 60.0 * uFront) : 6.0);
   if (aQuad < 1.5) {
-    p.z += way * (uSteady > 0.0 ? position.y * 9.0 : (position.y * 0.5 - 0.5) * vTrail * 4.0);
+    p.z += way * (uSteady > 0.0 ? position.y * uLong : (position.y * 0.5 - 0.5) * vTrail * 4.0);
     vec3 side = cross(vec3(0.0, 0.0, 1.0), eye - p);
     p += normalize(side + vec3(1e-5, 0.0, 0.0)) * position.x * wide;
   }

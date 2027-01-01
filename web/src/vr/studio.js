@@ -51,13 +51,14 @@ void main() {
   vec3 v = normalize(vEye - vP);
   float r = length(vP.xz);
   float sh = r < 14.0 ? shadow(vS, 0.012) : 1.0; // the map ends there
-  float pool = exp(-r * r / 210.0);
+  float lamp = uLamp * exp(-length(vEye - vP) / 5.0);
+  float pool = max(exp(-r * r / 210.0), 0.6 * lamp);
   // Contact: the floor darkens where the body stands close above it.
   float near = smoothstep(9.0, 4.0, length(vP.xz * vec2(1.0, 0.8)) + max(-vP.y - 5.9, 0.0));
   float occ = 1.0 - 0.7 * near * step(5.9, -vP.y);
   vec3 stone = mix(vec3(0.054, 0.051, 0.050), vec3(0.75, 0.52, 0.30), trim);
   vec3 c = shade(vP * 4.0 + vec3(0.0, 99.0, 0.0), vec3(0.0, 1.0, 0.0), v, stone, mix(0.30, 0.34, trim), trim, sh, occ) * pool;
-  c = mix(backdrop(-v), c, smoothstep(30.0, 9.0, r));
+  c = mix(backdrop(-v), c, max(smoothstep(30.0, 9.0, r), lamp));
   c += haze(vEye, vP);
   gl_FragColor = vec4(expose(c), 1.0);
   gl_FragColor.rgb += grain();

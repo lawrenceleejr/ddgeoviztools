@@ -6,6 +6,8 @@
 // A browser starts VR only when someone presses the button, so that is done once, by whoever
 // sets it up. A headset that is taken off holds the session, and the show starts over when
 // the next head is in it: when it wakes up, or, if it stays awake, when it has been lifted.
+import { Ride } from './ride.js';
+
 const RUN = 45; // s of data taking in the show
 const ASK = 15; // s that the invitation stays
 const AWAY = 90; // s without a touch, or a press in a headset, until the visitor is taken to be gone
@@ -14,6 +16,7 @@ const LAID = 2; // s that it does not move at all, as no head can
 const RAISED = 0.25; // m that one is then lifted to be put on
 const OFF = 2; // s without a frame: it was taken off
 const DON = 2; // s that it is upright and moves, until it is on a head
+const AGAIN = 20; // s in the dark after a ride, until it starts once more for whoever still sits there
 const PICKED = 0.1; // m that a controller moves when it is picked up
 
 const ASKS = {
@@ -21,6 +24,7 @@ const ASKS = {
   pinch: ['Look at a button and pinch your fingers to press it.'],
   touch: ['Touch the screen to explore MAIA yourself.'],
   mouse: ['Use the mouse to explore MAIA yourself.'],
+  ride: ['Press the headset icon once. After that, the ride starts for everyone who puts the headset on.', 'none'],
   enter: ['Press the headset icon to stand beside the detector.', 'none'], // the page as a headset shows it in a window
 };
 const $ = (id) => document.getElementById(id);
@@ -39,7 +43,7 @@ export class Kiosk {
   worn = 0; // s that it has looked like that
 
   /** `eyes`: buttons are pressed by looking and pinching. `count`: there is another visitor. */
-  constructor(app, { quiet, eyes, base, count }) {
+  constructor(app, { quiet, ride, eyes, base, count }) {
     this.app = app;
     this.count = count;
     this.eyes = eyes;
@@ -50,6 +54,10 @@ export class Kiosk {
     this.lay = { at: app.head.clone(), turn: app.headQuat.clone() };
     this.held = [null, null]; // where the controllers lay
     document.documentElement.classList.add('kiosk');
+    if (ride) {
+      app.ride = new Ride(app, base);
+      document.documentElement.classList.add('ride');
+    }
     for (const type of ['pointerdown', 'keydown', 'wheel']) {
       addEventListener(type, (e) => { if (!app.renderer.xr.isPresenting) this.touch(!!e.target.closest?.(OWN)); }, { capture: true, passive: true });
     }
@@ -69,7 +77,7 @@ export class Kiosk {
   /** How a visitor takes part here. */
   get way() {
     if (this.app.renderer.xr.isPresenting) return this.eyes ? 'pinch' : 'controllers';
-    if (!$('vr').matches('[hidden], .off')) return 'enter';
+    if (!$('vr').matches('[hidden], .off')) return this.app.ride ? 'ride' : 'enter';
     return matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
   }
 
@@ -77,9 +85,14 @@ export class Kiosk {
 
   /** From the start, for whoever is next. */
   show() {
+    const { ride, renderer } = this.app;
     this.guest = false;
+    ride?.end();
     this.reset();
-    this.go('tour');
+    if (!ride || !renderer.xr.isPresenting || this.app.roomy) { this.go('tour'); return; }
+    this.phase = 'ride';
+    this.tell();
+    ride.start();
   }
 
   /** Someone has put the headset on. */
@@ -117,7 +130,7 @@ export class Kiosk {
   /** Someone does something. `own`: with the buttons of what is on, which then goes on. */
   touch(own = false) {
     this.idle = 0;
-    if (this.guest || !this.phase) return;
+    if (this.guest || !this.phase || this.phase === 'ride') return;
     this.take(own);
   }
 
@@ -142,6 +155,13 @@ export class Kiosk {
     if (this.guest) {
       this.idle = app.tour.on && app.tour.playing ? 0 : this.idle + dt;
       if (this.idle > AWAY || this.still > DOWN) this.show();
+      return;
+    }
+    if (this.phase === 'ride') {
+      const { ride } = app;
+      ride.step(dt);
+      this.t = ride.over && !this.lies ? this.t + dt : 0;
+      if (this.t > AGAIN) this.show();
       return;
     }
     this.t += dt;

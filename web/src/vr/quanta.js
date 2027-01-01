@@ -630,11 +630,13 @@ export class Quanta extends Group {
   }
 
   /** Returns true at the moment the two halves meet. `still`: all of it, without moving. */
+  rate = 1; // of its clock
+
   update(dt, still, camera, free) {
     const before = this.t;
     if (still) this.t = 6;
     else {
-      this.t += dt;
+      this.t += dt * this.rate;
       time.uWave.value += dt;
       if (this.t > LOOP) this.t = 0;
     }
