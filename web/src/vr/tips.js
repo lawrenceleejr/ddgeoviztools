@@ -22,7 +22,7 @@ function says(side, app) {
   const micro = app.inside.immerse.on;
   const { alone, swapped } = app.input; // one controller does both, in turn
   const turn = app.roomy ? `Turn the ${micro ? 'diagram' : 'detector'}` : 'Look around';
-  const walks = (side === 'left') !== !!swapped;
+  const walks = (side === 'left') !== swapped;
   const stick = alone ? (walks ? `Walk · press to ${turn.toLowerCase()}` : `${turn} · press to walk`) : walks ? 'Walk' : app.roomy ? turn : `${turn} · rise`;
   const grab = ['Press · hold to drag', 'Grab · both to resize', stick];
   if (side === 'left') return [...grab, micro ? 'Back to the detector' : 'Into the collision', app.panel.visible ? 'Hide the menu' : 'Show the menu'];

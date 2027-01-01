@@ -309,4 +309,5 @@ textarea {
   text-align: center; text-wrap: balance; font-size: clamp(28px, 4.4vw, 60px); line-height: 1.15; color: #f5eee6;
 }
 /* Nobody may be there: the question stands alone, and a touch anywhere only answers it. */
-.wondering :is(footer, #tour, #run, #inside, #options) { opacity: 0; pointer-events: none; }
+.wondering :is(footer, #tour, #run, #inside, #options) { opacity: 0; }
+.wondering :is(footer, #tour, #run, #inside, #options), .wondering :is(footer, #tour, #run, #inside, #options) * { pointer-events: none !important; }

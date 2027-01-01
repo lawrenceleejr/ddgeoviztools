@@ -50,6 +50,7 @@ export class Kiosk {
   both = 0; // s that both sticks have been pressed in
   doubt = false; // whether anyone is there: they are being asked
   had = false; // the menu was there before that
+  answers = false; // the last touch was the answer
 
   /** `eyes`: buttons are pressed by looking and pinching. `count`: there is another visitor. */
   constructor(app, { quiet, ride, eyes, count }) {
@@ -68,8 +69,14 @@ export class Kiosk {
       document.documentElement.classList.add('ride');
     }
     for (const type of ['pointerdown', 'keydown', 'wheel']) {
-      addEventListener(type, (e) => { if (!app.renderer.xr.isPresenting) this.touch(!!e.target.closest?.(OWN)); }, { capture: true, passive: true });
+      addEventListener(type, (e) => {
+        if (app.renderer.xr.isPresenting) return;
+        this.answers = this.doubt && type === 'pointerdown' && !e.target.closest?.('.enter'); // those can still be seen
+        this.touch(!!e.target.closest?.(OWN));
+      }, { capture: true, passive: true });
     }
+    // A touch that answers the question does nothing else: the buttons are back before the browser says what it met.
+    for (const type of ['mousedown', 'click']) addEventListener(type, (e) => { if (this.answers && e.detail) { e.preventDefault(); e.stopPropagation(); } }, { capture: true });
     addEventListener('pointermove', () => { this.idle = 0; }, { capture: true, passive: true });
     // Links do not lead away, or the next visitor would find another page. One in the options ends this.
     addEventListener('click', (e) => { if (e.target.closest?.('a[href]:not(.off)')) e.preventDefault(); }, { capture: true });
@@ -81,10 +88,12 @@ export class Kiosk {
   get way() {
     if (this.app.renderer.xr.isPresenting) return this.eyes ? 'pinch' : 'controllers';
     if (!$('vr').matches('[hidden], .off')) return this.app.ride ? 'ride' : 'enter';
-    return matchMedia('(pointer: coarse)').matches ? 'touch' : matchMedia('(any-pointer: coarse)').matches ? 'both' : 'mouse';
+    return this.screen;
   }
 
-  get asking() { return this.doubt ? `Still there? ${STILL[this.way] ?? 'Touch the screen'} to continue.` : this.phase === 'ask' ? ASKS[this.way] : ''; }
+  get screen() { return matchMedia('(pointer: coarse)').matches ? 'touch' : matchMedia('(any-pointer: coarse)').matches ? 'both' : 'mouse'; }
+
+  get asking() { return this.doubt ? `Still there? ${STILL[this.app.renderer.xr.isPresenting ? this.way : this.screen] ?? 'Touch the screen'} to continue.` : this.phase === 'ask' ? ASKS[this.way] : ''; }
 
   /** From the start, for whoever is next. */
   show() {
@@ -274,6 +283,7 @@ export class Kiosk {
     app.setCut(app.usualCut);
     app.eventIndex = 0;
     app.spots = {};
+    app.input.swapped = false;
     if (xr) app.place(app.roomy ? 'table' : 'life'); else app.resetCamera();
     app.showCurrent();
     app.music.set({ on: !this.quiet, volume: this.volume, effects: true });
