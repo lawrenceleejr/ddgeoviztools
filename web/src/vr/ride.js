@@ -96,6 +96,7 @@ export class Ride {
     this.car = new Car();
     this.car.visible = false;
     app.rig.add(this.car);
+    app.renderer.compile(this.car, app.camera, app.scene); // nothing may hitch later
     this.voice = Object.fromEntries(LINES.map(({ id }) => [id, fetch(`${base}vr/voice/ride-${id}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]));
   }
 
