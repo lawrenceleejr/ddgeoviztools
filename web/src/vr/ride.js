@@ -11,6 +11,7 @@
 // and comes back in the direction they are looking.
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, Group, LatheGeometry, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, ShaderMaterial, Vector2, Vector3 } from 'three';
 import { light, LIGHT } from './light.js';
+import { FUSED } from './quanta.js';
 import { Seat } from './seat.js';
 import LINES from './ride.json';
 
@@ -33,6 +34,8 @@ const clamp = (x) => Math.min(1, Math.max(0, x));
 const smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
 
 const ZOOM = 6.5; // s, into the middle of a collision that has happened
+const DECAYS = 2.55; // s in the time of the diagram, when the Higgs boson turns into two photons
+const LAP = 3.4; // rad/s, the two beams in the handrail: they meet in front every 1.8 s
 const DEEP = 24; // times larger everything is at the end of it: 5.6 m from the middle become 23 cm
 
 // Where the eyes are, m, and where they look; then line by line: `rest` s of quiet after it, `to`
@@ -117,6 +120,7 @@ export class Ride {
   plan = PLANS[0];
   flat = false; // on a screen, and not in a headset
   paused = false;
+  beat = 0; // rad, of what swells by itself
   near = 0; // how far inside the detector one is, of 1
   quick = false; // it is on the way to another line, which nobody sees or hears
   loose = false; // after the ride, before the controllers are picked up
@@ -239,6 +243,7 @@ export class Ride {
   }
 
   appear(dt) {
+    if (this.car.visible) this.lights(dt); // the run goes on, and one still stands on the platform
     if (!this.dark) return;
     this.dark = Math.max(0, this.dark - dt / FADE);
     this.veil(smooth(this.dark));
@@ -272,7 +277,7 @@ export class Ride {
     const part = line.parts.findLast((p) => t >= p.from) ?? line.parts[0];
     this.car.tell(part, t, line.zoom ? line.read + 0.6 : scene.until - scene.fade);
     if (part !== this.part && t >= part.from) { this.part = part; if (!this.quick) app.music.foley?.tick(); } // there is something to read
-    this.race(line, dt);
+    this.lights(dt);
     this.arrow.step(dt, app, line.point ? t - line.parts.at(-1).from : -1, line.read - t);
     this.car.follow(app.headYaw(), dt);
     if (this.due && t >= this.due) this.opening();
@@ -288,17 +293,49 @@ export class Ride {
   /** The line that has last said which parts are bright. */
   lamp(scene, t) { return scene.lines.findLast((l) => l.lit !== undefined && t >= (l.from ? l.parts[l.from].from : l.t)) ?? {}; }
 
-  /** The two beams in the handrail. They go around as long as the line about them lasts, and before a
-   *  collision they come from behind, one on each side, and meet in front when it happens. */
-  race(line, dt) {
-    const pulse = METAL.uniforms.uPulse.value;
-    const { t, app } = this;
-    const last = line.event === undefined ? 0 : line.read - t;
-    let want = 0;
-    if (app.calm.matches) { pulse.y = 0; return; }
-    if (line.event !== undefined) { pulse.x = Math.PI * (1 - Math.max(0, last) / Math.min(3, line.read - line.t)); want = last > 0 && pulse.x > 0 ? 1 : 0; }
-    else if (line.beam) { pulse.x = (pulse.x + dt * 3.4) % (2 * Math.PI); want = 1; }
-    pulse.y += (want - pulse.y) * (1 - Math.exp(-dt * (want ? 8 : 5)));
+  /** The lights in the handrail show what happens. Two beams come from behind, one on each side, and meet in front
+   *  when there is a collision, which then runs around the rail as a wave. During a physics run all of it is lit, and
+   *  swells each time that the beams meet; each collision that can be seen sends its wave. In the diagram they keep
+   *  its time: they meet when the two halves do, the rail is gold for as long as there is a Higgs boson, and what
+   *  that turns into runs away on both sides. */
+  lights(dt) {
+    const { app, t } = this;
+    const { run, inside } = app;
+    const line = this.on ? this.line : null;
+    const { uPulse, uWave, uSwell, uRail } = METAL.uniforms;
+    const pulse = uPulse.value;
+    const still = app.calm.matches;
+    let [want, level, since, gone, strong] = [0, 0, Infinity, 0, 1]; // `gone`: how far the wave is, rad from the front
+    this.beat = (this.beat + dt) % (2 * Math.PI);
+    if (inside.immerse.on) {
+      const q = inside.quanta.t;
+      if (q < FUSED) { pulse.x = Math.PI * (0.3 + (0.7 * q) / FUSED); want = 1; }
+      const held = q >= FUSED && q < DECAYS;
+      level = held ? (still ? 0.7 : 0.7 + 0.2 * Math.cos(this.beat * 5) + 0.9 * Math.exp(-(q - FUSED) * 12)) : 0.12;
+      if (q >= DECAYS) { gone = Math.PI * Math.min(1, (q - DECAYS) / 1.6); strong = 1.2 * clamp((4.6 - q) / 0.9); since = 0; }
+      if (this.flat) uRail.value = this.car.tall - RING * this.seat.under;
+    } else if (run.on && run.playing) {
+      if (still) level = 0.5;
+      else {
+        pulse.x = (pulse.x + dt * LAP) % (2 * Math.PI);
+        want = 0.8;
+        level = 0.3 + 0.6 * Math.exp((-1.5 * ((pulse.x + Math.PI) % (2 * Math.PI))) / LAP); // since they met in front
+        since = run.flash;
+      }
+    } else if (line?.event !== undefined) {
+      const last = line.read - t;
+      pulse.x = Math.PI * (1 - Math.max(0, last) / Math.min(3, line.read - line.t));
+      want = last > 0 && pulse.x > 0 ? 1 : 0;
+      if (last <= 0) since = -last;
+    } else if (line?.beam) { pulse.x = (pulse.x + dt * LAP) % (2 * Math.PI); want = 1; }
+    else if (line?.opens && t >= line.read) since = t - line.read;
+    else if (line?.zoom && t > line.read) level = 0.9 * clamp((t - line.read) / ZOOM) ** 2; // closer and closer
+    if (still) want = 0;
+    const k = 1 - Math.exp(-dt * (want ? 8 : 5));
+    pulse.y += (want - pulse.y) * k;
+    uSwell.value += (level - uSwell.value) * (1 - Math.exp(-dt * (level > uSwell.value ? 20 : 6)));
+    if (since > 0 && since < Infinity) { gone = Math.min(Math.PI, since * 2.6); strong = 1.3 * Math.exp(-since * 1.5); }
+    uWave.value.set(gone, still || since === Infinity ? 0 : strong);
   }
 
   enter(scene) {
@@ -466,7 +503,7 @@ const _m = new Matrix4();
 // Dark metal in the light of the same room as the detector. What kind of surface it is comes with
 // the vertices: 0 plain, 1 the floor, turned on a lathe and 2 the handrail.
 const METAL = new ShaderMaterial({
-  uniforms: { ...light, uRail: { value: 1 }, uPulse: { value: new Vector2() } },
+  uniforms: { ...light, uRail: { value: 1 }, uPulse: { value: new Vector2() }, uWave: { value: new Vector2() }, uSwell: { value: 0 } },
   vertexShader: /* glsl */ `
 attribute float aUp; // how far up it goes with the rail
 attribute float aKind;
@@ -484,9 +521,11 @@ void main() {
   fragmentShader: /* glsl */ `
 ${LIGHT}
 uniform vec2 uPulse; // where the beams are in the rail, rad from behind, and how bright
+uniform vec2 uWave; // and where the wave of a collision is, rad from the front
+uniform float uSwell; // all of it
 varying vec3 vN, vP, vAt;
 varying float vKind;
-const vec3 WARM = vec3(1.0, 0.62, 0.30), COOL = vec3(0.42, 0.66, 1.0);
+const vec3 WARM = vec3(1.0, 0.62, 0.30), COOL = vec3(0.42, 0.66, 1.0), GOLD = vec3(1.0, 0.74, 0.36);
 /** A line of this half width around 0, as much of it as the pixel holds. */
 float line(float x, float w, float px) { return clamp((w + 0.5 * px - abs(x)) / px, 0.0, 1.0) * min(1.0, 2.0 * w / px); }
 void main() {
@@ -514,7 +553,9 @@ void main() {
     vec2 to = vec2(a < 0.0 ? back : 6.28318 - back, a < 0.0 ? 6.28318 - back : back); // on the way of each
     vec2 late = mod(uPulse.x - to, 6.28318);
     vec2 tail = exp(-late * 2.2) * uPulse.y;
-    glow = (vec3(1.0, 0.86, 0.68) * 0.34 + 9.0 * (WARM * tail.x + COOL * tail.y)) * groove + 1.1 * (WARM * tail.x + COOL * tail.y) * wide;
+    float ahead = (abs(a) - uWave.x) * (abs(a) > uWave.x ? 7.0 : 1.7); // steep in front, and it drags a tail
+    vec3 lights = WARM * tail.x + COOL * tail.y + GOLD * (uWave.y * exp(-ahead * ahead) + 0.45 * uSwell);
+    glow = (vec3(1.0, 0.86, 0.68) * 0.34 + 9.0 * lights) * groove + 1.1 * lights * wide;
   }
   if (vKind > 0.5 && vKind < 1.5) {
     // Turned on a lathe: the fine grooves spread a reflection across them.
@@ -524,7 +565,7 @@ void main() {
     albedo *= 1.1;
     vec3 wide = 0.5 * (studio(reflect(-v, normalize(n + 0.22 * out_)), rough, 0.6) + studio(reflect(-v, normalize(n - 0.22 * out_)), rough, 0.6));
     c = albedo * (0.25 + wide * 0.9);
-    glow = vec3(1.0, 0.86, 0.68) * 0.3 * line(r - ${(ROUND - 0.03).toFixed(4)}, 0.0016, px);
+    glow = (vec3(1.0, 0.86, 0.68) * 0.3 + GOLD * 1.5 * uSwell) * line(r - ${(ROUND - 0.03).toFixed(4)}, 0.0016, px);
     c *= 1.0 - 0.6 * smoothstep(${(ROUND - 0.006).toFixed(4)}, ${ROUND.toFixed(4)}, r);
   } else {
     float edge = pow(1.0 - max(dot(n, v), 0.0), 5.0);
@@ -706,7 +747,7 @@ class Car extends Group {
   settle(head, yaw, below) {
     this.visible = true;
     // Where the headset says that the floor is, unless nobody can be that tall, or that small.
-    const tall = Math.min(2, Math.max(0.9, head.y));
+    const tall = this.tall = Math.min(2, Math.max(0.9, head.y));
     this.position.set(head.x, head.y - tall, head.z);
     this.rotation.y = yaw;
     METAL.uniforms.uRail.value = Math.max(0.3, tall - BELOW);

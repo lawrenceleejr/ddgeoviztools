@@ -29,7 +29,7 @@ const NAMES = { W: ['W', '', 0], mu: ['μ', '', 0], 'W~': ['W', '', 2], 'H~': ['
 const KIND = { a: 1, 'W-': 1, 'W+': 1, W: 1, Z: 1, g: 2, H: 3 };
 const ANTI = new Set(['mu+', 'e+', 'nubar', 'qbar', 'bbar', 'tbar', 'fbar', 'X+']);
 
-const FUSED = 1.95; // s, when the two halves meet
+export const FUSED = 1.95; // s, when the two halves meet
 const A = [0, -0.62, -1.0];
 const B = [0, -0.78, 1.0];
 const HUB = [0, -0.12, 0];
