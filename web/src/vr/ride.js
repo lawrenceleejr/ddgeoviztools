@@ -45,7 +45,7 @@ const PIECE = { goes: 0.18, comes: 0.45 }; // s from one part of the detector to
 // `from` which caption of it, `bright` how much so, `slow` s in which that light comes, `event` the collision at its end, `wait` s
 // after it is read, `point` at the middle until then, `zoom` into it after the line, `past` a collision that has happened,
 // `run` the physics run starts, `shows` one of this kind (run.js) with caption `with`, `gone` and `back`: the detector,
-// `music` how loud it is from here on. The story: a Higgs boson is gone at once, so how can it be found? By what it
+// `music` how loud it is from here on. The story: a Higgs boson falls apart right away, so how can it be found? By what it
 // turns into, which one sees again back at full size.
 const SCENES = [
   {
