@@ -3137,7 +3137,7 @@ const tests = {
       const kept = () => page.evaluate(async () => {
         const urls = (await (await caches.open('maia-vr-1')).keys()).map((r) => r.url);
         const html = await (await caches.match(location.href.split('?')[0])).text();
-        return { files: urls.length, html: !/new-1/.test(html) && html.match(/assets\/[\w.-]+/g).every((a) => urls.some((u) => u.endsWith(a))) };
+        return { files: urls.length, html: !/new-1/.test(html) && html.match(/assets\/[\w-]+\.\w+/g).every((a) => urls.some((u) => u.endsWith(a))) };
       });
       await page.waitForFunction(() => document.body.dataset.offline);
       const first = await kept();

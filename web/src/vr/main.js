@@ -1737,7 +1737,7 @@ async function saveOffline() {
   };
   const html = await load(page);
   // A new version may have come out since this page was opened. The next visit saves that.
-  if (!(await html.clone().text()).match(/assets\/[\w.-]+/g).every((a) => used.has(new URL(`../${a}`, page).href))) return;
+  if (!(await html.clone().text()).match(/assets\/[\w-]+\.\w+/g).every((a) => used.has(new URL(`../${a}`, page).href))) return;
   const files = await Promise.all([...used].filter((u) => !(have.has(u) && lasting(u))).sort((a, b) => lasting(b) - lasting(a)).map(async (u) => [u, await load(u)]));
   // All of it is here. First what is new, then what takes the place of something, and the page itself last.
   for (const [u, r] of files) await cache.put(u, r);
