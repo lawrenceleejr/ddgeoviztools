@@ -111,6 +111,7 @@ export class Kiosk {
     app.run.play(true);
     app.run.saved = true;
     app.togglePanel(false);
+    app.spots[`${app.scenery} chart`] = [-0.84, 1.7, -0.1]; // beside the names, and nearer to the middle than usual
     app.toggleChart(true);
     this.guest = this.loose = true;
     this.phase = '';

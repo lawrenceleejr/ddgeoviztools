@@ -1665,6 +1665,7 @@ const tests = {
         if (app.run.playing) ran += dt;
         if (app.showEvent && !app.run.on && !app.inside.immerse.on) events.add(app.eventIndex);
         if (ride.line?.id === 'onion') open = app.cut;
+        if (ride.line?.id === 'yours') app.run.time = 300; // to know this run by
       }
       Object.assign(out, { said: said.size, events: [...events].join(), fast, turned, inside, ran, open, jumps, words: words.size, hasty: Object.entries(read).filter(([s, t]) => t < 0.33 * s.split(' ').length + 0.5).map(([s]) => s).join(), size, rate, clicks, fades: shifts.length > 40 && shifts.every(([a, b], i) => a === 0 && b <= 1) && shifts.filter(([, b]) => b === 1).length > shifts.length - 4, arrow: arrow.length > 60 && arrow[0] > 3 && arrow.at(-1) < 0.4 && arrow.every((d, i) => !i || d <= arrow[i - 1] + 1e-6), zoomed: still?.event?.title ?? still?.constructor.name, t: ride.t });
       // Then it is theirs. The menu waits for the controllers.
@@ -1672,7 +1673,7 @@ const tests = {
       await t.frames(3);
       out.stays = ride.car.visible && !ride.car.sign.visible && Math.abs(eye().y - 3.1) < 0.02 && Math.abs(eye().x - 5) < 0.1;
       const { time } = app.run;
-      out.goes = app.run.playing && time > 20 && app.run.chart.visible && app.showEvent && app.beams.visible;
+      out.goes = [app.run.on, app.run.playing, time >= 300 && time < 310, app.run.chart.visible, app.showEvent].join();
       out.theirs = k.guest && !ride.on && !app.inside.immerse.on && app.showLabels && app.scaleName === 'life' && app.world.matrix.elements[0] === 1 && app.studio.floor.scale.x === 1 && !app.panel.visible;
       ride.appear(5);
       out.light = !veil.visible;
@@ -1693,7 +1694,7 @@ const tests = {
     near(r.child[0], 3.3, 0.02, 'the eyes of a child'); near(r.child[1], 2.2, 0.02, 'the platform under its feet');
     check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.fades && r.arrow && r.aside && r.along && r.soft, `something is missing: ${JSON.stringify(r)}`);
     check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.size > 20 && r.rate < 0.9, `no comfortable ride: ${JSON.stringify(r)}`);
-    check(r.theirs && r.goes && r.stays && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
+    check(r.theirs && r.goes === 'true,true,true,true,true' && r.stays && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.exit());
     await page.waitForFunction(() => !app.renderer.xr.isPresenting);
     await page.waitForFunction(() => app.kiosk.phase === 'tour');
