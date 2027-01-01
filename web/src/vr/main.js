@@ -234,11 +234,8 @@ class App {
 
     // Upload every buffer, texture and shader now: nothing may hitch later.
     for (const e of this.events) e.view.visible = true;
-    this.panel.visible = this.beams.visible = this.bib.visible = this.soft.visible = this.run.chart.visible = true;
+    this.beams.visible = this.bib.visible = this.soft.visible = true;
     this.guide.visible = coarse.matches;
-    for (const h of this.input.hands) h.ray.visible = true;
-    this.inside.immerse.veil.visible = true;
-    this.draw(false);
     this.draw(this.lensOn);
     if (this.lensOn) await this.lens.distance(this.renderer, 0.5, 0.5, 0.01);
     this.lens.prepare(this.renderer);
@@ -251,9 +248,7 @@ class App {
     this.draw(this.lensOn);
     this.inside.on = false;
     this.focus = calm.matches ? 0 : 4;
-    for (const h of this.input.hands) h.ray.visible = false;
-    this.inside.immerse.veil.visible = false;
-    this.panel.visible = this.guide.visible = this.soft.visible = this.run.chart.visible = false;
+    this.guide.visible = this.soft.visible = false;
     this.showCurrent();
     await this.page();
 
@@ -339,12 +334,28 @@ class App {
       b.onblur = () => label(false);
     }
     if (headset && !this.gear) { // its own shaders, too
+      this.warm();
       this.shadow.prepare(this.renderer);
       this.bake.prepare(this.renderer);
       for (const { view } of this.events) this.renderer.compile(view, this.camera, this.scene);
       this.gear = embedded ? Promise.resolve() : this.input.prepare();
     }
     if (this.kiosk) this.kiosk.tell();
+  }
+
+  /** A headset draws everything without the lens, which takes other shaders, and has things that the page
+   *  does not. One drawing of it all gets them ready. It is never shown. */
+  warm() {
+    const { inside, input, events } = this;
+    const all = [this.panel, this.run.chart, this.beams, this.bib, this.soft, inside.immerse.veil, ...input.hands.map((h) => h.ray), ...events.map((e) => e.view)];
+    const was = all.map((o) => o.visible);
+    const { on } = inside;
+    inside.on = false;
+    for (const o of all) o.visible = true;
+    this.draw(false);
+    all.forEach((o, i) => { o.visible = was[i]; });
+    inside.on = on;
+    if (document.body.dataset.ready) this.draw(this.lensOn);
   }
 
   /** What is missing, for a few seconds. */
