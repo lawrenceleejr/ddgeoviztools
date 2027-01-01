@@ -1832,6 +1832,36 @@ const tests = {
     clean(page);
   },
 
+  async 'kiosk in a headset: both sticks held start the show over, in the ride, too'() {
+    const page = await open({ query: '?nolens&kiosk=ride' });
+    await page.click('#vr');
+    await page.waitForFunction(() => app.ride.on && app.kiosk.phase === 'ride');
+    const r = await page.evaluate(async () => {
+      const k = app.kiosk;
+      let [came, shows] = [0, 0];
+      k.count = () => { came++; };
+      const show = k.show.bind(k);
+      k.show = () => { shows++; show(); };
+      const { left, right } = xrd.controllers;
+      const wait = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+      const until = async (f) => { for (let i = 0; i < 400 && !f(); i++) await wait(10); return f(); };
+      const out = {};
+      app.ride.t = 30; await t.frames(2).catch(() => {});
+      left.updateButtonValue('thumbstick', 1); await wait(2400); out.one = shows;
+      right.updateButtonValue('thumbstick', 1); await wait(900); out.short = shows;
+      out.ride = await until(() => shows === 1) && app.ride.on && app.ride.t < 5;
+      k.both = k.both === -Infinity ? k.both : 0; await wait(300); out.once = shows === 1 && k.both === -Infinity;
+      left.updateButtonValue('thumbstick', 0); await until(() => k.both === 0);
+      // And for a visitor who has it.
+      k.free(); await wait(100); out.guest = k.guest;
+      left.updateButtonValue('thumbstick', 1);
+      out.again = await until(() => shows === 2) && !k.guest && app.ride.on;
+      return { ...out, came };
+    });
+    check(r.one === 0 && r.short === 0 && r.ride && r.once && r.guest && r.again && r.came === 0, JSON.stringify(r));
+    clean(page);
+  },
+
   async 'the ride: put the headset on, and it goes by itself, in less than five minutes'() {
     const lines = JSON.parse(readFileSync(new URL('../src/vr/ride.json', import.meta.url)));
     const page = await open({ query: '?nolens&kiosk=ride', motion: 'no-preference' });

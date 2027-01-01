@@ -19,6 +19,7 @@ const LAID = 2; // s that it does not move at all, as no head can
 const RAISED = 0.25; // m that one is then lifted to be put on
 const OFF = 2; // s without a frame that anyone could see: it was taken off
 const DON = 2; // s that it is upright and moves, until it is on a head
+const STAFF = 2; // s that both sticks are pressed in, and the show starts over
 const PICKED = 0.1; // m that a controller moves when it is picked up
 
 const ASKS = {
@@ -46,6 +47,7 @@ export class Kiosk {
   lies = false; // nobody has the headset on
   above = 0; // m, where it is when someone has
   worn = 0; // s that it has looked like that
+  both = 0; // s that both sticks have been pressed in
   doubt = false; // whether anyone is there: they are being asked
   had = false; // the menu was there before that
 
@@ -191,6 +193,7 @@ export class Kiosk {
     if (this.where !== xr) { this.where = xr; this.lies = false; this.show(); return; }
     const dt = Math.min(0.25, passed);
     if (xr && (passed > OFF || this.feel(dt))) { this.welcome(); return; }
+    if (xr && this.pressed(dt)) { this.show(); return; }
     if (this.guest) {
       this.idle = app.tour.on && app.tour.playing ? 0 : this.idle + dt;
       const late = this.idle > AWAY - WARN;
@@ -231,6 +234,16 @@ export class Kiosk {
     const up = this.lies && head.y > this.above && this.still < 1.5 && 1 - 2 * (q.x ** 2 + q.z ** 2) > 0.8;
     this.worn = up ? this.worn + dt : 0;
     return this.worn > DON;
+  }
+
+  /** For those who look after the stand, at any time: both sticks pressed in for two seconds. Once, until they are let go. */
+  pressed(dt) {
+    let n = 0;
+    for (const { gamepad } of this.app.renderer.xr.getSession().inputSources) if (gamepad?.buttons[3]?.pressed) n++;
+    this.both = n > 1 ? this.both + dt : 0;
+    if (this.both < STAFF) return false;
+    this.both = -Infinity;
+    return true;
   }
 
   picked() {

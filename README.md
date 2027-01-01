@@ -601,7 +601,8 @@ starts over for each person who puts it on, and the live site counts each as a v
 `vr/kiosk-visitor.html`. Links and downloads are off, and
 **Options → Leave kiosk mode** ends it. Browsers play no sound before the first touch, unless
 Chrome is started with `--autoplay-policy=no-user-gesture-required`; `?kiosk=quiet` never plays any.
-In kiosk mode the reset button, and the R key, start the show over.
+In kiosk mode the reset button, and the R key, start the show over. In a headset, press both sticks in
+and hold them for two seconds; that works during the ride, too.
 
 **The ride**, `vr/?kiosk=ride`, is for children and for anyone who has never held a game
 controller. Press the VR icon once when you set it up. From then on it starts by itself, about two seconds after
