@@ -12,9 +12,9 @@ const CROSSING = 3e4 / 2 ** 9; // blips a second: the 30 kHz of a physics run ni
 const OCTAVES = { 8: 0.07, 16: 0.1, 32: 0.05, 64: 0.025 };
 
 /** A struck part: `modes` are [frequency, loudness, how fast it dies away]. */
-function struck(ctx, modes) {
+function struck(ctx, modes, long = 0.05) {
   const rate = ctx.sampleRate;
-  const b = new AudioBuffer({ length: Math.round(0.05 * rate), sampleRate: rate });
+  const b = new AudioBuffer({ length: Math.round(long * rate), sampleRate: rate });
   const d = b.getChannelData(0);
   for (let i = 0; i < d.length; i++) {
     const t = i / rate;
@@ -79,7 +79,7 @@ export class Foley {
     this.lens = new Gear(this, { slow: 9, fast: 24, gain: 0.19, mesh: [[1690, 47, 0.6], [2530, 31, 0.4]], tooth: [[1830, 0.6, 620], [2970, 0.4, 900], [4710, 0.16, 1400]], rest: [[870, 0.7, 260], [1430, 0.35, 420]] });
     this.servo = new Gear(this, { slow: 8, fast: 19, gain: 0.2, mesh: [[930, 37, 0.6], [1510, 23, 0.4]], tooth: [[760, 0.6, 420], [1310, 0.45, 520], [2390, 0.25, 800]], rest: [[410, 0.8, 170], [690, 0.4, 260]] });
     this.tap = struck(ctx, [[620, 1, 170]]);
-    this.note = struck(ctx, [[1180, 0.55, 150], [1990, 0.3, 260], [590, 0.4, 110], [3350, 0.12, 700]]);
+    this.note = struck(ctx, [[1180, 0.55, 48], [1990, 0.3, 90], [590, 0.45, 32], [3350, 0.2, 500]], 0.2);
     this.before = 0;
   }
 
@@ -89,8 +89,8 @@ export class Foley {
     s.start(t);
   }
 
-  /** There is something new to read. */
-  tick() { this.hit(this.note, this.ctx.currentTime + 0.005, 0.2, 1); }
+  /** There is something new to read. Loud enough to be heard over the music, as it calls for a look. */
+  tick() { this.hit(this.note, this.ctx.currentTime + 0.005, 0.5, 1); }
 
   /** A collision: a drum's falling note, with the knock that starts it. */
   thud(t = this.ctx.currentTime + 0.005) {

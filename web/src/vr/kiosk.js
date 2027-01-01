@@ -100,14 +100,19 @@ export class Kiosk {
     this.count();
   }
 
-  /** The ride is over, and whoever has the headset on has MAIA for themselves. */
+  /** The ride is over, and whoever has the headset on has MAIA for themselves. The physics run goes on, with its histogram. */
   free() {
     const { app } = this;
-    app.ride.end(true);
-    this.reset();
+    app.ride.end(true, true);
+    this.reset(true);
     app.standAt(HERE);
     app.ride.stay();
+    app.run.start(); // unless it is on
+    app.run.play(true);
+    app.run.saved = true;
     app.togglePanel(false);
+    app.spots[`${app.scenery} chart`] = [-0.84, 1.7, -0.1]; // beside the names, and nearer to the middle than usual
+    app.toggleChart(true);
     this.guest = this.loose = true;
     this.phase = '';
     this.idle = 0;
@@ -218,14 +223,14 @@ export class Kiosk {
     });
   }
 
-  /** As a visitor should find it. */
-  reset() {
+  /** As a visitor should find it. `go`: with the physics run that is on. */
+  reset(go = false) {
     const { app } = this;
     const xr = app.renderer.xr.isPresenting;
     app.options.toggle(false);
     app.options.root.querySelector('.scroll').scrollTop = 0;
     app.tour.end();
-    app.run.end();
+    if (!go) app.run.end();
     app.inside.leave(true);
     app.leaveAxis();
     app.choose(app.groups.map(() => true));

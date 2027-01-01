@@ -1615,6 +1615,11 @@ const tests = {
       for (let i = 0; i < 90; i++) car.follow(car.rotation.y + 2, 1 / 30);
       out.along = Math.abs(car.sign.rotation.y - 2) < 0.06;
       for (let i = 0; i < 90; i++) car.follow(car.rotation.y, 1 / 30);
+      // They gather speed and come to rest, without a jerk at either end.
+      const way = [0]; const at = car.sign.rotation.y;
+      for (let i = 0; i < 288; i++) { const a = car.sign.rotation.y; car.follow(car.rotation.y + at + 1, 1 / 72); way.push((car.sign.rotation.y - a) * 72); }
+      out.soft = way.every((v, i) => !i || Math.abs(v - way[i - 1]) < 0.15 * Math.max(...way)) && Math.min(...way) > -1e-3 && Math.max(...way) > 0.8 && Math.abs(way.at(-1)) < 0.01;
+      for (let i = 0; i < 300; i++) car.follow(car.rotation.y, 1 / 30);
       const was = app.rig.position.clone();
       // A headset that is put on may move the room. The ride stays, without the menu, and with the eyes where they belong.
       const eye = () => app.head.clone().applyMatrix4(app.rig.matrixWorld);
@@ -1636,19 +1641,20 @@ const tests = {
       const said = new Set(); const events = new Set(); const words = new Set(); let still; const arrow = []; const read = { [car.told]: ride.t - ride.line.parts[0].from };
       let [fast, turned, inside, ran, open, jumps, size, rate] = [0, 0, 0, 0, 0, 0, 1, 0]; // rate: how fast it grows, 1/s
       const dt = 1 / 30;
-      let clicks = 0;
+      let clicks = 0; let told = null; let faint = 1; const shifts = [];
       app.music.foley = { ...app.music.foley, tick: () => { clicks++; } , thud() {}, strain() {}, move() {}, hum() {}, out: app.music.foley?.out };
       while (!ride.over) {
         const [at, yaw, dark] = [app.rig.position.clone(), app.rig.rotation.y, veil.material.opacity];
         step(dt);
         if (ride.over) break;
-        if (ride.arrow.visible && ride.arrow.k === 1) {
-          // Seen from the eyes it points at the collision, and from above for someone who looks there.
-          const tip = ride.arrow.position.clone(); const way = tip.clone().set(0, 1, 0).applyQuaternion(ride.arrow.quaternion);
-          const ip = tip.clone().setFromMatrixPosition(app.world.matrix).applyMatrix4(app.rig.matrixWorld.clone().invert()).sub(app.head);
-          const [a, b] = [tip.clone().sub(app.head), tip.clone().addScaledVector(way, 0.1).sub(app.head)];
-          arrow.push(a.angleTo(ip) - b.angleTo(ip) > 0.03 && a.angleTo(ip) < 0.5);
+        if (ride.arrow.visible) { // how far its point is from the collision point
+          const ip = app.head.clone().setFromMatrixPosition(app.world.matrix).applyMatrix4(app.rig.matrixWorld.clone().invert());
+          arrow.push(ride.arrow.tip.distanceTo(ip));
         }
+        // Each caption fades away, and the next is there at once.
+        const ink = car.words.material.opacity;
+        if (car.told !== told) { if (told) shifts.push([faint, ink]); told = car.told; }
+        faint = ink;
         said.add(ride.line?.id); words.add(ride.car.told);  read[ride.car.told] = (read[ride.car.told] ?? 0) + dt;
         const d = app.rig.position.distanceTo(at);
         if (app.panel.visible) out.menu = true;
@@ -1659,19 +1665,23 @@ const tests = {
         if (app.run.playing) ran += dt;
         if (app.showEvent && !app.run.on && !app.inside.immerse.on) events.add(app.eventIndex);
         if (ride.line?.id === 'onion') open = app.cut;
+        if (ride.line?.id === 'yours') app.run.time = 300; // to know this run by
       }
-      Object.assign(out, { said: said.size, events: [...events].join(), fast, turned, inside, ran, open, jumps, words: words.size, hasty: Object.entries(read).filter(([s, t]) => t < 0.33 * s.split(' ').length + 0.5).map(([s]) => s).join(), size, rate, clicks, arrow: arrow.length > 30 && arrow.every(Boolean), zoomed: still?.event?.title ?? still?.constructor.name, t: ride.t });
+      Object.assign(out, { said: said.size, events: [...events].join(), fast, turned, inside, ran, open, jumps, words: words.size, hasty: Object.entries(read).filter(([s, t]) => t < 0.33 * s.split(' ').length + 0.5).map(([s]) => s).join(), size, rate, clicks, fades: shifts.length > 40 && shifts.every(([a, b], i) => a === 0 && b <= 1) && shifts.filter(([, b]) => b === 1).length > shifts.length - 4, arrow: arrow.length > 60 && arrow[0] > 3 && arrow.at(-1) < 0.4 && arrow.every((d, i) => !i || d <= arrow[i - 1] + 1e-6), zoomed: still?.event?.title ?? still?.constructor.name, t: ride.t });
       // Then it is theirs. The menu waits for the controllers.
       ride.step = step;
       await t.frames(3);
       out.stays = ride.car.visible && !ride.car.sign.visible && Math.abs(eye().y - 3.1) < 0.02 && Math.abs(eye().x - 5) < 0.1;
-      out.theirs = k.guest && !ride.on && !app.run.on && !app.inside.immerse.on && app.showLabels && app.scaleName === 'life' && app.world.matrix.elements[0] === 1 && app.studio.floor.scale.x === 1 && !app.panel.visible;
+      const { time } = app.run;
+      out.goes = [app.run.on, app.run.playing, time >= 300 && time < 310, app.run.chart.visible, app.showEvent].join();
+      out.theirs = k.guest && !ride.on && !app.inside.immerse.on && app.showLabels && app.scaleName === 'life' && app.world.matrix.elements[0] === 1 && app.studio.floor.scale.x === 1 && !app.panel.visible;
       ride.appear(5);
       out.light = !veil.visible;
       right.position.set(0.2, 1.0, -0.2); await t.frames(4); right.position.set(0.2, 1.3, -0.2); await t.frames(4);
       out.menu2 = app.panel.visible && !ride.car.visible && app.rig.position.y === 0;
       await t.tap('right', 'a-button');
-      out.press = app.eventIndex === 1;
+      out.press = app.run.on && !app.run.playing && app.run.chart.visible;
+      app.run.end(); out.press &&= app.showEvent && !app.run.chart.visible;
       // Left alone for a while, it starts over; and for the next head, who is one more.
       k.lies = false; k.idle = 1e3; k.still = 0; await t.frames(3); const early = !k.guest;
       k.still = 1e3; await t.frames(3); k.still = 0;
@@ -1682,9 +1692,9 @@ const tests = {
     });
     check(r.seen === 'false,false,true,true,false,false' && r.alone && r.kept && !r.menu, `it does not go by itself: ${JSON.stringify(r)}`);
     near(r.child[0], 3.3, 0.02, 'the eyes of a child'); near(r.child[1], 2.2, 0.02, 'the platform under its feet');
-    check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.arrow && r.aside && r.along, `something is missing: ${JSON.stringify(r)}`);
+    check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.fades && r.arrow && r.aside && r.along && r.soft, `something is missing: ${JSON.stringify(r)}`);
     check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.size > 20 && r.rate < 0.9, `no comfortable ride: ${JSON.stringify(r)}`);
-    check(r.theirs && r.stays && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
+    check(r.theirs && r.goes === 'true,true,true,true,true' && r.stays && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.exit());
     await page.waitForFunction(() => !app.renderer.xr.isPresenting);
     await page.waitForFunction(() => app.kiosk.phase === 'tour');
@@ -1829,10 +1839,15 @@ const tests = {
   async 'a lost graphics context ends the session with a message, and the page starts again'() {
     const page = await open();
     await enter(page);
-    await page.evaluate(() => { window.before = true; });
-    await page.evaluate(() => app.renderer.getContext().getExtension('WEBGL_lose_context').loseContext());
-    await page.waitForFunction(() => document.getElementById('error').textContent.includes('Reload') && !app.renderer.xr.getSession());
+    // The message is there for three seconds only, which a slow machine can miss: the page notes it as it goes.
+    await page.evaluate(() => {
+      window.before = true;
+      addEventListener('pagehide', () => { sessionStorage.setItem('said', `${document.getElementById('error').textContent} ${!!app.renderer.xr.getSession()}`); });
+      app.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();
+    });
     await page.waitForFunction(() => !window.before && document.body.dataset.ready, null, { timeout: 60000 });
+    const said = await page.evaluate(() => sessionStorage.getItem('said'));
+    check(/Reload.* false$/.test(said), `before it started again: ${said}`);
     // Not for ever: a second time within a minute it waits for someone.
     await page.evaluate(() => { window.before = true; app.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); });
     await page.waitForTimeout(3600);
