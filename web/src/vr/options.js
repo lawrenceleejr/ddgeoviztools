@@ -41,9 +41,14 @@ function matte(size = 256) {
   return `url(${canvas.toDataURL()})`;
 }
 
+const KEYS = 'maia-keys'; // what someone who speaks to the page, or whose hand slips, can turn off
+
 export class Options {
+  keys = true; // the letters do something
+
   constructor(app) {
     this.app = app;
+    try { this.keys = localStorage.getItem(KEYS) !== 'off'; } catch { /* private window */ }
     this.root = $('options');
     this.root.style.setProperty('--glass', matte());
     this.root.style.setProperty('--move', `${MOVE}s ${CURVE}`);
@@ -68,6 +73,10 @@ export class Options {
     check('picture', 'Depth of field and glow', () => app.lensOn, (on) => app.setLens(on));
     check('picture', 'Full lighting', () => app.fine, (on) => app.setFine(on));
     check('picture', 'Light and dust in the air', () => app.studio.haze, (on) => app.setHaze(on));
+    check('keys', 'Keyboard shortcuts', () => this.keys, (on) => {
+      this.keys = on;
+      try { localStorage.setItem(KEYS, on ? '' : 'off'); } catch { /* private window */ }
+    });
     const all = (on) => app.choose(app.groups.map(() => on));
     $('all').onclick = () => all(true);
     $('none').onclick = () => all(false);
@@ -91,7 +100,7 @@ export class Options {
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || app.renderer.xr.isPresenting) return;
       if (e.key === 'Escape' && this.isOpen) this.toggle(false);
-      if (e.target.matches?.('textarea')) return;
+      if (!this.keys || e.target.matches?.('textarea')) return;
       if (e.key === 'o' && !document.documentElement.classList.contains('embed')) this.toggle();
       if (e.key === 'f') app.fullScreen();
       if (e.key === 'm') app.music.toggle();
@@ -164,7 +173,7 @@ export class Options {
     $('open').setAttribute('aria-expanded', on);
     $('copied').textContent = '';
     if (!on) $('bad').textContent = '';
-    (on ? $('close') : $('open')).focus({ preventScroll: true, focusVisible: false });
+    (on ? $('close') : $('open')).focus({ preventScroll: true, focusVisible: this.app.keyed });
   }
 
   /** The sheet, the row at the bottom and the detector go together. */

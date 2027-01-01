@@ -108,6 +108,11 @@ draw twice, 90 times a second.
   phone. The camera's view is offset so the detector sits in the middle of
   what is left. State lives in `App`; the headset panel and the options both
   only read it.
+- **Words over the picture** have a soft shade behind them without an edge, so that their contrast stays above 4.5:1 over
+  the calorimeters. They stand on the row at the bottom (`--foot`, its height as it is now). Labels are at least 11 px.
+- **By keyboard:** Tab goes to the view first. There the arrows turn it and plus and minus zoom; after a click they change
+  the event. When the page hides what the focus is on, `refocus()` moves it to the heading or button that comes next. The
+  letters can be turned off in the options.
 - **`?embed`** is the same page with everything but the detector, the mark, a
   link, a credit and *Full screen* taken away. It leaves the wheel and an upward
   swipe to the page around it, and stops drawing when scrolled out of view.
