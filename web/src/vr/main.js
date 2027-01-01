@@ -54,6 +54,7 @@ const OPEN = { wait: 0.3, time: 0.55, rest: 0.35 }; // s: closed, being cut open
 const THUMB = 150; // px that one finger moves to come 2.7 times closer
 const AWAKE = 1; // s for which it goes on drawing after anything has happened
 const DOZE = [0.08, 1]; // s from one drawing to the next when only the dust moves, and when nothing does
+const STEP = (5 * Math.PI) / 180; // rad that an arrow key turns the view
 const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
@@ -211,6 +212,7 @@ class App {
     this.tapping(canvas);
     this.inside.listen(canvas);
     this.pinching(canvas);
+    this.steering(canvas);
     addEventListener('pointerdown', () => { this.touched = true; }, { capture: true, once: true });
     for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'input']) addEventListener(type, () => { this.awake = AWAKE; }, { capture: true, passive: true });
     for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { this.keyed = type === 'keydown'; }, { capture: true, passive: true });
@@ -521,6 +523,27 @@ class App {
   asked = 0; // how often
   arrive = 1; // the share of that time until it is there, before it makes sure
   hunt = 0; // how much it does so, 0..1
+
+  /** The view by keyboard, for whoever has come to it with Tab. After a click on it the arrows still change the event. */
+  steering(canvas) {
+    canvas.addEventListener('focus', () => canvas.classList.toggle('steer', this.keyed));
+    canvas.addEventListener('blur', () => canvas.classList.remove('steer'));
+    canvas.addEventListener('keydown', (e) => {
+      if (!canvas.classList.contains('steer') || e.metaKey || e.ctrlKey || e.altKey || this.renderer.xr.isPresenting) return;
+      const turn = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      const closer = { '+': 1, '=': 1, '-': -1, _: -1 }[e.key];
+      if (!turn && !closer) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.hold();
+      if (closer) { this.zoom(0.15 * closer); return; }
+      const { orbit, camera } = this;
+      _s.setFromVector3(_v.copy(camera.position).sub(orbit.target));
+      _s.theta += turn[0] * STEP;
+      _s.phi = Math.min(orbit.maxPolarAngle, Math.max(orbit.minPolarAngle, _s.phi + turn[1] * STEP));
+      camera.position.setFromSpherical(_s.makeSafe()).add(orbit.target);
+    });
+  }
 
   /** Two fingers move the camera wherever they come down, on a button too. */
   pinching(canvas) {

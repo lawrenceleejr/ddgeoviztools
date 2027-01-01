@@ -2875,6 +2875,30 @@ const tests = {
     clean(page);
   },
 
+  async 'the view turns and zooms with the keyboard, for whoever comes to it with Tab'() {
+    const page = await open({ headset: false });
+    const state = () => page.evaluate(() => (app.orbit.update(0), { turn: (app.orbit.getAzimuthalAngle() * 180) / Math.PI, tilt: (app.orbit.getPolarAngle() * 180) / Math.PI, d: app.orbit.getDistance(), event: app.eventIndex, on: document.activeElement.id, frame: getComputedStyle(document.getElementById('gl')).outlineStyle }));
+    const press = async (...keys) => { const was = await state(); for (const k of keys) await page.keyboard.press(k); const is = await state(); return { turn: is.turn - was.turn, tilt: is.tilt - was.tilt, zoom: was.d / is.d, event: is.event - was.event }; };
+    await page.evaluate(() => { app.hold(); app.orbit.enableDamping = false; });
+    await page.keyboard.press('Tab');
+    const there = await state();
+    check(there.on === 'gl' && there.frame === 'solid', `Tab: ${JSON.stringify(there)}`);
+    const [right, up, closer, back] = [await press('ArrowRight', 'ArrowRight'), await press('ArrowUp'), await press('+', '='), await press('-', 'ArrowLeft', 'ArrowDown')];
+    near(right.turn, 10, 0.01, 'to the right'); near(up.tilt, -5, 0.01, 'up');
+    near(closer.zoom, Math.exp(0.3), 0.001, 'closer'); near(back.zoom, Math.exp(-0.15), 0.001, 'back'); near(back.turn, -5, 0.01, 'to the left'); near(back.tilt, 5, 0.01, 'down');
+    check([right, up, closer, back].every((r) => r.event === 0), 'an arrow changed the event, too');
+    check((await press('PageDown')).event === 1, 'the key of a remote');
+    // It stops at the top.
+    await press(...Array(40).fill('ArrowUp')); const top = await state();
+    check(top.tilt >= 0 && top.tilt < 0.1, `over the top: ${top.tilt}`);
+    // With the mouse nothing is framed, and the arrows are for the events.
+    await page.evaluate(() => document.activeElement.blur());
+    await page.mouse.click(400, 150);
+    const clicked = await press('ArrowRight');
+    check(clicked.event === 1 && Math.abs(clicked.turn) < 0.01 && (await state()).frame === 'none', `after a click: ${JSON.stringify(clicked)}`);
+    clean(page);
+  },
+
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
     const page = await open({ phone: true, query: '?lens' });
     const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far
