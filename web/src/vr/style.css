@@ -34,6 +34,10 @@ body::after {
 }
 @media (max-aspect-ratio: 1/1) { #tour::before, #run::before, #inside::before { right: -24px; background: rgba(10, 8, 6, 0.5); } }
 header > * { max-width: 60ch; }
+/* Until all is there, only the title and how far it is, where the buttons will be. */
+#gl, footer, .enter, .press { transition: opacity 0.3s, visibility 0.3s; }
+body:not([data-ready]) :is(#gl, footer, .enter, .press) { opacity: 0; visibility: hidden; }
+#status { position: absolute; line-height: 48px; }
 /* Only what can be pressed is in the way of a finger; everywhere else it takes hold of the camera. */
 #tour, #run, #inside { pointer-events: none; }
 header button, footer button, footer label, #tour button, #run button, #inside button { pointer-events: auto; }

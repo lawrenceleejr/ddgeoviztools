@@ -1929,6 +1929,33 @@ const tests = {
     await enter(page);
   },
 
+  async 'while it loads there is only the title and how far it is, and then nothing jumps'() {
+    for (const query of ['?nolens', '?nolens&embed', '?nolens&kiosk']) {
+      let go;
+      const held = new Promise((ok) => { go = ok; });
+      const context = await here.getStore().browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      here.getStore().contexts.push(context);
+      const page = await context.newPage();
+      await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.25 })); // as in open()
+      await page.route('**/detector.bin*', async (r) => { await held; await r.continue(); });
+      await page.goto(`${URL_}${query}`, { timeout: 45000 });
+      const look = () => page.evaluate(() => {
+        const at = (q) => Math.round(document.querySelector(q).getBoundingClientRect().top);
+        const seen = (q) => { const e = document.querySelector(q); const c = getComputedStyle(e); return c.visibility !== 'hidden' && c.opacity === '1' && e.getBoundingClientRect().height > 0; };
+        return { text: document.getElementById('status').textContent, status: at('#status'), explore: at('#explore'), title: at('h1'), seen: ['#gl', 'footer', '.enter', '.press'].map(seen).join() };
+      });
+      const before = await look();
+      go();
+      await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
+      await page.evaluate(() => { app.renderer.render = () => {}; }); // this is about the page, not about drawing in software
+      await page.waitForFunction(() => getComputedStyle(document.getElementById('gl')).opacity === '1');
+      const after = await look();
+      const small = query.includes('embed'); // it never has the controls
+      check(/^Loading/.test(before.text) && before.seen === 'false,false,false,false' && (small || Math.abs(before.status - before.explore) < 8), `${query} while loading: ${JSON.stringify(before)}`);
+      check(!after.text && after.seen === (small ? 'true,false,false,false' : query.includes('kiosk') ? 'true,true,false,false' : 'true,true,true,true') && after.title === before.title && (small || query.includes('kiosk') || after.explore === before.explore), `${query} then: ${JSON.stringify([before, after])}`);
+    }
+  },
+
   async 'a failed download is explained'() {
     const page = await open({ route: (p) => p.route('**/detector.bin*', (r) => r.fulfill({ status: 503 })) });
     check(await page.evaluate(() => /HTTP 503/.test(document.getElementById('error').textContent) && document.getElementById('vr').hidden), 'no message, or VR offered without a detector');
@@ -2671,6 +2698,7 @@ const tests = {
           await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); });
           return ['#event', '#source', '.cut', '#cutval', 'footer small a', 'footer small span', '#t-head', '#t-text', '#t-facts dt', '#t-facts dd', '#t-end', '#r-head', '#r-note', '#r-clock', '#i-head', '#i-text', '#i-end'].flatMap((q) => {
             const e = document.querySelector(q);
+            if (!e) return [];
             const g = document.createRange(); g.selectNodeContents(e);
             const color = getComputedStyle(e).color;
             return [...g.getClientRects()].filter((b) => b.width > 3 && b.height > 3).map((b) => [q, color, b.left, b.top, b.width, b.height]);
