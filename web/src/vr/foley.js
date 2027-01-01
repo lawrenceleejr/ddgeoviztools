@@ -79,6 +79,7 @@ export class Foley {
     this.lens = new Gear(this, { slow: 9, fast: 24, gain: 0.19, mesh: [[1690, 47, 0.6], [2530, 31, 0.4]], tooth: [[1830, 0.6, 620], [2970, 0.4, 900], [4710, 0.16, 1400]], rest: [[870, 0.7, 260], [1430, 0.35, 420]] });
     this.servo = new Gear(this, { slow: 8, fast: 19, gain: 0.2, mesh: [[930, 37, 0.6], [1510, 23, 0.4]], tooth: [[760, 0.6, 420], [1310, 0.45, 520], [2390, 0.25, 800]], rest: [[410, 0.8, 170], [690, 0.4, 260]] });
     this.tap = struck(ctx, [[620, 1, 170]]);
+    this.note = struck(ctx, [[1180, 0.55, 150], [1990, 0.3, 260], [590, 0.4, 110], [3350, 0.12, 700]]);
     this.before = 0;
   }
 
@@ -87,6 +88,9 @@ export class Foley {
     s.connect(new GainNode(this.ctx, { gain })).connect(this.out);
     s.start(t);
   }
+
+  /** There is something new to read. */
+  tick() { this.hit(this.note, this.ctx.currentTime + 0.005, 0.2, 1); }
 
   /** A collision: a drum's falling note, with the knock that starts it. */
   thud(t = this.ctx.currentTime + 0.005) {
@@ -121,28 +125,6 @@ export class Foley {
     this.load.hum.gain.setTargetAtTime(0.16 * p * p, t, 0.05);
     for (const [o, f] of this.load.notes) o.frequency.setTargetAtTime(f * (1 + 0.45 * p), t, 0.06);
     if (!p) { for (const [o] of this.load.notes) o.stop(t + 0.5); this.load = null; }
-  }
-
-  /** Wheels on rails and the air, for the coaster of the ride, 0..1: far below a hiss. */
-  rush(v) {
-    if (!v && !this.wind) return;
-    const { ctx } = this;
-    const t = ctx.currentTime;
-    if (!this.wind) {
-      const n = 2 * ctx.sampleRate;
-      const buffer = new AudioBuffer({ length: n, sampleRate: ctx.sampleRate });
-      const d = buffer.getChannelData(0);
-      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-      const noise = new AudioBufferSourceNode(ctx, { buffer, loop: true });
-      const air = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 120, Q: 0.3 });
-      const out = new GainNode(ctx, { gain: 0 });
-      noise.connect(air).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 700, Q: 0.3 })).connect(out).connect(this.out);
-      noise.start(t);
-      this.wind = { noise, air, out };
-    }
-    this.wind.out.gain.setTargetAtTime(0.5 * v, t, 0.08);
-    this.wind.air.frequency.setTargetAtTime(110 + 420 * v, t, 0.08);
-    if (!v) { this.wind.noise.stop(t + 0.6); this.wind = null; }
   }
 
   /** The machine during a physics run: a blip for each bunch, that is a square wave which is

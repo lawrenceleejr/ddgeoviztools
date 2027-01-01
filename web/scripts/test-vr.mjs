@@ -682,6 +682,21 @@ const tests = {
       await press('hide');
       return { after, hidden: !app.panel.visible, n: seen.length };
     });
+    // The whole detector goes and comes back with the parts that were chosen.
+    const whole = await page.evaluate(async () => {
+      app.place('life'); app.setCut(90); app.togglePanel(true); await t.frames();
+      const press = async (id) => { t.aim('right', id); await t.frames(); await t.tap('right', 'trigger'); };
+      const lit = () => app.detector.uniforms.uLit.value.map((x, i) => +(x * app.detector.uniforms.uShow.value[i] > 0)).join('');
+      const out = [];
+      await press('all'); out.push(lit());
+      await press('g7'); out.push(lit());
+      if (!app.showLabels) await press('labels');
+      await press('whole'); out.push(lit(), app.labels.visible);
+      await press('whole'); out.push(lit(), app.labels.visible);
+      await press('whole'); await press('g7'); out.push(lit());
+      return out.join();
+    });
+    check(whole === '111111111,111111101,000000000,false,111111101,true,111111111', `the whole detector: ${whole}`);
     check(r.after.shown === Array(9).fill(false).join(), `parts: ${r.after.shown}`);
     check(!r.after.ev && !r.after.lab && r.after.cut === 180 && r.after.scale === 'table' && r.after.i === 0, JSON.stringify(r.after));
     check(r.hidden, 'panel did not hide');
@@ -1561,28 +1576,27 @@ const tests = {
       const step = ride.step.bind(ride);
       ride.step = () => {};
       const veil = app.inside.immerse.veil;
-      const said = new Set(); const events = new Set(); const words = new Set(); const read = { [car.told]: ride.t - ride.line.parts[0].from };
-      let [fast, turned, inside, ran, open, jumps, dive, sway, near, size] = [0, 0, 0, 0, 0, 0, 0, 0, 9, 1];
+      const said = new Set(); const events = new Set(); const words = new Set(); let still; const read = { [car.told]: ride.t - ride.line.parts[0].from };
+      let [fast, turned, inside, ran, open, jumps, size, rate] = [0, 0, 0, 0, 0, 0, 1, 0]; // rate: how fast it grows, 1/s
       const dt = 1 / 30;
+      let clicks = 0;
+      app.music.foley = { ...app.music.foley, tick: () => { clicks++; } , thud() {}, strain() {}, move() {}, hum() {}, out: app.music.foley?.out };
       while (!ride.over) {
         const [at, yaw, dark] = [app.rig.position.clone(), app.rig.rotation.y, veil.material.opacity];
         step(dt);
         if (ride.over) break;
-        said.add(ride.line?.id); words.add(ride.car.told); read[ride.car.told] = (read[ride.car.told] ?? 0) + dt;
+        said.add(ride.line?.id); words.add(ride.car.told);  read[ride.car.told] = (read[ride.car.told] ?? 0) + dt;
         const d = app.rig.position.distanceTo(at);
         if (app.panel.visible) out.menu = true;
-        if (ride.scene?.coaster) {
-          size = app.world.matrix.elements[0];
-          dive += ride.t > ride.scene.lines[0].read ? dt : 0;
-          near = Math.min(near, eye().length() / size);
-          if (veil.material.opacity < 0.9) sway = Math.max(sway, Math.abs(app.rig.rotation.y - yaw) / dt);
-        } else if (dark < 0.9 && veil.material.opacity < 0.9) { fast = Math.max(fast, d / dt); turned += Math.abs(app.rig.rotation.y - yaw); } else if (d > 0.1) jumps++;
+        const now = app.inside.immerse.on ? size : app.world.matrix.elements[0];
+        if (now > size) { rate = Math.max(rate, Math.log(now / size) / dt); size = now; still = app.events[app.eventIndex].view; }
+        if (dark < 0.9 && veil.material.opacity < 0.9) { fast = Math.max(fast, d / dt); turned += Math.abs(app.rig.rotation.y - yaw); } else if (d > 0.1) jumps++;
         if (app.inside.immerse.on) inside += dt;
         if (app.run.playing) ran += dt;
         if (app.showEvent && !app.run.on && !app.inside.immerse.on) events.add(app.eventIndex);
         if (ride.line?.id === 'onion') open = app.cut;
       }
-      Object.assign(out, { said: said.size, events: [...events].join(), fast, turned, inside, ran, open, jumps, words: words.size, hasty: Object.entries(read).filter(([s, t]) => t < 0.33 * s.split(' ').length + 0.5).map(([s]) => s).join(), dive, sway, near, size, t: ride.t });
+      Object.assign(out, { said: said.size, events: [...events].join(), fast, turned, inside, ran, open, jumps, words: words.size, hasty: Object.entries(read).filter(([s, t]) => t < 0.33 * s.split(' ').length + 0.5).map(([s]) => s).join(), size, rate, clicks, zoomed: still?.event?.title ?? still?.constructor.name, t: ride.t });
       // Then it is theirs. The menu waits for the controllers.
       ride.step = step;
       await t.frames(3);
@@ -1602,14 +1616,14 @@ const tests = {
     });
     check(r.seen === 'false,false,true,true,false,false' && r.alone && r.kept && !r.menu, `it does not go by itself: ${JSON.stringify(r)}`);
     near(r.child[0], 3.3, 0.02, 'the eyes of a child'); near(r.child[1], 2.2, 0.02, 'the platform under its feet');
-    check(r.said === lines.length && r.events === '0,4' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.aside && r.along, `something is missing: ${JSON.stringify(r)}`);
-    check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.dive > 7 && r.dive < 10 && r.sway < 0.6 && r.near < 0.4 && r.size > 10, `no comfortable ride: ${JSON.stringify(r)}`);
+    check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.aside && r.along, `something is missing: ${JSON.stringify(r)}`);
+    check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.size > 20 && r.rate < 0.9, `no comfortable ride: ${JSON.stringify(r)}`);
     check(r.theirs && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.exit());
     await page.waitForFunction(() => !app.renderer.xr.isPresenting);
     await page.waitForFunction(() => app.kiosk.phase === 'tour');
-    const left = await page.evaluate(() => [app.ride.on, app.ride.car.visible, app.inside.immerse.veil.visible, app.ride.track.visible, app.studio.floor.scale.x, app.inside.quanta.rate].join());
-    check(left === 'false,false,false,false,1,1', `left behind: ${left}`);
+    const left = await page.evaluate(() => [app.ride.on, app.ride.car.visible, app.inside.immerse.veil.visible, app.studio.floor.scale.x, app.inside.quanta.rate].join());
+    check(left === 'false,false,false,1,1', `left behind: ${left}`);
     clean(page);
   },
 

@@ -58,7 +58,7 @@ export class Options {
       $(where).append(el('label', {}, box, label));
       this.checks.push([box, get]);
     };
-    app.groups.forEach((g, i) => check('parts', g.label, () => app.shown[i], () => app.toggleGroup(i), `rgb(${g.rgb})`));
+    app.groups.forEach((g, i) => check('parts', g.label, () => app.sees(i), () => app.toggleGroup(i), `rgb(${g.rgb})`));
     check('parts', 'Accelerator', () => app.showLattice, () => app.toggleLattice(), 'rgb(116, 128, 146)');
     check('parts', 'Event', () => app.showEvent, () => app.toggleEvent(), '#edd2a4');
     check('names', 'Detector labels', () => app.showLabels, () => app.toggleLabels());
@@ -68,7 +68,7 @@ export class Options {
     check('picture', 'Depth of field and glow', () => app.lensOn, (on) => app.setLens(on));
     check('picture', 'Full lighting', () => app.fine, (on) => app.setFine(on));
     check('picture', 'Light and dust in the air', () => app.studio.haze, (on) => app.setHaze(on));
-    const all = (on) => app.groups.forEach((_, i) => { if (app.shown[i] !== on) app.toggleGroup(i); });
+    const all = (on) => app.choose(app.groups.map(() => on));
     $('all').onclick = () => all(true);
     $('none').onclick = () => all(false);
     $('views').append(...Object.entries(VIEWS).map(([name, at]) => el('button', { textContent: name, onclick: () => app.view(at) })));

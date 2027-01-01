@@ -13,7 +13,7 @@ import { SEEN, often } from './run.js';
 
 const TOTAL = STOPS.length;
 const W = 560;
-const H = 744;
+const H = 790;
 const L = 36; // margin
 const ROUND = 34; // corners of the panel
 const FOOT = H - 54; // where the words of the last row of buttons stand
@@ -242,18 +242,20 @@ export class Panel extends Group {
     c.restore();
     rule(368);
 
+    button('whole', 'Show detector', L, 410, () => app.toggleDetector(), { on: app.showDetector, w: 212, swatch: INK });
+    button('all', 'Select all', L + 250, 410, () => app.choose(app.groups.map(() => true)), { box: true, w: 124, on: !app.groups.every((_, i) => app.sees(i)) });
     const items = [
-      ...app.groups.map((g, i) => [`g${i}`, g.label, app.shown[i], () => app.toggleGroup(i), `rgb(${g.rgb})`]),
+      ...app.groups.map((g, i) => [`g${i}`, g.label, app.sees(i), () => app.toggleGroup(i), `rgb(${g.rgb})`]),
       ['lattice', 'Accelerator', app.showLattice, () => app.toggleLattice(), 'rgb(116, 128, 146)'],
       ['event', 'Event', app.showEvent, () => app.toggleEvent(), COLORS.hit],
       ['labels', 'Detector labels', app.showLabels, () => app.toggleLabels(), INK],
     ];
     const rows = Math.ceil(items.length / 2);
     items.forEach(([id, s, on, run, color], i) => {
-      button(id, s, L + Math.floor(i / rows) * 250, 410 + (i % rows) * 42, run, { on, w: 212, swatch: color });
+      button(id, s, L + Math.floor(i / rows) * 250, 456 + (i % rows) * 42, run, { on, w: 212, swatch: color });
     });
 
-    if (app.logo) c.drawImage(app.logo, W - L - 44, 570, 44, 54);
+    if (app.logo) c.drawImage(app.logo, W - L - 44, 616, 44, 54);
 
     this.foot(text, button, rule);
     this.finish();

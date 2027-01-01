@@ -605,8 +605,9 @@ In kiosk mode the reset button, and the R key, start the show over.
 controller. Press the VR icon once when you set it up. From then on it starts by itself, about two seconds after
 someone puts the headset on, and takes about four minutes. The visitor stands or sits on a
 platform with a rail, in front of the detector, which opens and shows its layers, and then floats
-into it. They see a collision, go down a short roller coaster into the next one while they
-shrink, watch it smaller than an atom, and come back to a physics run. Captions explain it
+into it. They see two collisions. The second makes a Higgs boson, and once it stands still the view
+goes straight into the middle of it, until it is smaller than an atom and becomes its Feynman diagram.
+Then they come back to a physics run. Captions explain it
 in simple words, and come along when the visitor looks around. During the ride controllers do nothing and there is
 no menu. After it they can look around, and explore with the controllers if they pick them up. It
 starts again for the next person, or when nobody has pressed anything for 90 seconds.

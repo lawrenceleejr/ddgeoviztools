@@ -132,7 +132,7 @@ export class Tour {
     this.on = true;
     this.i = 0;
     this.jump = true;
-    this.now = app.groups.map((_, i) => [0, app.shown[i] ? 1 : 0]);
+    this.now = app.groups.map((_, i) => [0, app.sees(i) ? 1 : 0]);
     app.setCut(90);
     app.showEvent = false;
     app.showCurrent();
@@ -145,7 +145,7 @@ export class Tour {
     const { app, saved } = this;
     if (!this.on) return;
     this.on = this.playing = false;
-    app.groups.forEach((_, i) => app.detector.setVisible(i, app.shown[i]));
+    app.groups.forEach((_, i) => app.detector.setVisible(i, app.sees(i)));
     app.shadow.stale = true;
     app.showEvent = saved.event;
     app.setCut(saved.cut);
