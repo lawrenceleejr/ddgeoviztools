@@ -593,7 +593,7 @@ export class Ride {
     if (leg) this.near = k;
     // On a screen one sees less to the sides, and so stays farther back.
     const { seat, flat } = this;
-    const [from, to] = [flat ? seat.far(0.72, 1.2) : 1, flat ? seat.far(0.5) : 1];
+    const [from, to] = [flat ? seat.far(0.72, 1.2) : 1, flat ? seat.far(0.58) : 1];
     let { at } = scene;
     if (this.ar && leg) { // for a child, or someone who sits, it stands a little higher, and not so deep in the floor
       const [x, y, z] = ROOM.at;
