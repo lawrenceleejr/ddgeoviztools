@@ -194,7 +194,7 @@ export class Ride {
     const line = scene.lines.findLast((l) => t >= l.t);
     if (line !== this.line) this.say(line);
     this.move();
-    this.car.tell(line.parts.findLast((p) => t >= p.from), t, scene.coaster ? line.read + 0.6 : scene.until - scene.fade);
+    this.car.tell(line.parts.findLast((p) => t >= p.from) ?? line.parts[0], t, scene.coaster ? line.read + 0.6 : scene.until - scene.fade);
     this.car.follow(app.headYaw(), dt);
     if (this.due && t >= this.due) this.opening();
     // The parts that a line is about are bright, and the others are not.
