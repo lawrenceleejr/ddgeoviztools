@@ -16,7 +16,7 @@ const DARK = 1.5; // s before it starts
 const FADE = 0.8; // s to go dark, and again to see
 const [GLANCE, WORD] = [0.8, 0.36]; // s to find a caption, and for each word of it: the pace of a child
 const CUT = 90; // degrees
-const OPENING = 0.7; // s: the pieces go one by one, so fast that it is one movement
+const OPENING = 0.35; // s: the pieces go one by one, so fast that it is one movement
 
 const SILICON = ['beampipe', 'vertex', 'inner', 'outer'];
 const all = null;
@@ -48,7 +48,7 @@ const SCENES = [
   },
   {
     at: [5.0, 3.1, 3.25], look: [0, 0, 0], run: true, cut: CUT,
-    lines: [['many', { rest: 1.2 }], ['search', { rest: 1 }], ['plan', { rest: 1.2 }], ['yours', { rest: 0.6 }]],
+    lines: [['many', { rest: 1.2 }], ['search', { rest: 1 }], ['muon', { rest: 1 }], ['pairs', { rest: 1 }], ['plan', { rest: 1.2 }], ['yours', { rest: 0.6 }]],
   },
 ];
 

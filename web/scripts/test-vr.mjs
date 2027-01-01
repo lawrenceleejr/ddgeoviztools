@@ -867,7 +867,7 @@ const tests = {
       }
       await press('play');
       const paused = !app.tour.playing;
-      await press('back'); await press('on'); await press('on'); // the collision, at full size
+      await press('back'); await press('on'); await press('on'); await press('on'); // the last one, with a collision, at full size
       app.stepEvent(1); // nothing comes after it
       const last = { i: app.tour.i, s: t.world().s, event: app.events[app.eventIndex].view.visible };
       await press('end');
@@ -888,7 +888,7 @@ const tests = {
       check(o.away - o.size > 1, `too close: ${JSON.stringify(o)}`);
     });
     check(r.low.every((d) => Math.abs(d - 0.305) < 0.01), `below the eyes: ${r.low}`);
-    check(r.paused && r.last.i === 10 && r.last.event && !r.on && r.whole, JSON.stringify(r));
+    check(r.paused && r.last.i === 11 && r.last.event && !r.on && r.whole, JSON.stringify(r));
     near(r.last.s, 1, 1e-3, 'scale at the last stop');
     near(r.s, 1, 1e-3, 'scale afterwards');
     clean(page);
@@ -1290,6 +1290,50 @@ const tests = {
         return out.join(' ');
       });
       check(swap === 'false,false,true false,false,true true,false,true true,false,true false,false,false false,false,false', `${id}: ${swap}`);
+      clean(page);
+    }
+  },
+
+  async 'a controller held up in front of the face tells what its buttons do'() {
+    for (const id of ['vr', 'ar']) {
+      const page = await open({ full: !!shots && id === 'vr' });
+      await enter(page, id);
+      await page.waitForFunction(() => app.input.hands.every((h) => h.real.model));
+      const r = await page.evaluate(async () => {
+        const { left, right } = xrd.controllers;
+        xrd.position.set(0, 1.6, 0);
+        const tips = app.input.hands.map((h) => h.tips);
+        const wait = async (f) => { for (let i = 0; i < 200 && !f(); i++) await t.frames(1); return f(); };
+        const now = () => tips.map((p) => p.visible).join();
+        const put = (dx, y, z) => { left.position.set(-dx, y, z); right.position.set(dx, y, z); };
+        const out = {};
+        put(0.2, 1.05, -0.35); await t.frames(5); // at work
+        await new Promise((ok) => setTimeout(ok, 500)); out.low = now();
+        put(0.1, 1.5, -0.33); await wait(() => tips.every((p) => p.show === 1)); out.up = now();
+        out.words = tips.map((p) => p.words.join('|'));
+        // The words are on the outer side of each, in rows that keep clear of each other, and the lines start at the buttons.
+        out.rows = tips.map((p) => {
+          const { position: q, aLook } = p.geometry.attributes;
+          const rows = [];
+          for (let v = 0; v < q.count; v += 16) {
+            const text = [12, 13, 14, 15].map((k) => [q.getX(v + k), q.getY(v + k)]);
+            rows.push({ x: text.map((c) => c[0]), y: text.reduce((a, c) => a + c[1], 0) / 4, spot: [q.getX(v), q.getY(v), q.getZ(v)], kind: aLook.getZ(v + 12) });
+          }
+          const c = p.out < 0 ? left.position.x : right.position.x;
+          const near = Math.max(...rows.map(({ spot }) => Math.hypot(spot[0] - c, spot[1] - 1.5, spot[2] + 0.33)));
+          return { outer: rows.every((w) => w.kind === 0 && w.x.every((x) => (x - c) * p.out > 0.04)), apart: Math.min(...rows.slice(1).map((w, i) => rows[i].y - w.y)), near };
+        });
+        app.togglePanel(false); await t.frames(3); out.menu = tips[0].words[4];
+        right.updateButtonValue('squeeze', 1); await wait(() => !tips[1].visible); out.held = now();
+        right.updateButtonValue('squeeze', 0);
+        put(0.2, 1.05, -0.35); await wait(() => !tips[0].visible && !tips[1].visible); out.down = now();
+        put(0.1, 1.5, -0.33); await wait(() => tips.every((p) => p.show === 1));
+        return out;
+      });
+      if (shots) await page.screenshot({ path: `${shots}/tips-${id}.png` });
+      check(r.low === 'false,false' && r.up === 'true,true' && r.held === 'true,false' && r.down === 'false,false', `${id}: ${JSON.stringify(r)}`);
+      check(/Walk\|Into the collision\|Hide the menu$/.test(r.words[0]) && r.menu === 'Show the menu' && (id === 'vr' ? /Look around.*\|Next event\|Previous event$/ : /Turn the detector.*\|Next event\|Previous event$/).test(r.words[1]), `${id}: ${r.words}`);
+      check(r.rows.every((w) => w.outer && w.apart > 0.015 && w.near < 0.12), `${id}: ${JSON.stringify(r.rows)}`);
       clean(page);
     }
   },

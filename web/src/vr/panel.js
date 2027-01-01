@@ -271,7 +271,10 @@ export class Panel extends Group {
     this.credit(text);
   }
 
-  credit(text) { text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 17, { size: 11, color: DIM, align: 'right' }); }
+  credit(text) {
+    if (this.app.input?.hands.some((h) => h.real.visible)) text('Hold up a controller to see its buttons', L, H - 17, { size: 13, color: DIM });
+    text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 17, { size: 11, color: DIM, align: 'right' });
+  }
 
   finish() {
     this.tex.needsUpdate = true;
