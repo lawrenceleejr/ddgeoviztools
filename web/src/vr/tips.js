@@ -10,7 +10,7 @@ const STEP = 0.0235; // m from row to row
 const ASIDE = 0.085; // m from the middle of the controller to the words
 const BEND = 0.02; // m, the level end of a line
 const NEAR = [0.5, 0.62]; // m from the eyes: closer than this they come, farther than that they go
-const AIM = [0.5, 0.72]; // rad from where one looks
+const AIM = [0.72, 0.92]; // rad from where one looks
 const LOW = [0.24, 0.34]; // m under the eyes: hands that rest or work are lower
 const WAIT = 0.3; // s
 
@@ -20,11 +20,10 @@ const BUTTON = { left: ['x_button', 'y_button'], right: ['a_button', 'b_button']
 /** What each of them does now, in the order of PARTS. */
 function says(side, app) {
   const micro = app.inside.immerse.on;
-  const what = micro ? 'diagram' : 'detector';
-  const grab = [`Press · hold to move the ${what}`, `Grab the ${what} · both hands resize`];
+  const grab = ['Press · hold to drag', 'Grab · both to resize'];
   if (side === 'left') return [...grab, 'Walk', micro ? 'Back to the detector' : 'Into the collision', app.panel.visible ? 'Hide the menu' : 'Show the menu'];
   const [next, last] = app.tour.on ? ['Next stop', 'Previous stop'] : app.run.on ? ['Next collision', 'Previous collision'] : ['Next event', 'Previous event'];
-  return [...grab, app.roomy ? `Turn the ${what} · up and down` : 'Look around · up and down', next, last];
+  return [...grab, app.roomy ? `Turn the ${micro ? 'diagram' : 'detector'}` : 'Look around · rise', next, last];
 }
 
 export class Tips extends Mesh {

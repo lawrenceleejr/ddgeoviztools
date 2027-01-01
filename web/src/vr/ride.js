@@ -28,8 +28,8 @@ const ZOOM = 6.5; // s, into the middle of a collision that has happened
 const DEEP = 24; // times larger everything is at the end of it: 5.6 m from the middle become 23 cm
 
 // Where the eyes are, m, and where they look; then line by line: `rest` s of quiet after it, `to`
-// where they get to, `lit` the parts it is about, `event` the collision at its end, `count` s
-// for each of its words, `zoom` into it after the line.
+// where they get to, `lit` the parts it is about, `event` the collision at its end, `wait` s
+// after it is read, `point` at the middle until then, `zoom` into it after the line.
 const SCENES = [
   {
     at: [9.8, 3.3, 6.4], look: [0, 0, 0], cut: 0, fade: 0.5,
@@ -37,7 +37,7 @@ const SCENES = [
       ['hello', { rest: 1 }], ['big', { rest: 0.9 }], ['beams', { rest: 0.9, beam: true }], ['open', { rest: OPENING + 1.3, opens: true, beam: false }], ['onion', { rest: 0.5 }],
       ['tracker', { rest: 0.8, lit: SILICON }], ['magnet', { rest: 0.8, lit: ['solenoid'] }], ['catch', { rest: 0.8, lit: ['ecal', 'hcal'] }], ['muons', { rest: 0.9, lit: ['yoke'] }],
       ['float', { rest: 7.5, lit: all, to: [4.1, 2.7, 2.68] }],
-      ['watch', { rest: 0.5 }], ['count', { rest: 3.2, event: 0, count: 1 }], ['crash', { rest: 1 }], ['another', { rest: 4, event: 2 }], ['zoom', { rest: ZOOM, zoom: true }],
+      ['watch', { rest: 3.2, event: 0, point: true, wait: 1 }], ['crash', { rest: 1 }], ['another', { rest: 4, event: 2 }], ['zoom', { rest: ZOOM, zoom: true }],
     ],
   },
   {
@@ -61,10 +61,10 @@ const travel = (t, time, soft = 2.5) => {
 };
 
 /** A line in captions that fit. Short sentences share one: nobody can read a word and look at the same time. */
-const captions = (text, apart) => {
+const captions = (text) => {
   const parts = [];
   for (const s of text.match(/[^.!?]+[.!?]+/g).map((p) => p.trim())) {
-    if (!apart && parts.length && `${parts.at(-1)} ${s}`.length < 62) parts[parts.length - 1] += ` ${s}`; else parts.push(s);
+    if (parts.length && `${parts.at(-1)} ${s}`.length < 62) parts[parts.length - 1] += ` ${s}`; else parts.push(s);
   }
   return parts;
 };
@@ -77,7 +77,8 @@ export const PLAN = (() => {
     const from = t;
     const lines = scene.lines.map(([id, o], i) => {
       let read = i ? t : t + 0.5; // when one can see again
-      const parts = captions(words[id].text, o.count).map((text) => { const from = read; read += o.count ?? GLANCE + WORD * text.split(' ').length; return { text, from }; });
+      const parts = captions(words[id].text).map((text) => { const from = read; read += GLANCE + WORD * text.split(' ').length; return { text, from }; });
+      read += o.wait ?? 0;
       const line = { id, parts, ...o, t, read, first: i === 0 };
       t = read + o.rest;
       return line;
@@ -106,7 +107,9 @@ export class Ride {
     this.car = new Car();
     this.car.visible = false;
     app.rig.add(this.car);
-    app.renderer.compile(this.car, app.camera, app.scene); // nothing may hitch later
+    this.arrow = new Arrow();
+    app.rig.add(this.arrow);
+    for (const it of [this.car, this.arrow]) app.renderer.compile(it, app.camera, app.scene); // nothing may hitch later
   }
 
   start() {
@@ -167,6 +170,7 @@ export class Ride {
     this.car.tell(part, t, line.zoom ? line.read + 0.6 : scene.until - scene.fade);
     if (part !== this.part && t >= part.from) { this.part = part; app.music.foley?.tick(); } // there is something to read
     this.race(line, dt);
+    this.arrow.step(dt, app, line.point && t >= line.parts.at(-1).from && t < line.read - 0.4);
     this.car.follow(app.headYaw(), dt);
     if (this.due && t >= this.due) this.opening();
     // The parts that a line is about are bright, and the others are not.
@@ -241,7 +245,7 @@ export class Ride {
     app.run.end();
     app.showEvent = false;
     app.showCurrent();
-    this.beam = false;
+    this.beam = this.arrow.visible = false;
     this.grow(1);
     this.due = 0;
   }
@@ -309,11 +313,11 @@ export class Ride {
 const ROUND = 0.85; // m, the radius of the platform
 const RING = 0.82; // m, of the handrail around it
 
-const _v = new Vector3();
+const [_v, _a, _b, _c] = Array.from({ length: 4 }, () => new Vector3());
 const _m = new Matrix4();
 
 // Dark metal in the light of the same room as the detector. What kind of surface it is comes with
-// the vertices: 0 plain, 1 the floor, turned on a lathe and 2 the handrail.
+// the vertices: 0 plain, 1 the floor, turned on a lathe 2 the handrail, and 3 the arrow.
 const METAL = new ShaderMaterial({
   uniforms: { ...light, uRail: { value: 1 }, uPulse: { value: new Vector2() } },
   vertexShader: /* glsl */ `
@@ -347,6 +351,7 @@ void main() {
   vec3 albedo = vec3(0.066, 0.068, 0.074);
   float rough = 0.38;
   vec3 glow = vec3(0.0);
+  if (vKind > 2.5) { albedo = vec3(0.95, 0.60, 0.26); rough = 0.3; glow = albedo * 0.16; }
   vec3 c;
   if (vKind > 1.5) {
     // Marks as on the ring of a lens: every 3 degrees, longer every 15, which is a sector of the detector.
@@ -390,6 +395,49 @@ const SIZE = 46; // px, of the type
 const FAR = 2.1; // m, the words from the eyes
 const WIDE = 2; // m
 const ASIDE = 0.45; // rad that one can look away from the words before they come along
+
+const [AWAY, OVER] = [1.9, 0.17]; // m from the eyes, and rad that its point stays from what it points at
+
+/** An arrow in front of whoever rides, to the collision point. For someone who looks at it, it hangs over it
+ *  and points in. For someone who looks elsewhere it is on that side, and leads the way. */
+class Arrow extends Group {
+  constructor() {
+    super();
+    const g = new LatheGeometry([[0, 0.3], [0.004, 0.298], [0.044, 0.222], [0.046, 0.215], [0.041, 0.211], [0.0165, 0.21], [0.0165, 0.006], [0.0135, 0.001], [0, 0]].reverse().map(([r, y]) => new Vector2(r, y - 0.3)), 40);
+    const n = g.attributes.position.count;
+    g.setAttribute('aKind', new BufferAttribute(new Float32Array(n).fill(3), 1));
+    g.setAttribute('aUp', new BufferAttribute(new Float32Array(n), 1));
+    const mesh = new Mesh(g, METAL);
+    mesh.frustumCulled = false;
+    this.add(mesh);
+    this.visible = false;
+    this.k = this.t = 0;
+    this.from = new Vector3(); // the direction it is in, seen from the eyes
+  }
+
+  step(dt, app, on) {
+    const { head, headQuat, rig, calm } = app;
+    this.k = Math.min(1, Math.max(0, this.k + (on ? dt : -dt) * 4));
+    const was = this.visible;
+    this.visible = this.k > 0;
+    if (!this.visible) return;
+    this.t = was ? this.t + dt : 0;
+    const to = _v.setFromMatrixPosition(app.world.matrix).applyMatrix4(_m.copy(rig.matrixWorld).invert()).sub(head).normalize();
+    const gaze = _a.set(0, 0, -1).applyQuaternion(headQuat);
+    const off = gaze.angleTo(to);
+    // Sideways from the middle, as seen from the eyes: up, or towards where they look.
+    const aside = _b.set(0, 1, 0).lerp(gaze, smooth((off - 0.3) / 0.3));
+    aside.addScaledVector(to, -aside.dot(to)).normalize();
+    const far = Math.max(OVER, off - 0.25) + (calm.matches ? 0 : 0.025 * (1 - Math.cos(this.t * 5.5)));
+    _c.copy(to).multiplyScalar(Math.cos(far)).addScaledVector(aside, Math.sin(far));
+    if (was) this.from.lerp(_c, 1 - Math.exp(-dt * 7)).normalize(); else this.from.copy(_c);
+    this.position.copy(head).addScaledVector(this.from, AWAY);
+    // Along the way to the middle, and a little into the depth.
+    const way = _a.copy(to).addScaledVector(this.from, -to.dot(this.from)).normalize().addScaledVector(this.from, 0.45).normalize();
+    this.quaternion.setFromUnitVectors(_b.set(0, 1, 0), way);
+    this.scale.setScalar(smooth(this.k));
+  }
+}
 
 /** The platform, the rail around it, and the words, which stand still in front of whoever rides. */
 class Car extends Group {
