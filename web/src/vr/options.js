@@ -74,6 +74,7 @@ export class Options {
     $('views').append(...Object.entries(VIEWS).map(([name, at]) => el('button', { textContent: name, onclick: () => app.view(at) })));
     $('views').append(el('button', { textContent: 'Inside the collision', onclick: () => app.inside.enter() }));
     $('replay').onclick = () => { app.run.end(); app.showCurrent(); };
+    $('examples').onclick = () => app.backToExamples();
     $('r-graph').onclick = () => { this.toggle(true); this.root.querySelector('.scroll').scrollTop = 0; };
 
     const page = new URL('./', location.href).href;
@@ -162,16 +163,18 @@ export class Options {
     if (fresh && !calm.matches) requestAnimationFrame(() => requestAnimationFrame(() => this.move(time))); else this.move(time);
     $('open').setAttribute('aria-expanded', on);
     $('copied').textContent = '';
+    if (!on) $('bad').textContent = '';
     (on ? $('close') : $('open')).focus({ preventScroll: true, focusVisible: false });
   }
 
   /** The sheet, the row at the bottom and the detector go together. */
   move(time) {
     this.root.style.setProperty('--move', `${time}s ${CURVE}`);
-    const row = [...document.querySelector('footer').children];
+    const row = [...document.querySelector('footer').children, $('run'), $('inside')];
     const from = row.map((e) => e.getBoundingClientRect());
     this.root.classList.toggle('up', this.isOpen);
     document.body.classList.toggle('options', this.isOpen);
+    this.app.foot();
     this.app.makeRoom(time);
     if (calm.matches) return;
     for (const a of this.gliding) a.cancel();
@@ -203,6 +206,7 @@ export class Options {
     for (const b of $('cuts').children) b.setAttribute('aria-pressed', Number(b.value) === app.cut);
     if (this.listed !== app.events) {
       this.listed = app.events;
+      $('examples').hidden = app.events === app.examples || !app.examples.length;
       $('events').replaceChildren(...app.events.map((e, i) => el('tr', {},
         el('td', {}, el('button', { textContent: e.view.event.title || e.name, onclick: () => { app.run.end(); app.stepEvent(i - app.eventIndex); } })),
         el('td', { textContent: e.view.event.tracks }),

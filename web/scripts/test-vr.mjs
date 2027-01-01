@@ -1835,6 +1835,28 @@ const tests = {
     clean(page);
   },
 
+  async 'a kiosk on a large screen has larger words, upright or not'() {
+    const page = await open({ headset: false, query: '?nolens&kiosk' });
+    for (const [width, height, least] of [[1920, 1080, 19], [1080, 1920, 22], [3840, 2160, 38], [1280, 800, 16], [844, 390, 13]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      const r = await page.evaluate(() => {
+        const box = (q) => document.querySelector(q).getBoundingClientRect();
+        const inside = (b) => b.width > 0 && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
+        app.kiosk.show();
+        const e = document.getElementById('t-text');
+        const out = { size: parseFloat(getComputedStyle(e).fontSize) * (e.currentCSSZoom ?? 1), tour: inside(box('#tour')) && box('#tour').bottom <= box('footer').top };
+        app.kiosk.go('run');
+        out.run = inside(box('#run')) && box('#run').bottom <= box('footer').top;
+        app.kiosk.go('ask');
+        out.ask = [inside(box('#invite')), box('#invite').bottom < box('footer').top, box('#invite').top > innerHeight / 2].join();
+        return out;
+      });
+      check(r.size >= least && r.size <= 42 && r.tour && r.run && r.ask === 'true,true,true', `${width} × ${height}: ${JSON.stringify(r)}`);
+    }
+    clean(page);
+  },
+
   async 'kiosk in a headset: the show, the controllers picked up, and the next head'() {
     const page = await open({ query: '?nolens&kiosk' });
     check(await page.evaluate(() => app.kiosk.way === 'enter'), 'the page does not ask to enter VR');
@@ -2113,6 +2135,9 @@ const tests = {
       }
       await page.mouse.move(600, 400);
       check(await page.evaluate(() => !document.getElementById('mode').textContent), 'the label stays');
+      // Only these signs are ever dim: what a button shows when it is off is as bright as the rest.
+      const dim = await page.evaluate(() => [...document.querySelectorAll('.off')].filter((e) => getComputedStyle(e).opacity !== '1').map((e) => e.id || e.closest('[id]').id).join());
+      check(dim === (headset ? '' : 'ar,vr'), `dim: ${dim}`);
       clean(page);
     }
   },
@@ -2387,8 +2412,10 @@ const tests = {
     check(await page.evaluate(() => app.events.length === 9 && document.body.dataset.ready === 'true'), 'one missing sample stopped the page');
     const file = (name, text) => ({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
     await page.setInputFiles('#file', [file('broken.json', '{'), file('other.json', '{"a":1}'), file('run.root', 'root')]);
-    await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event.*run.root: ROOT files have to be converted/.test(document.getElementById('error').textContent));
+    await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event.*run.root: ROOT files have to be converted/.test(document.getElementById('bad').textContent));
     check(await page.evaluate(() => app.events.length === 9), 'bad files replaced the events');
+    // The words are beside the button for files, and gone with the sheet.
+    check(await page.evaluate(() => { const shown = app.options.isOpen && !document.getElementById('error').textContent && document.getElementById('examples').hidden; app.options.toggle(false); return shown && !document.getElementById('bad').textContent; }), 'where the error is');
     const example = await page.evaluate(async () => (await fetch(document.querySelector('.about a[download]').href)).json());
     check(example.tracks.length && example.calo_hits.length, 'no example event');
     const messy = { event_number: 7, tracks: [{ points: [[0, 0, 0]] }, null, { points: [[0, 0, 0], [0, 'x', 0], [0, 900, 0]], charge: 1 }, { points: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }], calo_hits: [{ position: [0, 2000, 0], energy_gev: 1 }, { position: null }, { position: [1, 2, 3], energy_gev: -1 }] };
@@ -2396,6 +2423,23 @@ const tests = {
     await page.waitForFunction(() => app.eventName === 'messy.json');
     const r = await page.evaluate(() => ({ t: app.event.tracks, h: app.event.hits.length, n: app.events.length, bad: app.events[0].view.children.some((m) => Object.values(m.geometry.attributes).some((a) => a.array.some(Number.isNaN))) }));
     check(r.h === 1 && r.n === 2 && !r.bad, JSON.stringify(r));
+    // There is a way back to the examples, and files can be dropped on the page, too.
+    const back = await page.evaluate(async (text) => {
+      const shown = () => app.world.children.filter((v) => v.visible && v.event).length;
+      const button = document.getElementById('examples');
+      const out = [button.hidden, shown()];
+      button.click();
+      out.push(app.events.length, app.eventName, button.hidden, shown());
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([text], 'dropped.json'));
+      app.tour.start();
+      const over = new DragEvent('dragover', { dataTransfer, bubbles: true, cancelable: true });
+      document.getElementById('gl').dispatchEvent(over);
+      document.getElementById('gl').dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
+      for (let i = 0; i < 200 && app.eventName !== 'dropped.json'; i++) await new Promise((ok) => { setTimeout(ok, 10); });
+      return [...out, over.defaultPrevented, app.eventName, app.events.length, app.tour.on, shown()].join();
+    }, JSON.stringify(messy));
+    check(back === 'false,1,9,example,true,1,true,dropped.json,1,false,1', `back, and dropped: ${back}`);
     await enter(page);
   },
 
@@ -2426,9 +2470,36 @@ const tests = {
       app.showCurrent = function (...a) { if (!before.includes(app.events[0])) throw new Error('cannot be shown'); return show.apply(this, a); };
       await app.openFiles([new File([JSON.stringify({ tracks: [] })], 'bad.json')]);
       delete app.showCurrent;
-      return [app.events.length === before.length && app.events.every((e, i) => e === before[i]), app.world.children.length === n, app.events[0].view.visible, document.getElementById('error').textContent].join();
+      return [app.events.length === before.length && app.events.every((e, i) => e === before[i]), app.world.children.length === n, app.events[0].view.visible, document.getElementById('bad').textContent].join();
     });
     check(kept === 'true,true,true,bad.json: cannot be shown', kept);
+  },
+
+  async 'while it loads there is only the title and how far it is, and then nothing jumps'() {
+    for (const query of ['?nolens', '?nolens&embed', '?nolens&kiosk']) {
+      let go;
+      const held = new Promise((ok) => { go = ok; });
+      const context = await here.getStore().browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      here.getStore().contexts.push(context);
+      const page = await context.newPage();
+      await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.25 })); // as in open()
+      await page.route('**/detector.bin*', async (r) => { await held; await r.continue(); });
+      await page.goto(`${URL_}${query}`, { timeout: 45000 });
+      const look = () => page.evaluate(() => {
+        const at = (q) => Math.round(document.querySelector(q).getBoundingClientRect().top);
+        const seen = (q) => { const e = document.querySelector(q); const c = getComputedStyle(e); return c.visibility !== 'hidden' && c.opacity === '1' && e.getBoundingClientRect().height > 0; };
+        return { text: document.getElementById('status').textContent, status: at('#status'), explore: at('#explore'), title: at('h1'), seen: ['#gl', 'footer', '.enter', '.press'].map(seen).join() };
+      });
+      const before = await look();
+      go();
+      await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
+      await page.evaluate(() => { app.renderer.render = () => {}; }); // this is about the page, not about drawing in software
+      await page.waitForFunction(() => getComputedStyle(document.getElementById('gl')).opacity === '1');
+      const after = await look();
+      const small = query.includes('embed'); // it never has the controls
+      check(/^Loading/.test(before.text) && before.seen === 'false,false,false,false' && (small || Math.abs(before.status - before.explore) < 8), `${query} while loading: ${JSON.stringify(before)}`);
+      check(!after.text && after.seen === (small ? 'true,false,false,false' : query.includes('kiosk') ? 'true,true,false,false' : 'true,true,true,true') && after.title === before.title && (small || query.includes('kiosk') || after.explore === before.explore), `${query} then: ${JSON.stringify([before, after])}`);
+    }
   },
 
   async 'a failed download is explained'() {
@@ -2890,6 +2961,47 @@ const tests = {
     return `at most ${(r.bend * 57.3).toFixed(1)}° from piece to piece, ${(r.miss * 1000).toFixed(1)} mm off`;
   },
 
+  async 'labels can be read on a small phone, and none touches the next'() {
+    const page = await open({ headset: false });
+    for (const [width, height] of [[360, 640], [390, 844], [844, 390], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      const r = await page.evaluate(() => {
+        const { renderer, labels, scene, camera } = app;
+        renderer.setAnimationLoop(null);
+        app.events.forEach((e) => { e.view.visible = false; });
+        for (const m of [app.detector, app.studio, app.lattice, app.beams, app.bib]) m.visible = false;
+        renderer.setSize(innerWidth, innerHeight, false);
+        app.setCut(90);
+        camera.position.set(13.6, 7.2, 10.2).setLength(app.fitting());
+        camera.lookAt(0, 0, 0);
+        camera.updateMatrixWorld();
+        for (let i = 0; i < 40; i++) labels.update(camera.position, 0.05);
+        renderer.render(scene, camera);
+        const [w, h] = [innerWidth, innerHeight];
+        const gl = renderer.getContext();
+        const d = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
+        const on = (x, y) => d[(y * w + x) * 4 + 1] > 70;
+        let right = 0;
+        for (let y = 0; y < h; y++) for (let x = right; x < w; x++) if (on(x, y)) right = x;
+        // How high each name is, from the bottom up, as far to the left as the widest one goes.
+        const wide = Math.round(5.6 * Math.max(11, (0.0135 * h) / 2 / Math.tan((camera.fov * Math.PI) / 360)));
+        const lines = [];
+        for (let y = 0, was = false; y < h; y++) {
+          let is = false;
+          for (let x = right - wide; x < right; x++) is ||= on(x, y);
+          if (is && !was) lines.push(0);
+          if (is) lines[lines.length - 1]++;
+          was = is;
+        }
+        return { lines, right };
+      });
+      check(r.lines.length === 7 && r.lines.every((n) => n >= 8) && r.right < width - 2, `${width} × ${height}: ${JSON.stringify(r)}`);
+    }
+    clean(page);
+  },
+
   async 'every example hit is inside the detector, every track starts at the collision'() {
     const page = await open();
     const r = await page.evaluate(() => app.events.map(({ view: { event: e } }) => ({
@@ -3184,6 +3296,99 @@ const tests = {
       check(r.up.end > 30 && r.down.end === 0, `the detector: ${JSON.stringify(r)}`);
       clean(page);
     }
+  },
+
+  async 'the words stand on the row at the bottom and never lie on it, whatever the screen'() {
+    const page = await open({ headset: false });
+    const bad = [];
+    for (const [width, height] of [[820, 1180], [1024, 768], [1280, 800], [844, 390], [667, 375], [390, 844], [360, 640]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      for (const what of ['run', 'inside']) for (const sheet of [false, true]) {
+        const r = await page.evaluate(async ([what, sheet]) => {
+          app.options.toggle(false);
+          if (what === 'run') { app.run.start(); app.run.show(7, true); app.run.play(false); } else { app.run.end(); app.inside.enter(); app.inside.more(true); }
+          app.options.toggle(sheet);
+          for (const a of document.getAnimations()) a.finish();
+          await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); }); // the row is measured after the layout
+          const seen = (q) => [...document.querySelectorAll(q)].filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => e.getBoundingClientRect()).filter((b) => b.width);
+          const words = seen(`#${what}`);
+          const others = [...seen('footer > *'), ...(sheet ? seen('#options') : [])];
+          const on = words.some((a) => others.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+          const out = { on, there: words.length, off: words.some((b) => b.top < 0) };
+          if (what === 'inside') { app.inside.more(false); app.inside.leave(true); }
+          return out;
+        }, [what, sheet]);
+        // With the sheet open a phone has no room for them.
+        const room = !sheet || (width > 700 && height > 520);
+        if (r.on || r.off || !!r.there !== room) bad.push([width, height, what, sheet, JSON.stringify(r)].join(' '));
+      }
+    }
+    check(!bad.length, bad.join(' | '));
+    clean(page);
+  },
+
+  async 'words can be read over the bright parts of the picture'() {
+    const page = await open({ headset: false });
+    await page.addStyleTag({ content: '#gl { visibility: hidden; } html, body { background: rgb(150, 142, 132) !important; }' }); // as bright as the calorimeters
+    const low = [];
+    for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      for (const what of ['page', 'tour', 'run', 'inside']) {
+        const words = await page.evaluate(async (what) => {
+          app.tour.end(); app.run.end(); app.inside.leave(true);
+          if (what === 'tour') { app.tour.start(); app.tour.go(5); app.tour.play(false); }
+          if (what === 'run') { app.run.start(); app.run.show(7, true); app.run.play(false); }
+          if (what === 'inside') { app.inside.enter(); app.inside.more(true); }
+          for (const e of document.querySelectorAll('.bare')) e.classList.remove('bare');
+          await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); });
+          return ['#event', '#source', '.cut', '#cutval', 'footer small a', 'footer small span', '#t-head', '#t-text', '#t-facts dt', '#t-facts dd', '#t-end', '#r-head', '#r-note', '#r-clock', '#i-head', '#i-text', '#i-end'].flatMap((q) => {
+            const e = document.querySelector(q);
+            if (!e) return [];
+            const g = document.createRange(); g.selectNodeContents(e);
+            const color = getComputedStyle(e).color;
+            return [...g.getClientRects()].filter((b) => b.width > 3 && b.height > 3).map((b) => [q, color, b.left, b.top, b.width, b.height]);
+          });
+        }, what);
+        await page.addStyleTag({ content: '.bare, .bare * { color: transparent !important; text-shadow: none !important; }' });
+        await page.evaluate(() => { for (const e of document.querySelectorAll('footer, #tour, #run, #inside')) e.classList.add('bare'); });
+        const png = (await page.screenshot()).toString('base64');
+        low.push(...await page.evaluate(async ([png, words, where]) => {
+          const image = Object.assign(new Image(), { src: `data:image/png;base64,${png}` }); await image.decode();
+          const c = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d'); c.drawImage(image, 0, 0);
+          const light = ([r, g, b]) => [r, g, b].map((v) => (v / 255 <= 0.04045 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+          return words.map(([q, color, x, y, w, h]) => [where, q, Math.min(...[0.02, 0.5, 0.98].map((k) => light(color.match(/[\d.]+/g).map(Number)) / light(c.getImageData(x + k * w, y + 1, 1, 1).data))).toFixed(1)]).filter((v) => !(v[2] >= 4.5));
+        }, [png, words, `${width} ${what}`]));
+        check(words.length > 5, `${what}: ${words.length} words`);
+      }
+    }
+    check(!low.length, `contrast: ${low.map((v) => v.join(' ')).join(' | ')}`);
+    clean(page);
+  },
+
+  async 'the title of a phone on its side stays clear of the labels and of the sheet'() {
+    const page = await open({ headset: false });
+    for (const [width, height] of [[844, 390], [667, 375], [740, 360]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      const r = await page.evaluate(() => {
+        for (const a of document.getAnimations()) a.finish();
+        const box = (q) => document.querySelector(q).getBoundingClientRect();
+        const g = document.createRange(); g.selectNodeContents(document.querySelector('h1'));
+        const out = { logo: box('.title img').height, right: g.getBoundingClientRect().right, bottom: box('.title').bottom };
+        app.options.toggle(true);
+        out.sheet = box('#options').left;
+        out.beside = g.getBoundingClientRect().right;
+        app.options.toggle(false);
+        app.inside.enter(); app.inside.more(true);
+        out.words = Math.min(...app.events.map(() => { app.stepEvent(1); return box('#inside').top; }));
+        app.inside.more(false); app.inside.leave(true);
+        return out;
+      });
+      check(r.logo === 44 && r.right < 340 && r.beside < r.sheet && r.words >= r.bottom, `${width} × ${height}: ${JSON.stringify(r)}`);
+    }
+    clean(page);
   },
 
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {

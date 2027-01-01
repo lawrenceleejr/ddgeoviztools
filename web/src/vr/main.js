@@ -188,6 +188,7 @@ class App {
         this.events.push({ name: 'example', view });
       } catch (why) { console.error(why); }
     }
+    this.examples = this.events;
 
     this.orbit = new OrbitControls(this.camera, canvas);
     this.orbit.enableDamping = true;
@@ -227,6 +228,8 @@ class App {
     this.showCurrent();
     this.resize();
     addEventListener('resize', () => this.resize());
+    // The row at the bottom gets higher when a name or an open sheet leaves it less room.
+    new ResizeObserver(() => { if (!this.renderer.xr.isPresenting && this.foot()) this.makeRoom(); }).observe(document.querySelector('footer'));
 
     // Upload every buffer, texture and shader now: nothing may hitch later.
     for (const e of this.events) e.view.visible = true;
@@ -270,6 +273,7 @@ class App {
     slider($('cut'));
     slider($('volume'));
     $('file').onchange = (e) => this.openFiles([...e.target.files]).finally(() => { e.target.value = ''; });
+    this.dropping();
     $('explore').onclick = () => this.tour.start();
     $('i-end').onclick = () => this.inside.leave();
     $('i-more').onclick = () => this.inside.more();
@@ -1009,22 +1013,46 @@ class App {
         bad.push(`${f.name}: ${e instanceof SyntaxError ? 'not valid JSON' : e.message}`);
       }
     }
-    $('error').textContent = bad.join(' ');
-    if (!added.length) return;
+    $('bad').textContent = bad.join(' ');
+    if (bad.length) { this.options.toggle(true); $('bad').scrollIntoView({ block: 'nearest' }); } // a file can be dropped with the options closed
+    if (added.length) this.takeEvents(added);
+  }
+
+  /** These in place of those there are. The examples are kept, to go back to. */
+  takeEvents(events) {
     this.run.end();
-    const { events, eventIndex } = this;
-    for (const e of added) this.world.add(e.view);
-    let gone = events;
+    const { events: was, eventIndex } = this;
+    for (const e of was) e.view.visible = false;
+    const own = (list) => list !== this.examples;
+    if (own(events)) for (const e of events) this.world.add(e.view);
+    let gone = was;
     try {
-      [this.events, this.eventIndex] = [added, 0];
+      [this.events, this.eventIndex] = [events, 0];
       this.showCurrent();
     } catch (e) { // then the events from before stay
       console.error(e);
-      $('error').textContent = `${added[0].name}: ${e.message}`;
-      [this.events, this.eventIndex, gone] = [events, eventIndex, added];
+      $('bad').textContent = `${events[0].name}: ${e.message}`;
+      [this.events, this.eventIndex, gone] = [was, eventIndex, events];
       this.showCurrent();
     }
-    for (const e of gone) { this.world.remove(e.view); e.view.dispose(); }
+    if (own(gone)) for (const e of gone) { this.world.remove(e.view); e.view.dispose(); }
+  }
+
+  backToExamples() { if (this.events !== this.examples) this.takeEvents(this.examples); }
+
+  /** Files can also be dropped on the page. Never does it go to the file instead. */
+  dropping() {
+    for (const type of ['dragover', 'drop']) {
+      addEventListener(type, (e) => {
+        if (!e.dataTransfer?.types.includes('Files')) return;
+        e.preventDefault();
+        const takes = !this.kiosk && !this.renderer.xr.isPresenting && !document.documentElement.classList.contains('embed');
+        e.dataTransfer.dropEffect = takes ? 'copy' : 'none';
+        if (type === 'dragover' || !takes || !e.dataTransfer.files.length) return;
+        this.tour.end();
+        this.openFiles([...e.dataTransfer.files]);
+      });
+    }
   }
 
   fail(message) {
@@ -1061,8 +1089,8 @@ class App {
     this.awake = AWAKE;
     this.fitName();
     // On a large screen at a stand people read from a few steps away.
-    if (this.kiosk) document.body.style.setProperty('--big', Math.max(1, Math.min(innerWidth / 1600, innerHeight / 900)).toFixed(3));
-    document.body.style.setProperty('--foot', `${document.querySelector('footer').offsetHeight}px`); // the tour's words stand on it
+    if (this.kiosk) document.body.style.setProperty('--big', Math.max(1, innerWidth < innerHeight ? Math.min(innerWidth / 720, innerHeight / 1280) : Math.min(innerWidth / 1600, innerHeight / 900)).toFixed(3));
+    this.foot();
     // A new size means new memory for all that is drawn, which takes a moment.
     const fine = Math.min(devicePixelRatio, 2);
     const { width, height } = this.renderer.domElement;
@@ -1072,6 +1100,7 @@ class App {
     }
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.fov = innerWidth < innerHeight ? 50 : 40;
+    this.labels.uniforms.uLeast.value = (22 * Math.tan((this.camera.fov * Math.PI) / 360)) / innerHeight;
     if (this.shift[0] || this.shift[1]) this.camera.setViewOffset(innerWidth, innerHeight, ...this.shift, innerWidth, innerHeight);
     this.makeRoom();
     if (this.tour.on) this.tour.look();
@@ -1079,6 +1108,15 @@ class App {
     // moved the camera, turning the phone leaves it where they put it.
     if ((coarse.matches || embedded) && !this.held && !this.tour.on) this.camera.position.setLength(this.fitting());
     this.camera.updateProjectionMatrix();
+  }
+
+  /** How high the row at the bottom is: the words stand on it. Returns whether that is new. */
+  foot() {
+    const high = `${document.querySelector('footer').offsetHeight}px`;
+    if (high === this.high) return false;
+    this.high = high;
+    document.body.style.setProperty('--foot', high);
+    return true;
   }
 
   /** Keep the detector in the middle of what the words leave free. */
