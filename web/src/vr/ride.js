@@ -9,7 +9,7 @@
 // stand on a platform with a rail, which keeps still around them; it goes slowly, straight
 // ahead, and does not turn. Wherever the view has to turn, it goes dark for a moment instead,
 // and comes back in the direction they are looking.
-import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, Group, LatheGeometry, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, ShaderMaterial, Vector2, Vector3 } from 'three';
+import { BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, Group, LatheGeometry, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, ShaderMaterial, SphereGeometry, Vector2, Vector3 } from 'three';
 import { light, LIGHT } from './light.js';
 import { FUSED } from './quanta.js';
 import { Seat } from './seat.js';
@@ -64,6 +64,16 @@ const SCENES = [
   },
 ];
 
+// In one's own room (AR) MAIA is a model that stands as far away as there is space for, and instead of floating
+// into it one sees it grow, until it is all around. It is the same picture: everything is smaller and nearer.
+const ROOM = {
+  away: 2.05, // m, from the eyes to the middle, across the floor
+  at: [12.2, 5.2, 8], // where the eyes are at first, in the detector's own m: clear of the handrail
+  comes: 2, // s in which it grows out of nothing
+  dim: { usual: 0.35, dark: 0.75, run: 0.55, micro: 0.75 }, // how much of the room's light is taken away
+  dusk: 0.92, // and at most, between two scenes: one can always see where one is
+};
+
 /** From 0 to 1 in `time` at an even pace, but for the start and the stop. */
 const travel = (t, time, soft = 2.5) => {
   const s = Math.min(soft, time / 2);
@@ -81,10 +91,10 @@ const captions = (text) => {
   return parts;
 };
 
-/** When everything happens, s from the start. On a `screen` some of the words are others. */
-const plan = (screen) => {
+/** When everything happens, s from the start. Some of the words are others on a `screen`, and in one's own `room`. */
+const plan = (where) => {
   let t = DARK;
-  const words = Object.fromEntries(LINES.map((l) => [l.id, (screen && l.screen) || l.text]));
+  const words = Object.fromEntries(LINES.map((l) => [l.id, l[where] || l.text]));
   const scenes = SCENES.map((scene) => {
     const from = t;
     const lines = scene.lines.map(([id, o], i) => {
@@ -107,7 +117,7 @@ const plan = (screen) => {
   scenes.lines = scenes.flatMap((scene) => scene.lines);
   return scenes;
 };
-const PLANS = [plan(false), plan(true)];
+const PLANS = { hall: plan('hall'), screen: plan('screen'), room: plan('room') };
 
 export class Ride {
   on = false;
@@ -117,8 +127,9 @@ export class Ride {
   lost = false; // the headset has changed its mind about where the floor is
   dark = 0; // what is left of it after the ride
 
-  plan = PLANS[0];
+  plan = PLANS.hall;
   flat = false; // on a screen, and not in a headset
+  ar = false; // in one's own room
   paused = false;
   beat = 0; // rad, of what swells by itself
   near = 0; // how far inside the detector one is, of 1
@@ -134,6 +145,11 @@ export class Ride {
     app.rig.add(this.arrow);
     for (const it of [this.car, this.arrow]) app.renderer.compile(it, app.camera, app.scene); // nothing may hitch later
     this.seat = new Seat(this);
+    // It takes some of the light out of one's own room. Behind everything that is drawn.
+    this.dusk = new Mesh(new SphereGeometry(80, 24, 16), new MeshBasicMaterial({ color: 0x000000, side: BackSide, transparent: true, opacity: 0, depthWrite: false }));
+    this.dusk.renderOrder = -10;
+    this.dusk.frustumCulled = this.dusk.visible = false;
+    app.rig.add(this.dusk);
   }
 
   /** s, all of it. */
@@ -145,7 +161,9 @@ export class Ride {
     const { app } = this;
     this.end();
     this.flat = !app.renderer.xr.isPresenting;
-    this.plan = PLANS[this.flat ? 1 : 0];
+    this.ar = !this.flat && app.roomy;
+    this.plan = PLANS[this.flat ? 'screen' : this.ar ? 'room' : 'hall'];
+    METAL.uniforms.uHoop.value = this.ar ? 1 : 0;
     this.on = true;
     this.paused = this.loose = false;
     this.over = this.lost = false;
@@ -197,20 +215,23 @@ export class Ride {
     this.dark = dark ? 1 : 0;
     this.veil(this.dark);
     this.car.visible = false;
+    if (!go) this.dim(0, 1);
     if (!this.on) return;
     this.on = false;
     this.leave(go);
     this.shine(() => 1, 1);
+    if (!go && this.ar && app.roomy) app.place('table');
     if (this.flat) this.seat.rise(go);
     app.stayOn();
   }
 
   /** The ride is over, and whoever took it has MAIA for themselves. The physics run goes on, with its histogram. */
   free() {
-    const { app, flat } = this;
+    const { app, flat, ar } = this;
     this.end(true, true);
     app.afresh(true);
-    if (!flat) { app.standAt(HERE); this.stay(); }
+    if (ar) this.keep(); else if (!flat) app.standAt(HERE);
+    if (!flat) this.stay();
     app.run.start(); // unless it is on
     app.run.play(true);
     app.run.saved = true;
@@ -225,6 +246,7 @@ export class Ride {
   /** From the platform of the ride down to the floor. */
   land() {
     this.loose = this.car.visible = false;
+    if (this.ar && this.app.roomy) { this.dim(0, 1); this.app.setCut(this.app.usualCut); this.app.place('table'); return; }
     if (this.app.renderer.xr.isPresenting) this.app.place('life'); // on the page the camera stands elsewhere
   }
 
@@ -235,6 +257,25 @@ export class Ride {
     if (this.loose && (this.app.panel.visible || this.app.input.picked())) { this.land(); this.app.togglePanel(true); }
   }
 
+  /** In the room it stays as large as it was, and where it was. */
+  keep() {
+    const { app } = this;
+    const { at, look } = this.plan.at(-1);
+    app.setCut(CUT);
+    this.headAt = app.head.clone();
+    this.front = Math.atan2(at[0] - look[0], at[2] - look[2]) - app.headYaw();
+    this.stand(at);
+  }
+
+  /** Take this much of the room's light away. */
+  dim(a, k) {
+    const { material } = this.dusk;
+    material.opacity += (a - material.opacity) * k;
+    if (Math.abs(a - material.opacity) < 0.003) material.opacity = a;
+    this.dusk.visible = material.opacity > 0;
+    this.dusk.position.copy(this.app.head);
+  }
+
   /** The platform is still there after the ride, without words. */
   stay() {
     const { car, app } = this;
@@ -243,6 +284,7 @@ export class Ride {
   }
 
   appear(dt) {
+    if (this.ar && this.loose) this.dim(ROOM.dim.usual, 1 - Math.exp(-dt * 1.6));
     if (this.car.visible) this.lights(dt); // the run goes on, and one still stands on the platform
     if (!this.dark) return;
     this.dark = Math.max(0, this.dark - dt / FADE);
@@ -251,6 +293,7 @@ export class Ride {
 
   veil(a) {
     if (this.flat) { this.seat.dark(a); return; }
+    if (this.ar) a = this.on && !this.blink && this.t < DARK + ROOM.comes ? 0 : Math.min(a, ROOM.dusk); // it begins with nothing in the room
     const { veil } = this.app.inside.immerse;
     veil.position.copy(this.app.head);
     veil.material.opacity = a;
@@ -262,10 +305,10 @@ export class Ride {
     const { app } = this;
     if (this.flat && !this.quick) this.seat.look(dt);
     if (this.paused) { if (this.flat) { this.seat.place(dt); this.seat.tell(); } return; }
-    if (!this.flat && !this.worn(dt)) { this.veil(1); return; }
+    if (!this.flat && !this.worn(dt)) { if (this.ar) this.grow(1e-4); this.veil(1); return; }
     const t = (this.t += dt);
     const scene = this.plan.find((s) => t >= s.from && t < s.until);
-    if (!scene) { this.over = t >= this.takes; this.veil(1); return; }
+    if (!scene) { this.over = t >= this.takes; if (this.ar && !this.over) this.grow(1e-4); this.veil(1); return; }
     if (scene !== this.scene) { this.leave(); this.enter(scene); }
     if (this.lost) this.settle();
     this.lost = false;
@@ -286,6 +329,7 @@ export class Ride {
     const { lit, slow = 0.75 } = this.lamp(scene, t);
     this.shine((id) => (!lit ? 1 : lit.includes(id) ? 1.6 : 0.16), 1 - Math.exp(-dt * (3 / slow)));
     if (scene.clock) this.pace(scene.clock, dt);
+    if (this.ar) this.dim(ROOM.dim[scene.clock ? 'micro' : scene.run ? 'run' : lit === NONE ? 'dark' : 'usual'], 1 - Math.exp(-dt * 1.6));
     this.veil(Math.max(this.blink ? 1 : 0, 1 - smooth((t - scene.from) / FADE), smooth((t - scene.until + scene.fade) / scene.fade)));
     if (this.flat && !this.quick) { this.seat.caption(this.car.told, this.car.words.material.opacity); this.seat.place(dt); this.seat.tell(); }
   }
@@ -379,8 +423,13 @@ export class Ride {
   }
 
   /** Put the eyes, or where they were, at a place. */
-  stand([x, y, z]) {
+  stand([x, y, z], zoom = 1) {
     const { rig } = this.app;
+    if (this.ar) { // nearer, and as much smaller
+      const size = ROOM.away / Math.hypot(x, z);
+      this.grow(size * zoom);
+      [x, y, z] = [x * size, y * size, z * size];
+    }
     rig.rotation.y = this.front;
     _v.copy(this.headAt).applyAxisAngle(rig.up, rig.rotation.y);
     rig.position.set(x - _v.x, y - _v.y, z - _v.z);
@@ -397,7 +446,7 @@ export class Ride {
       app.showCurrent();
     }
     this.beam = this.arrow.visible = false;
-    this.grow(1);
+    if (!this.ar) this.grow(1);
     this.due = 0;
     this.shows = null;
   }
@@ -466,11 +515,18 @@ export class Ride {
     // On a screen one sees less to the sides, and so stays farther back.
     const { seat, flat } = this;
     const [from, to] = [flat ? seat.far(0.72, 1.2) : 1, flat ? seat.far(0.5) : 1];
-    this.stand(scene.at.map((v, i) => (leg ? v * from * (1 - k) + leg.to[i] * to * k : v * (scene.cut === 0 ? from : to))));
+    let { at } = scene;
+    if (this.ar && leg) { // for a child, or someone who sits, it stands a little higher, and not so deep in the floor
+      const [x, y, z] = ROOM.at;
+      at = [x, Math.min(y, Math.max(1.5, ((this.headAt.y - 0.65) * Math.hypot(x, z)) / ROOM.away)), z];
+    }
     // Everything grows around the collision, which to the eye is the same as getting smaller on the way
     // there. At an even pace each second makes it larger by the same factor.
-    const zoom = scene.lines.at(-1);
-    if (zoom.zoom && !app.calm.matches) this.grow(DEEP ** travel(t - zoom.read, ZOOM + scene.fade, 2));
+    const last = scene.lines.at(-1);
+    const zoom = last.zoom && !app.calm.matches ? DEEP ** travel(t - last.read, ZOOM + scene.fade, 2) : 1;
+    const comes = this.ar && leg ? Math.max(1e-4, app.calm.matches ? 1 : smooth((t - scene.from) / ROOM.comes)) : 1;
+    this.stand(at.map((v, i) => (leg ? v * from * (1 - k) + leg.to[i] * to * k : v * (scene.cut === 0 ? from : to))), zoom * comes);
+    if (last.zoom && !this.ar) this.grow(zoom);
   }
 
   shine(want, k) {
@@ -503,7 +559,7 @@ const _m = new Matrix4();
 // Dark metal in the light of the same room as the detector. What kind of surface it is comes with
 // the vertices: 0 plain, 1 the floor, turned on a lathe and 2 the handrail.
 const METAL = new ShaderMaterial({
-  uniforms: { ...light, uRail: { value: 1 }, uPulse: { value: new Vector2() }, uWave: { value: new Vector2() }, uSwell: { value: 0 } },
+  uniforms: { ...light, uRail: { value: 1 }, uPulse: { value: new Vector2() }, uWave: { value: new Vector2() }, uSwell: { value: 0 }, uHoop: { value: 0 } },
   vertexShader: /* glsl */ `
 attribute float aUp; // how far up it goes with the rail
 attribute float aKind;
@@ -523,6 +579,7 @@ ${LIGHT}
 uniform vec2 uPulse; // where the beams are in the rail, rad from behind, and how bright
 uniform vec2 uWave; // and where the wave of a collision is, rad from the front
 uniform float uSwell; // all of it
+uniform float uHoop; // 1: only the edge of the floor, as there is one in the room
 varying vec3 vN, vP, vAt;
 varying float vKind;
 const vec3 WARM = vec3(1.0, 0.62, 0.30), COOL = vec3(0.42, 0.66, 1.0), GOLD = vec3(1.0, 0.74, 0.36);
@@ -538,6 +595,12 @@ void main() {
   float rough = 0.38;
   vec3 glow = vec3(0.0);
   vec3 c;
+  float back = 3.14159 - abs(a); // from behind, on both sides
+  vec2 to = vec2(a < 0.0 ? back : 6.28318 - back, a < 0.0 ? 6.28318 - back : back); // on the way of each
+  vec2 late = mod(uPulse.x - to, 6.28318);
+  vec2 tail = exp(-late * 2.2) * uPulse.y;
+  float ahead = (abs(a) - uWave.x) * (abs(a) > uWave.x ? 7.0 : 1.7); // steep in front, and it drags a tail
+  vec3 lights = WARM * tail.x + COOL * tail.y + GOLD * (uWave.y * exp(-ahead * ahead) + 0.45 * uSwell);
   if (vKind > 1.5) {
     // Marks as on the ring of a lens: every 3 degrees, longer every 15, which is a sector of the detector.
     float deg = degrees(a);
@@ -547,17 +610,12 @@ void main() {
     float mark = line(one, 0.0007 + 0.0003 * long_, 0.7 * pa) * smoothstep(-0.5, 0.5, (r - mix(${(RING - 0.012).toFixed(4)}, ${(RING - 0.02).toFixed(4)}, long_)) / px) * smoothstep(0.5, -0.5, (r - ${(RING - 0.004).toFixed(4)}) / px);
     albedo = mix(albedo, vec3(0.75, 0.73, 0.70), 0.8 * mark * top);
     // And a groove with light in it, which is the ring that the muons go around in.
-    float groove = line(r - ${(RING + 0.009).toFixed(4)}, 0.0026, px) * top;
-    float wide = exp(-pow((r - ${(RING + 0.009).toFixed(4)}) / 0.011, 2.0)) * top;
-    float back = 3.14159 - abs(a); // from behind, on both sides
-    vec2 to = vec2(a < 0.0 ? back : 6.28318 - back, a < 0.0 ? 6.28318 - back : back); // on the way of each
-    vec2 late = mod(uPulse.x - to, 6.28318);
-    vec2 tail = exp(-late * 2.2) * uPulse.y;
-    float ahead = (abs(a) - uWave.x) * (abs(a) > uWave.x ? 7.0 : 1.7); // steep in front, and it drags a tail
-    vec3 lights = WARM * tail.x + COOL * tail.y + GOLD * (uWave.y * exp(-ahead * ahead) + 0.45 * uSwell);
-    glow = (vec3(1.0, 0.86, 0.68) * 0.34 + 9.0 * lights) * groove + 1.1 * lights * wide;
+    float groove = line(r - ${(RING + 0.009).toFixed(4)}, 0.0034, px) * top;
+    float wide = exp(-pow((r - ${(RING + 0.009).toFixed(4)}) / 0.016, 2.0)) * top;
+    glow = (vec3(1.0, 0.86, 0.68) * 0.34 + 9.0 * lights) * groove + 2.4 * lights * wide;
   }
   if (vKind > 0.5 && vKind < 1.5) {
+    if (uHoop > 0.5 && r < ${(ROUND - 0.05).toFixed(4)}) discard;
     // Turned on a lathe: the fine grooves spread a reflection across them.
     rough = 0.42;
     float ring = sin(r * 1400.0) * smoothstep(0.0045, 0.0015, px);
@@ -565,7 +623,7 @@ void main() {
     albedo *= 1.1;
     vec3 wide = 0.5 * (studio(reflect(-v, normalize(n + 0.22 * out_)), rough, 0.6) + studio(reflect(-v, normalize(n - 0.22 * out_)), rough, 0.6));
     c = albedo * (0.25 + wide * 0.9);
-    glow = (vec3(1.0, 0.86, 0.68) * 0.3 + GOLD * 1.5 * uSwell) * line(r - ${(ROUND - 0.03).toFixed(4)}, 0.0016, px);
+    glow = lights * 0.34 * exp((r - ${ROUND}) * 9.0) + (vec3(1.0, 0.86, 0.68) * 0.3 + 2.0 * lights) * line(r - ${(ROUND - 0.03).toFixed(4)}, 0.0016, px);
     c *= 1.0 - 0.6 * smoothstep(${(ROUND - 0.006).toFixed(4)}, ${ROUND.toFixed(4)}, r);
   } else {
     float edge = pow(1.0 - max(dot(n, v), 0.0), 5.0);

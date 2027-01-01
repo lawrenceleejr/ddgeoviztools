@@ -1221,7 +1221,7 @@ class App {
     if (this.starting || this.renderer.xr.isPresenting) return;
     this.starting = true;
     $('error').textContent = '';
-    const again = this.ride?.on && mode === 'immersive-vr'; // who is on the ride gets it in the headset, too
+    const again = this.ride?.on; // who is on the ride gets it in the headset, too
     this.ride?.end();
     this.options.toggle(false);
     this.tour.end();

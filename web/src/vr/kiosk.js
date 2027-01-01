@@ -96,11 +96,11 @@ export class Kiosk {
 
   /** From the start, for whoever is next. */
   show() {
-    const { ride, renderer } = this.app;
+    const { ride } = this.app;
     this.guest = this.doubt = false;
     ride?.end();
     this.reset();
-    if (!ride || (renderer.xr.isPresenting && this.app.roomy)) { this.go('tour'); return; }
+    if (!ride) { this.go('tour'); return; }
     this.phase = 'ride';
     this.tell();
     ride.start();

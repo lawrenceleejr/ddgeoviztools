@@ -269,7 +269,7 @@ textarea {
 #d-play { color: inherit; }
 #d-end { margin: 0 0 0 8px; }
 .riding footer { justify-content: space-between; }
-.riding :is(.event, .cut, #open, #reset, #save, .press, #run, #inside, #explore, #ar, #session), .riding .modes .off { display: none; }
+.riding :is(.event, .cut, #open, #reset, #save, .press, #run, #inside, #explore, #session), .riding .modes .off { display: none; }
 .riding .enter, .kiosk .riding .enter { display: flex; }
 #d-line { transition: opacity 0.4s; }
 .watching :is(#drive, .icons, #d-line) { opacity: 0; }
@@ -365,7 +365,6 @@ textarea {
 .kiosk a[href]:not(.off) { text-decoration: none; cursor: default; }
 .kiosk .file, .kiosk .modes .off, .kiosk .about, .kiosk section:has(#snippet), .kiosk #save, .kiosk .press { display: none; }
 .kiosk .touring .enter, .kiosk .running .enter { display: flex; }
-.ride #ar { display: none; }
 .kiosk .touring #explore, .kiosk .running #explore { display: none; }
 .kiosk header, .kiosk footer, .kiosk #ride, .kiosk #tour, .kiosk #run, .kiosk #inside, .kiosk #options { zoom: var(--big, 1); }
 #invite { text-wrap: balance; font-size: 17px; color: #d9cfc4; margin-top: 10px; }
