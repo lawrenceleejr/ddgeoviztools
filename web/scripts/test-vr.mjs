@@ -1465,6 +1465,8 @@ const tests = {
     await enter(page);
     const r = await page.evaluate(async () => {
       const k = app.kiosk;
+      let came = 0;
+      k.count = () => { came++; };
       const until = async (f) => { for (let i = 0; i < 600 && !f(); i++) await new Promise((ok) => { setTimeout(ok, 10); }); return f(); };
       const out = {};
       out.tour = await until(() => k.phase === 'tour' && app.tour.on);
@@ -1486,6 +1488,7 @@ const tests = {
       app.setCut(0); app.place('table');
       app.last -= 10000;
       out.next = await until(() => !k.guest && k.phase === 'tour' && app.tour.on);
+      out.one = came === 1;
       out.cut = app.tour.saved.cut; out.scale = app.tour.saved.scale;
       // A press takes over at any time.
       t.point(right, { x: 0.2, y: 1.2, z: 0 }, { x: 0.2, y: 1.2, z: 5 }); await t.frames();
@@ -1493,10 +1496,21 @@ const tests = {
       out.press = k.guest && !app.tour.on;
       // Put down on the table: nothing moves any more.
       await t.frames(4); k.still = 1e3; await t.frames(4);
-      out.down = !k.guest && app.tour.on;
+      out.down = !k.guest && app.tour.on && k.lies && came === 1;
+      // A push against the table is not a head. Lifted, turned over and put on, it is.
+      app.tour.go(3); app.tour.playing = false;
+      xrd.position.x += 0.05; await t.frames(2); k.lifted = 10; k.still = 2; await t.frames(2);
+      out.pushed = came === 1 && app.tour.i === 3;
+      xrd.quaternion.set(1, 0, 0, 0); await t.frames(2); k.lifted = 10; xrd.position.x += 0.05; await t.frames(2);
+      out.hands = came === 1 && app.tour.i === 3;
+      xrd.quaternion.set(0, 0, 0, 1); xrd.position.set(0.4, 1.5, 0.3);
+      out.worn = await until(() => came === 2 && app.tour.i === 0 && !k.lies);
+      // Whoever wears it moves, and nobody else is counted.
+      for (let i = 0; i < 6; i++) { xrd.position.x += 0.02; await t.frames(2); }
+      out.same = came === 2 && k.still < 1;
       return out;
     });
-    check(r.tour && r.goes && r.run && r.ask && r.lies && r.up && r.next && r.press && r.down, JSON.stringify(r));
+    check(r.tour && r.goes && r.run && r.ask && r.lies && r.up && r.next && r.one && r.press && r.down && r.pushed && r.hands && r.worn && r.same, JSON.stringify(r));
     check(r.words.join() === 'controllers,true,begin' && r.free === ',false,true,true,true' && r.cut === 90 && r.scale === 'life', JSON.stringify(r));
     clean(page);
   },
@@ -2779,6 +2793,16 @@ const tests = {
     await settled(page);
     await page.goto('https://maia.muoncollider.us/vr/?embed');
     check(/^1,/.test(await count(page)), 'an embedded view is not counted');
+    clean(page);
+    // At a kiosk each person who puts the headset on is one more, without the page being loaded again.
+    await settled(page);
+    await page.goto('https://maia.muoncollider.us/vr/?kiosk&nolens');
+    await count(page);
+    const before = asked.length;
+    await page.evaluate(() => { window.stays = true; app.kiosk.welcome(); });
+    await page.waitForFunction(() => document.querySelector('iframe')?.contentWindow.counted);
+    const extra = await page.evaluate(() => { const w = document.querySelector('iframe').contentWindow; return [w.location.pathname, w.document.referrer, w.counted, window.counted, window.stays].join(); });
+    check(extra === '/vr/kiosk-visitor.html,,1,1,true' && asked.length <= before + 1, `a visitor at a kiosk: ${extra}`);
     clean(page);
     // Blocked, as by many browsers, it is not missed.
     await page.context().route(/cloudflareinsights/, (r) => r.abort());
