@@ -9,12 +9,15 @@ const EM = 0.0125; // m, the type
 const STEP = 0.0235; // m from row to row
 const ASIDE = 0.085; // m from the middle of the controller to the words
 const BEND = 0.02; // m, the level end of a line
+const CLOSE = 0.84; // of that for a bare hand, which has to reach the menu, too
 const NEAR = [0.5, 0.62]; // m from the eyes: closer than this they come, farther than that they go
 const AIM = [0.72, 0.92]; // rad from where one looks
 const LOW = [0.24, 0.34]; // m under the eyes: hands that rest or work are lower
 const WAIT = 0.3; // s
 
 const PARTS = ['xr_standard_trigger', 'xr_standard_squeeze', 'xr_standard_thumbstick', 4, 5];
+const JOINTS = ['index-finger-tip', 'thumb-tip', 'middle-finger-metacarpal', 'wrist'];
+const PINCH = ['Touch a button', 'Pinch to press · hold to drag', 'Pinch with both to resize', 'Quick pinch for the menu'];
 const BUTTON = { left: ['x_button', 'y_button'], right: ['a_button', 'b_button'] };
 
 /** What each of them does now, in the order of PARTS. */
@@ -88,45 +91,48 @@ void main() {
   }
 
   /** The middle of each button, in the node that moves with it. */
-  find(model) {
+  find(real) {
+    const { model } = real;
     if (this.of === model) return this.spots;
     this.of = model;
     model.updateWorldMatrix(true, true);
+    if (real.isHand) { this.spots = JOINTS.map((name) => ({ node: real.bones[name], at: new Vector3() })); return this.spots; }
     const nodes = PARTS.map((p) => model.getObjectByName(`${typeof p === 'number' ? BUTTON[this.side][p - 4] : p}_pressed_value`));
     this.spots = nodes.every(Boolean) ? nodes.map((node) => ({ node, at: node.worldToLocal(new Box3().setFromObject(node).getCenter(new Vector3())) })) : null;
     return this.spots;
   }
 
-  /** `hand`: with the model of the controller. `off`: it is in use, or there is none to see. */
-  update(dt, hand, app, off) {
-    const { real } = hand;
+  /** `real`: the model of the controller, or of the hand. `off`: it is in use, or there is none to see. */
+  update(dt, real, app, off) {
     const { head, headQuat } = app;
     const k = this.visible || this.since > 0 ? 1 : 0; // it goes later than it comes
-    _to.subVectors(real.position, head);
+    _to.subVectors(real.center ?? real.position, head);
     const far = _to.length();
-    const held = !off && real.visible && real.model && far < NEAR[k] && -_to.y < LOW[k] && _ahead.set(0, 0, -1).applyQuaternion(headQuat).angleTo(_to) < AIM[k];
+    const held = !off && real.visible && real.model && far < NEAR[k] * (real.isHand ? CLOSE : 1) && -_to.y < LOW[k] && _ahead.set(0, 0, -1).applyQuaternion(headQuat).angleTo(_to) < AIM[k];
     this.since = held ? this.since + dt : 0;
     this.show = Math.min(1, Math.max(0, this.show + (held && this.since > WAIT ? dt : -dt) * 6));
     this.material.uniforms.uShow.value = this.show;
-    this.visible = this.show > 0 && !!real.model && !!this.find(real.model);
-    if (this.visible) this.draw(hand, app);
+    this.visible = this.show > 0 && !!real.model && !!this.find(real);
+    if (this.visible) this.draw(real, app);
   }
 
-  draw({ real }, app) {
+  draw(real, app) {
     const { at, out, order } = this;
-    this.write(says(this.side, app));
+    this.write(real.isHand ? PINCH : says(this.side, app));
+    const rows = this.spots.length;
+    this.geometry.setDrawRange(0, rows * 24);
     // Everything here is in the space of the rig, in which the headset and the hands are.
     real.updateMatrixWorld(true);
     _inv.copy(app.rig.matrixWorld).invert();
     _mid.set(0, 0, 0);
-    this.spots.forEach(({ node, at: p }, i) => { _mid.addScaledVector(at[i].copy(p).applyMatrix4(node.matrixWorld).applyMatrix4(_inv), 1 / ROWS); });
+    this.spots.forEach(({ node, at: p }, i) => { _mid.addScaledVector(at[i].copy(p).applyMatrix4(node.matrixWorld).applyMatrix4(_inv), 1 / rows); });
     _to.subVectors(_mid, app.head).normalize();
     _right.set(-_to.z, 0, _to.x).normalize();
     _up.crossVectors(_right, _to);
     const y = (i) => _p.subVectors(at[i], _mid).dot(_up);
     // From the top down. Two that are level do not change places at each tremble of the hand.
-    if (order.length !== ROWS) { order.length = 0; order.push(...at.keys()); order.sort((a, b) => y(b) - y(a)); }
-    for (let i = 0; i + 1 < ROWS; i++) if (y(order[i + 1]) - y(order[i]) > 0.004) [order[i], order[i + 1]] = [order[i + 1], order[i]];
+    if (order.length !== rows) { order.length = 0; order.push(...this.spots.keys()); order.sort((a, b) => y(b) - y(a)); }
+    for (let i = 0; i + 1 < rows; i++) if (y(order[i + 1]) - y(order[i]) > 0.004) [order[i], order[i + 1]] = [order[i + 1], order[i]];
     const { position, aLook } = this.geometry.attributes;
     let v = 0;
     const put = (p, a, b, c) => { position.setXYZ(v, p.x, p.y, p.z); aLook.setXYZ(v++, a, b, c); };
@@ -137,7 +143,7 @@ void main() {
     const place = (to, x, h) => to.copy(_mid).addScaledVector(_right, x * out).addScaledVector(_up, h).addScaledVector(_to, -0.015);
     const m = EM / FONT;
     order.forEach((i, row) => {
-      const h = ((ROWS - 1) / 2 - row) * STEP;
+      const h = ((rows - 1) / 2 - row) * STEP;
       const a = at[i];
       line(a, place(_bend, ASIDE - BEND, h));
       line(_bend, place(_end, ASIDE - 0.004, h));

@@ -172,7 +172,7 @@ class App {
     this.panel = new Panel(this);
     this.panel.visible = false;
     this.scene.add(this.panel);
-    this.input = new Input(this, this.rig, `${BASE}vr/controllers/`);
+    this.input = new Input(this, this.rig, `${BASE}vr/`);
     this.stats = new FrameStats();
     this.music = new Music(() => this.changed());
     this.music.hushed = embedded;
@@ -1481,9 +1481,12 @@ class App {
    *  of the view of the detector. */
   placePanel() {
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    const [left, far, up] = this.spots[this.scenery] ?? (this.roomy && this.scenery === 'table' ? PLACES.room.menu : null) ?? [{ tour: 0.74, inside: 1.08 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22];
+    // For bare hands it is as large as before to the eye, but near enough to touch.
+    const near = this.input.handy ? 0.55 : 1;
+    const [left, far, up, size] = this.spots[this.scenery] ?? [...((this.roomy && this.scenery === 'table' ? PLACES.room.menu : null) ?? [{ tour: 0.74, inside: 1.08 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22]).map((v, i) => (i ? near * v : v)), near];
     const yaw = this.rig.rotation.y + this.headYaw() + left;
     this.panel.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
+    this.panel.scale.setScalar(size);
     this.panel.lookAt(head);
     this.panel.updateMatrixWorld();
   }
@@ -1530,12 +1533,12 @@ class App {
     // Turn first and then bring the point that is held to the ray; twice, as one changes the other.
     for (let i = 0; i < 2; i++) {
       panel.lookAt(head);
-      panel.position.copy(to).sub(_v.copy(at).applyQuaternion(panel.quaternion));
+      panel.position.copy(to).sub(_v.copy(at).multiply(panel.scale).applyQuaternion(panel.quaternion));
     }
     panel.updateMatrixWorld();
     const { x, y, z } = _v.copy(panel.position).sub(head);
     const left = Math.atan2(-x, -z) - this.rig.rotation.y - this.headYaw();
-    this.spots[panel === this.panel ? this.scenery : `${this.scenery} chart`] = [left, Math.hypot(x, z), y];
+    this.spots[panel === this.panel ? this.scenery : `${this.scenery} chart`] = [left, Math.hypot(x, z), y, panel.scale.x];
   }
 
   // ── actions, shared by the page, the panel and the controllers ──────────

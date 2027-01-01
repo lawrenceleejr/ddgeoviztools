@@ -90,7 +90,7 @@ export class Foley {
   }
 
   /** There is something new to read. Loud enough to be heard over the music, as it calls for a look. */
-  tick() { this.hit(this.note, this.ctx.currentTime + 0.005, 0.5, 1); }
+  tick(loud = 0.5) { this.hit(this.note, this.ctx.currentTime + 0.005, loud, 1); }
 
   /** A collision: a drum's falling note, with the knock that starts it. */
   thud(t = this.ctx.currentTime + 0.005) {
