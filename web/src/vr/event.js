@@ -12,6 +12,8 @@ const SPEED = 6; // m/s of the front that draws the event outward from the colli
 const LEAD = 0.6; // s that the beams take to arrive, from 9 m away
 // Time itself slows down towards the collision, so all that moves stays in step.
 const front = (t) => (t < 0 ? SPEED * t - 15 * t * t : SPEED * t);
+/** The same for the light on the detector, which is past everything after 9 m. */
+export const wave = (t) => (front(t) > 9 ? 1e9 : front(t));
 const BEND = 0.045; // rad, the most that a track turns from one point to the next
 const DASH = 0.24; // m, a dash and its gap
 const FAR = 50; // m, as far as dashes go

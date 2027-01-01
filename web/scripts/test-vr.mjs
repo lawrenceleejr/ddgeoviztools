@@ -811,6 +811,49 @@ const tests = {
     return r.counts.join(' ');
   },
 
+  async 'a physics run never flashes more than three times in a second'() {
+    const page = await open({ motion: 'no-preference' });
+    const r = await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      app.setCut(90);
+      app.draw = () => {};
+      let thuds = 0;
+      app.collide = () => { thuds++; };
+      const { run, light } = app;
+      run.start();
+      const { uFront } = light;
+      const out = {};
+      // Far too many, for a minute: each is counted, heard and drawn.
+      const flashes = []; let shown = 0; let drawn = true; let back = 0; let was = uFront.value;
+      const show = run.show.bind(run);
+      run.show = (...a) => { show(...a); shown++; drawn &&= run.seen.at(-1).view.visible && run.seen.at(-1).view.front === 0; };
+      for (let i = 0; i < 1200; i++) {
+        run.step(0.05);
+        if (i % 3 === 0) run.show([0, 1, 2][i % 9 / 3], i % 2 === 0);
+        if (uFront.value === 0) flashes.push(i * 0.05); else if (uFront.value < was) back++; // the light never goes back but for a flash
+        was = uFront.value;
+      }
+      out.gap = Math.min(...flashes.slice(1).map((t, i) => t - flashes[i]));
+      Object.assign(out, { n: flashes.length, back, drawn, heard: thuds === shown });
+      // One alone flashes, and its light goes out with it, also when the run is stopped.
+      delete run.show;
+      for (let i = 0; i < 60; i++) { run.playing = false; run.step(0.05); }
+      run.show(0, true); out.alone = uFront.value === 0;
+      run.step(0.05); run.step(0.05); out.same = uFront.value === run.seen.at(-1).view.front;
+      for (let i = 0; i < 40; i++) run.step(0.05); out.dark = uFront.value === 1e9;
+      run.end();
+      // A key that is held down is one press.
+      const { eventIndex } = app;
+      for (const repeat of [false, true, true]) dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', repeat }));
+      out.key = app.eventIndex - eventIndex;
+      return out;
+    });
+    check(r.gap >= 0.349 && r.n > 100 && !r.back && r.drawn && r.heard, `while it runs: ${JSON.stringify(r)}`);
+    check(r.alone && r.same && r.dark && r.key === 1, `one alone: ${JSON.stringify(r)}`);
+    clean(page);
+    return `${r.n} flashes for 400 collisions in a minute`;
+  },
+
   async 'in a headset the histogram floats beside the detector, and a hand can move it'() {
     const page = await open();
     await enter(page);

@@ -294,7 +294,10 @@ class App {
       if (e.key === 'Escape' && this.inside.on && !this.options.isOpen && !document.fullscreenElement) this.inside.leave();
       if (e.target.matches?.('input[type=range], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
       const way = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key]; // the pages are what a presenter's remote sends
-      if (way && !(this.options.isOpen && e.key.startsWith('Page'))) { if (e.key.startsWith('Page')) e.preventDefault(); this.stepEvent(way); }
+      if (way && !(this.options.isOpen && e.key.startsWith('Page'))) {
+        if (e.key.startsWith('Page')) e.preventDefault();
+        if (!e.repeat) this.stepEvent(way); // a key held down would flash many times a second
+      }
     });
     // A browser that does not answer must not hold up the page: the signs then come later.
     await Promise.race([this.modes(), new Promise((ok) => setTimeout(ok, 1500))]);
