@@ -4,7 +4,7 @@
   { "id": "big", "text": "This is MAIA. It is a giant camera for tiny particles. It is as tall as a four-story house, and half of it is under the floor.",
     "room": "This is MAIA. It is a giant camera for tiny particles. This is only a model. The real one would be as tall as a four-story house!" },
   { "id": "beams", "text": "Tiny particles called muons race around a big ring, almost as fast as light. In the middle of MAIA, they crash into each other." },
-  { "id": "quest", "text": "Now and then, a crash makes a Higgs boson. It is gone again at once. So how can MAIA find it?" },
+  { "id": "quest", "text": "Now and then, a crash makes a Higgs boson. But it falls apart right away, before MAIA can see it. So how can anyone tell it was there?" },
   { "id": "open", "text": "Let's open it up!" },
   { "id": "onion", "text": "It is made of layers, like an onion." },
   { "id": "tracker", "text": "Thin sheets in the middle see where each particle goes. They are like the chip in a phone camera." },
