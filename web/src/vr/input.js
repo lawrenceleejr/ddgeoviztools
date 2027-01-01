@@ -307,6 +307,9 @@ export class Input {
   drag() {
     const held = this.hands.filter((h) => h.tracked && (h.squeeze || (h.select && performance.now() - h.select >= TAP_MS)));
     const { now, grab, app } = this;
+    const micro = app.inside.immerse.on;
+    // At life size a bare hand pulls it along, and does not turn it: the far end would swing with each tremble.
+    const pull = held.length === 1 && held[0].source.hand && !held[0].brief && !micro && app.world.matrix.getMaxScaleOnAxis() > 0.5;
     if (held.length) {
       const [a, b] = held;
       if (b) {
@@ -315,7 +318,7 @@ export class Input {
         now.d = Math.max(0.02, a.hold.distanceTo(b.hold));
       } else {
         now.p.copy(a.hold);
-        now.yaw = a.brief || a.source.hand ? 0 : 2 * Math.atan2(a.quat.y, a.quat.w); // eyes that look elsewhere turn nothing, nor does a hand that trembles
+        now.yaw = a.brief || pull ? 0 : 2 * Math.atan2(a.quat.y, a.quat.w); // eyes that look elsewhere turn nothing
         now.d = 1;
       }
       for (const h of held) h.moved = true;
@@ -329,10 +332,9 @@ export class Input {
     }
     if (!held.length) return;
     const from = Math.hypot(grab.world.elements[0], grab.world.elements[1], grab.world.elements[2]);
-    const micro = app.inside.immerse.on;
     const s = Math.min(app.roomy && !micro ? 0.25 : 2, Math.max(micro ? 0.1 : 0.02, (from * now.d) / grab.d)) / from;
     _q.setFromAxisAngle(UP, now.yaw - grab.yaw);
-    if (held.length === 1 && held[0].source.hand && !held[0].brief && !micro && from > 0.5) now.p.sub(grab.p).multiplyScalar(PULL).add(grab.p);
+    if (pull) now.p.sub(grab.p).multiplyScalar(PULL).add(grab.p);
     _m.compose(now.p, _q, _s.setScalar(s)).multiply(_t.makeTranslation(-grab.p.x, -grab.p.y, -grab.p.z)).multiply(grab.world);
     if (micro) app.inside.quanta.matrix.copy(_m); else app.moveWorld(_m);
   }

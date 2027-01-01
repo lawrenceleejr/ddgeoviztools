@@ -159,6 +159,10 @@ draw twice, 90 times a second.
   by **Recenter**, so it is right for someone sitting, too. The model is 0.8 m away, within
   reach without a step out of the headset's boundary.
 
+- **Bare hands** (`src/vr/hand.js`): gray and plain, and gone beyond the wrist. Over the user's own room they are a hole in
+  the picture, through which the real hands are seen. The menu comes to half the distance at half the size, so it looks
+  the same and a forefinger reaches it. What is under the fingertip lights up, more so the closer it is, and a soft
+  click says that it is pressed, as a hand feels nothing.
 - **Tips at the controllers** (`src/vr/tips.js`): a controller held within half a meter of the eyes and near the
   middle of the view gets a few words for each button, with a hairline and one bend to it, as the detector's labels
   have. The rows are in the order in which the buttons are seen, so that no line crosses another. They go as soon as it

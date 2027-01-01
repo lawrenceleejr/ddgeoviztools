@@ -543,18 +543,23 @@ one visit it also opens without a network.
 
 | | Controllers | Bare hands |
 |---|---|---|
-| Press a panel button | point, trigger | point, pinch |
+| Press a panel button | point, trigger | touch it, or point and pinch |
 | Move the detector | hold grip | hold a pinch |
 | Scale it | hold both grips, pull apart | pinch with both hands |
 | Move the menu | point at the bar under it, hold trigger or grip | point at the bar, hold a pinch |
 | VR: look left and right | right stick, left and right | turn around |
 | AR: turn the detector about the collision | right stick, left and right | hold a pinch and turn the hand |
-| Walk · rise | left stick · right stick, up and down | walk in the room |
+| Walk · rise | left stick · right stick, up and down | walk in the room, or pull the detector along |
 | Next, previous event | A, B | panel |
 | Into the collision and back | X | panel |
 | Panel on, off | Y | tap a pinch to bring it back |
 
-Hold a controller up in front of your face to see what each of its buttons does.
+Hold a controller up in front of your face to see what each of its buttons does, or a bare hand to see what it can do.
+
+Put the controllers down, and the headset follows your hands (WebXR hand tracking). The menu then comes
+within reach, and a forefinger presses its buttons. A pinch at life size pulls the detector along four times as
+far as the hand moves, as there is no stick to walk with. In VR you see a model of your hands. In AR their shape
+is cut out of the picture, so that your real hands are in front of the detector.
 
 For each collision a bunch of muons comes in from either side, they cross at the
 interaction point with a flash, and the particles they made fly out. Where the device
@@ -677,7 +682,7 @@ own page**, or paste this:
 The magnets around the detector are the 10 TeV interaction region v09 from
 [MINT](https://github.com/jchoi55/MINT) (MIT licence, © 2026 Matheus Hostert).
 
-The models of the controllers in `web/public/vr/controllers/` are from the
+The models of the controllers in `web/public/vr/controllers/` and of the hands in `web/public/vr/hands/` are from the
 [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles) (npm package
 `@webxr-input-profiles/assets` 1.0.20, MIT license, © 2019 Amazon; the license is beside them).
 
