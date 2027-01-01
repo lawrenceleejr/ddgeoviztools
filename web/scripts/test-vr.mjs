@@ -2234,7 +2234,7 @@ const tests = {
     await page.keyboard.press('o'); await page.keyboard.press('p');
     check(await page.evaluate(() => !app.options.isOpen), 'the options came');
     // The physics run that it shows has the same key. It must not stop with the ride, or it would stay stopped.
-    await page.evaluate(() => [...document.querySelectorAll('#d-line button')].at(-3).click());
+    await page.evaluate(() => [...document.querySelectorAll('#d-line button')].at(-3).click()); await page.evaluate(() => document.activeElement.blur());
     const run = () => page.evaluate(() => [app.run.on, app.run.playing, app.ride.paused].join());
     const one = await run(); await page.keyboard.press('Space'); const two = await run();
     check(one === 'true,true,true' && two === 'true,true,false', `Space: ${one} ${two}`);
@@ -3899,7 +3899,7 @@ const tests = {
       const seen = await page.evaluate(() => { const b = document.getElementById('options').getBoundingClientRect(); return { b: [b.left, b.top, b.right, b.bottom], w: innerWidth, h: innerHeight, off: app.camera.view?.enabled, focus: document.activeElement.id }; });
       check(seen.b[0] >= 0 && seen.b[1] >= 0 && seen.b[2] <= seen.w + 0.5 && seen.b[3] <= seen.h + 0.5, `options off the screen: ${JSON.stringify(seen)}`);
       check(seen.off && seen.focus === 'close', 'the detector did not make room, or focus was left behind');
-      const order = await get(() => [[...document.querySelectorAll('#options section:not([hidden])')].map((s) => s.querySelector('th, h3')?.textContent).slice(0, 9).join(), document.querySelectorAll('#options details:not([open])').length].join());
+      const order = await get(() => [[...document.querySelectorAll('#options section:not([hidden])')].map((s) => s.querySelector('th, h3')?.textContent).slice(0, 10).join(), document.querySelectorAll('#options details:not([open])').length].join());
       check(order === `Event,The Ride,Look From,Show,Cutaway,Volume,Picture,Keyboard,Put MAIA on Your Own Page,Kiosk Mode,3`, `order: ${order}`);
       await press('#exhibit summary');
       check(await get(() => { const b = document.querySelector('#exhibit a.on').getBoundingClientRect(); return b.height > 20 && b.right < innerWidth; }), 'kiosk mode does not unfold');
