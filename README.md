@@ -610,8 +610,14 @@ Chrome is started with `--autoplay-policy=no-user-gesture-required`; `?kiosk=qui
 In kiosk mode the reset button, and the R key, start the show over. In a headset, press both sticks in
 and hold them for two seconds; that works during the ride, too.
 
-**The ride**, `vr/?kiosk=ride`, is for children and for anyone who has never held a game
-controller. Press the VR icon once when you set it up. From then on it starts by itself, about two seconds after
+**The ride** is for children and for anyone who has never held a game controller. It runs everywhere:
+`vr/?ride`, or **Options → Start the ride**, plays it on a computer, a tablet or a phone, with the captions at the
+bottom of the picture. Drag to look around. The buttons there go back or on by one caption (also with the arrow keys),
+pause (space) and end it (Esc), and a click on the line jumps to that place, which helps when you want to test it or to show
+one part. In a headset, press the VR icon while it runs to take it in VR, or press **Ride** in the menu there.
+
+`vr/?kiosk=ride` gives it to one visitor after the other, on a screen or in a headset. On a screen it starts over after a minute
+of the physics run that follows it, unless someone takes over. For a headset, press the VR icon once when you set it up. From then on it starts by itself, about two seconds after
 someone puts the headset on, and takes about four minutes. The visitor stands or sits on a
 platform with a rail, in front of the detector, which opens and shows its layers, and then floats
 into it. They see two collisions. The second makes a Higgs boson, and once it stands still the view

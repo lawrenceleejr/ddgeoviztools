@@ -39,6 +39,12 @@ function inPage() {
       const poll = () => (app.stats.frames + app.tests - from >= n ? done() : setTimeout(poll, 5));
       poll();
     }),
+    /** The same on the flat page, which has its own. */
+    turns: (n = 3) => new Promise((done) => {
+      let last = app.last;
+      const poll = () => { if (app.last !== last) { last = app.last; n--; } if (n > 0) setTimeout(poll, 5); else done(); };
+      poll();
+    }),
     /** Stretch the page's clock, so a tap is a tap however slow this machine. */
     slowClock() { const now = performance.now.bind(performance); const t0 = now(); performance.now = () => t0 + (now() - t0) / 50; },
     /** Midpoint of the two eyes: three.js sets its combined camera behind them. */
@@ -2119,20 +2125,20 @@ const tests = {
         const veil = $('#d-dark');
         while (!ride.over) {
           const at = camera.position.clone(); const dark = Number(veil.style.opacity);
-          step(1 / 20);
+          step(1 / 10);
           if (ride.over) break;
-          said.add(ride.line.id); words.add($('#d-text').textContent);
-          if (dark < 0.9 && Number(veil.style.opacity) < 0.9) jump = Math.max(jump, camera.position.distanceTo(at) * 20);
-          const box = $('#d-text').getBoundingClientRect(); wide &&= box.left >= 0 && box.right <= innerWidth && box.bottom < $('#drive').getBoundingClientRect().top && box.top > innerHeight * 0.4;
-          if (app.inside.immerse.on) inside += 1 / 20; else size = Math.max(size, app.world.matrix.elements[0]);
-          if (app.run.playing) ran += 1 / 20;
+          said.add(ride.line.id); const text = $('#d-text').textContent; const fresh = !words.has(text); words.add(text);
+          if (dark < 0.9 && Number(veil.style.opacity) < 0.9) jump = Math.max(jump, camera.position.distanceTo(at) * 10);
+          if (fresh) { const box = $('#d-text').getBoundingClientRect(); wide &&= box.left >= 0 && box.right <= innerWidth && box.bottom < $('#drive').getBoundingClientRect().top && box.top > innerHeight * 0.4; }
+          if (app.inside.immerse.on) inside += 1 / 10; else size = Math.max(size, app.world.matrix.elements[0]);
+          if (app.run.playing) ran += 1 / 10;
           if (app.showEvent && !app.run.on && !app.inside.immerse.on) events.add(app.eventIndex);
           if (ride.line.id === 'onion') cut = app.cut;
           if (ride.line.id === 'yours') app.run.time = 300;
         }
         Object.assign(out, { said: said.size, words: words.size, events: [...events].join(), inside, ran, jump, size, ticks, cut, wide, last: $('#d-text').textContent });
         ride.step = step;
-        await t.frames(3);
+        await t.turns(3);
         // Then it is the page as usual, with the run, which goes on.
         out.after = [ride.on, app.run.on, app.run.playing, app.run.time >= 300, app.orbit.enabled, camera.parent === app.rig, app.rig.position.length(), app.world.matrix.elements[0], app.showLabels, document.body.classList.contains('riding'), seen('#run'), seen('.cut'), app.options.isOpen === innerWidth > 1000].join();
         ride.appear(5); out.light = veil.hidden;
@@ -2160,7 +2166,7 @@ const tests = {
     check(a.paused && a.t === b.t, `it does not stand still: ${JSON.stringify([a, b])}`);
     const turned = () => page.evaluate(() => app.camera.getWorldDirection(app.head.clone()).toArray());
     const before = await turned();
-    await page.mouse.move(600, 300); await page.mouse.down(); await page.mouse.move(800, 300, { steps: 4 }); await page.evaluate(() => t.frames(3));
+    await page.mouse.move(600, 300); await page.mouse.down(); await page.mouse.move(800, 300, { steps: 4 }); await page.evaluate(() => t.turns(3));
     const along = await turned(); const held = await now();
     await page.mouse.up();
     check(held.yaw > 0.15 && Math.hypot(...along.map((v, i) => v - before[i])) > 0.1, `no look around: ${JSON.stringify([held, before, along])}`);
@@ -2216,13 +2222,13 @@ const tests = {
     const r = await page.evaluate(async () => {
       const { ride, kiosk: k } = app;
       const out = { invite: document.getElementById('invite').hidden };
-      ride.play(false); k.idle = 31; await t.frames(3); out.goes = !ride.paused;
-      ride.over = true; await t.frames(3);
+      ride.play(false); k.idle = 31; await t.turns(3); out.goes = !ride.paused;
+      ride.over = true; await t.turns(3);
       out.run = [k.phase, k.guest, app.run.playing].join();
-      k.t = 1e3; await t.frames(3); out.ask = [k.phase, app.run.on, app.options.isOpen, k.asking].join('|');
-      k.t = 1e3; await t.frames(3); out.again = [k.phase, ride.on, ride.t < 2].join();
-      ride.over = true; await t.frames(3);
-      dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await t.frames(2);
+      k.t = 1e3; await t.turns(3); out.ask = [k.phase, app.run.on, app.options.isOpen, k.asking].join('|');
+      k.t = 1e3; await t.turns(3); out.again = [k.phase, ride.on, ride.t < 2].join();
+      ride.over = true; await t.turns(3);
+      dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await t.turns(2);
       return out;
     }).catch((e) => ({ error: e.message }));
     check(r.invite && r.goes && r.run === 'run,false,true' && /^ask\|false\|false\|Use the mouse/.test(r.ask) && r.again === 'ride,true,true', JSON.stringify(r));

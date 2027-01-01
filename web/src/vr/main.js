@@ -1375,7 +1375,7 @@ class App {
     // A headset that is taken off may go on asking for frames that nobody sees.
     if (session && session.visibilityState !== 'visible') this.unseen += passed;
     else {
-      if (this.kiosk) this.kiosk.step(passed + this.unseen, !!session); else this.ride?.alone(dt);
+      if (this.kiosk) this.kiosk.step(passed + this.unseen, !!session); else this.ride?.alone(Math.min(0.25, passed + this.unseen)); // the captions keep time on a slow machine, too
       this.unseen = 0;
     }
     if (this.ride?.on && this.ride.paused) dt = 0; // all of it stands still
