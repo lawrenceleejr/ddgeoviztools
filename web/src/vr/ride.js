@@ -15,7 +15,7 @@ const DARK = 1.5; // s before it starts
 const FADE = 0.8; // s to go dark, and again to see
 const [GLANCE, WORD] = [0.8, 0.36]; // s to find a caption, and for each word of it: the pace of a child
 const CUT = 90; // degrees
-const OPENING = 2.6; // s
+const OPENING = 0.7; // s: the pieces go one by one, so fast that it is one movement
 
 const SILICON = ['beampipe', 'vertex', 'inner', 'outer'];
 const all = null;
@@ -57,7 +57,7 @@ const SCENES = [
   {
     at: [9.8, 3.3, 6.4], look: [0, 0, 0], cut: 0,
     lines: [
-      ['hello', { rest: 1 }], ['big', { rest: 0.9 }], ['beams', { rest: 0.9, beam: true }], ['open', { rest: OPENING + 0.6, opens: true, beam: false }], ['onion', { rest: 0.5 }],
+      ['hello', { rest: 1 }], ['big', { rest: 0.9 }], ['beams', { rest: 0.9, beam: true }], ['open', { rest: OPENING + 1.3, opens: true, beam: false }], ['onion', { rest: 0.5 }],
       ['tracker', { rest: 0.8, lit: SILICON }], ['magnet', { rest: 0.8, lit: ['solenoid'] }], ['catch', { rest: 0.8, lit: ['ecal', 'hcal'] }], ['muons', { rest: 0.9, lit: ['yoke'] }],
       ['float', { rest: 7.5, lit: all, to: [4.1, 2.7, 2.68] }],
       ['watch', { rest: 0.5 }], ['count', { rest: 3.2, event: 0, count: 1 }], ['crash', { rest: 1 }], ['another', { rest: 4.5, event: 4 }],
@@ -286,7 +286,7 @@ export class Ride {
   /** The detector is cut open. */
   opening() {
     const k = this.app.calm.matches ? 1 : (this.t - this.due) / OPENING;
-    this.app.cutTo(CUT * smooth(k));
+    this.app.cutTo(CUT * clamp(k) ** 2.4);
     if (k >= 1) this.due = 0;
   }
 
