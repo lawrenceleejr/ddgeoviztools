@@ -9,9 +9,11 @@
 const RUN = 45; // s of data taking in the show
 const ASK = 15; // s that the invitation stays
 const AWAY = 90; // s without a touch, or a press in a headset, until the visitor is taken to be gone
-const DOWN = 30; // s that a headset lies still
-const OFF = 4; // s without a frame: it was taken off
-const DON = 4; // s from the first movement of a headset that lay still until it is on a head
+const DOWN = 30; // s that a headset hardly moves: nobody has it on
+const LAID = 2; // s that it does not move at all, as no head can
+const RAISED = 0.25; // m that one is then lifted to be put on
+const OFF = 2; // s without a frame: it was taken off
+const DON = 2; // s that it is upright and moves, until it is on a head
 const PICKED = 0.1; // m that a controller moves when it is picked up
 
 const ASKS = {
@@ -31,8 +33,10 @@ export class Kiosk {
   idle = 0; // s since a visitor did something
   still = 0; // s since the headset moved
   where = null; // in a headset or not
+  rest = 0; // s since it moved at all
   lies = false; // nobody has the headset on
-  lifted = 0; // s since it was
+  above = 0; // m, where it is when someone has
+  worn = 0; // s that it has looked like that
 
   /** `eyes`: buttons are pressed by looking and pinching. `count`: there is another visitor. */
   constructor(app, { quiet, eyes, base, count }) {
@@ -43,6 +47,7 @@ export class Kiosk {
     this.volume = app.music.volume;
     this.at = app.head.clone();
     this.turn = app.headQuat.clone();
+    this.lay = { at: app.head.clone(), turn: app.headQuat.clone() };
     this.held = [null, null]; // where the controllers lay
     document.documentElement.classList.add('kiosk');
     for (const type of ['pointerdown', 'keydown', 'wheel']) {
@@ -80,7 +85,7 @@ export class Kiosk {
   /** Someone has put the headset on. */
   welcome() {
     this.lies = false;
-    this.lifted = this.still = 0;
+    this.worn = this.still = this.rest = 0;
     this.show();
     this.count();
   }
@@ -146,18 +151,22 @@ export class Kiosk {
     else if (this.t > ASK) this.go('tour');
   }
 
-  /** A headset that someone wears is never quite still. Returns whether one that lay still has just
-   *  been put on: it was lifted some seconds ago, is upright and still moves. Before that it is
-   *  in someone's hands, and the detector would be set down for eyes that are not there. */
+  /** People hand a headset on within seconds. Returns whether one that was put down has just been
+   *  put on: it is up, upright and moves. Until then it is in someone's hands, and the
+   *  detector would be set down for eyes that are not there. Someone who stands still for a while
+   *  is not taken for a table: that takes no movement at all, and a lift afterwards. */
   feel(dt) {
     const { head, headQuat: q } = this.app;
+    const { at, turn, lay } = this;
     this.still += dt;
-    const moved = head.distanceTo(this.at) > 0.01 || q.angleTo(this.turn) > 0.015;
-    if (moved) { this.at.copy(head); this.turn.copy(q); this.still = 0; }
-    if (this.still > DOWN) { this.lies = true; this.lifted = 0; }
-    if (!this.lies || !(moved || this.lifted)) return false;
-    this.lifted += dt;
-    return this.lifted > DON && this.still < 1.5 && 1 - 2 * (q.x ** 2 + q.z ** 2) > 0.8;
+    this.rest += dt;
+    if (head.distanceTo(at) > 0.01 || q.angleTo(turn) > 0.015) { at.copy(head); turn.copy(q); this.still = 0; }
+    if (head.distanceTo(lay.at) > 0.0015 || q.angleTo(lay.turn) > 0.0035) { lay.at.copy(head); lay.turn.copy(q); this.rest = 0; }
+    if (this.still > DOWN) { this.lies = true; this.above = -Infinity; } // for so long it can hang at the height of a head, too
+    else if (this.rest > LAID && !(this.lies && this.above === -Infinity)) { this.lies = true; this.above = head.y + RAISED; }
+    const up = this.lies && head.y > this.above && this.still < 1.5 && 1 - 2 * (q.x ** 2 + q.z ** 2) > 0.8;
+    this.worn = up ? this.worn + dt : 0;
+    return this.worn > DON;
   }
 
   picked() {
