@@ -1348,6 +1348,38 @@ const tests = {
     return `${r.gap.toFixed(2)} rad between them`;
   },
 
+  async 'a tap brings back a menu that was left behind, and no other'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      t.slowClock();
+      const { right } = xrd.controllers;
+      const at = () => app.panel.position.toArray();
+      const gap = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
+      const look = (yaw) => xrd.quaternion.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
+      // Away from everything, so that it is a tap and nothing else.
+      const tap = async () => { const a = at(); t.point(right, { x: 0.2, y: 1.2, z: 0 }, { x: 0.2, y: 9, z: 0.5 }); await t.frames(); await t.tap('right', 'trigger'); return gap(a, at()); };
+      const far = () => { const e = t.eye(); return Math.hypot(app.panel.position.x - e.x, app.panel.position.z - e.z); };
+      const out = { near: await tap() };
+      look(-0.2); await t.frames(); out.glance = await tap();
+      look(-1.2); await t.frames(); out.turned = await tap(); out.again = await tap(); look(0);
+      await t.frames(); app.placePanel();
+      // Put somewhere within reach it stays there.
+      app.spots[app.scenery] = [0.3, 1.2, 0]; app.placePanel(); await t.frames();
+      out.put = await tap(); out.kept = !!app.spots[app.scenery];
+      app.rig.position.x += 3; await t.frames();
+      out.walked = await tap(); out.far = far(); out.gone = !app.spots[app.scenery];
+      // In the collision it comes farther to the side by itself.
+      await t.tap('left', 'x-button'); await t.frames();
+      look(0.05); await t.frames(); out.inside = await tap();
+      return out;
+    });
+    for (const k of ['near', 'glance', 'again', 'put', 'inside']) check(r[k] < 1e-6, `${k}: it moved: ${JSON.stringify(r)}`);
+    check(r.turned > 0.5 && r.kept && r.walked > 2 && r.gone, JSON.stringify(r));
+    near(r.far, 0.95, 0.01, 'how far it is then');
+    clean(page);
+  },
+
   async 'a headset gets softer shadows and baked light, and the page gets its own back'() {
     const page = await open({ full: true });
     await page.evaluate(() => { app.stats.shed = () => {}; }); // software drawing would give the light up

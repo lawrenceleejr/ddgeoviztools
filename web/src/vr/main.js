@@ -83,6 +83,7 @@ const PLACES = {
 const SPIN = 1.3; // rad/s, how fast the stick turns the detector at most
 const TURN = 1.9; // rad/s, the same for the user in VR
 const SOFT = 0.12; // s, how softly it starts and stops
+const BEHIND = [1.6, 0.87]; // m, and rad from where one looks, past which the menu was left behind
 const ARRIVE = 2.5; // s from the first sight of the detector in a headset to the collision
 
 class App {
@@ -1545,11 +1546,23 @@ class App {
    *  of the view of the detector. */
   placePanel() {
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    const [left, far, up] = this.spots[this.scenery] ?? (this.roomy && this.scenery === 'table' ? PLACES.room.menu : null) ?? [{ tour: 0.74, inside: 1.08 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22];
+    const [left, far, up] = this.spots[this.scenery] ?? this.usual(head);
     const yaw = this.rig.rotation.y + this.headYaw() + left;
     this.panel.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
     this.panel.lookAt(head);
     this.panel.updateMatrixWorld();
+  }
+
+  /** Where the menu comes if nobody has moved it. */
+  usual(head) { return (this.roomy && this.scenery === 'table' ? PLACES.room.menu : null) ?? [{ tour: 0.74, inside: 1.08 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22]; }
+
+  /** Whether the user has walked or turned away from the menu, so that it is hard to see. */
+  get leftBehind() {
+    const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
+    const { x, z } = _w.copy(this.panel.position).sub(head);
+    const off = Math.atan2(-x, -z) - this.rig.rotation.y - this.headYaw();
+    // In some places it comes farther to the side than that by itself.
+    return Math.hypot(x, z) > BEHIND[0] || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > Math.max(BEHIND[1], this.usual(head)[0] + 0.17);
   }
 
   /** The histogram beside the detector, on the other side than the menu, facing the user. */
@@ -1612,7 +1625,10 @@ class App {
   get eventName() { return this.events[this.eventIndex]?.name ?? ''; }
 
   togglePanel(on = !this.panel.visible) {
-    if (on && !this.panel.visible) { this.panel.visible = true; this.placePanel(); } else if (!on) this.panel.visible = false;
+    const was = this.panel.visible;
+    this.panel.visible = on;
+    if (on && was && this.leftBehind) delete this.spots[this.scenery]; else if (!on || was) return;
+    this.placePanel();
   }
 
   stepEvent(d) {
