@@ -2739,6 +2739,30 @@ const tests = {
     clean(page);
   },
 
+  async 'the title of a phone on its side stays clear of the labels and of the sheet'() {
+    const page = await open({ headset: false });
+    for (const [width, height] of [[844, 390], [667, 375], [740, 360]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      const r = await page.evaluate(() => {
+        for (const a of document.getAnimations()) a.finish();
+        const box = (q) => document.querySelector(q).getBoundingClientRect();
+        const g = document.createRange(); g.selectNodeContents(document.querySelector('h1'));
+        const out = { logo: box('.title img').height, right: g.getBoundingClientRect().right, bottom: box('.title').bottom };
+        app.options.toggle(true);
+        out.sheet = box('#options').left;
+        out.beside = g.getBoundingClientRect().right;
+        app.options.toggle(false);
+        app.inside.enter(); app.inside.more(true);
+        out.words = Math.min(...app.events.map(() => { app.stepEvent(1); return box('#inside').top; }));
+        app.inside.more(false); app.inside.leave(true);
+        return out;
+      });
+      check(r.logo === 44 && r.right < 340 && r.beside < r.sheet && r.words >= r.bottom, `${width} × ${height}: ${JSON.stringify(r)}`);
+    }
+    clean(page);
+  },
+
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
     const page = await open({ phone: true, query: '?lens' });
     const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far

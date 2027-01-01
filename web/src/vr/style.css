@@ -42,6 +42,7 @@ body:not([data-ready]) :is(#gl, footer, .enter, .press) { opacity: 0; visibility
 #tour, #run, #inside { pointer-events: none; }
 header button, footer button, footer label, #tour button, #run button, #inside button { pointer-events: auto; }
 body.options footer { right: 408px; }
+@media (min-width: 701px), (orientation: landscape) { body.options header { right: 408px; } }
 h1 b { font-weight: 700; }
 h1 { font: 300 clamp(26px, 6.4vw, 41px)/1.05 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02em; }
 .title { display: flex; align-items: center; gap: 18px; }
@@ -224,6 +225,9 @@ textarea {
   #t-facts, #t-line { margin-top: 8px; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) { /* a phone on its side */
+  html:not(.embed) h1 { font-size: 24px; }
+  html:not(.embed) .title img { width: auto; height: 44px; }
+  html:not(.embed) .title { gap: 14px; }
   footer { column-gap: 14px; }
   #source .hits { display: none; }
   .cut input { width: 110px; }
@@ -252,7 +256,7 @@ textarea {
   #inside { right: 24px; width: auto; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
-  #inside { bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--foot, 44px) + 4px); width: 36vw; }
+  #inside { bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--foot, 44px) + 4px); width: max(36vw, 300px); }
   #inside h2 { font-size: 19px; margin: 0 0 2px; }
   #i-formula { font-size: 15px; margin-bottom: 2px; line-height: 1.4; }
   #i-text { font-size: 12px; line-height: 1.4; }
@@ -328,6 +332,6 @@ textarea {
 #invite { text-wrap: balance; font-size: 17px; color: #d9cfc4; margin-top: 10px; }
 .asking #explore { display: none; }
 .asking #invite {
-  position: fixed; left: 0; right: 0; bottom: 20vh; max-width: none; margin: 0; padding: 0 24px;
+  position: fixed; left: 0; right: 0; bottom: max(20vh / var(--big, 1), var(--foot, 48px) + 32px); max-width: none; margin: 0; padding: 0 24px;
   text-align: center; text-wrap: balance; font-size: clamp(28px, 4.4vw, 60px); line-height: 1.15; color: #f5eee6;
 }
