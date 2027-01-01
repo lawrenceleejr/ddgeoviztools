@@ -17,7 +17,7 @@ import { Guide } from './guide.js';
 import { Inside, NEAREST, PINCH } from './inside.js';
 import { Input } from './input.js';
 import { FrameStats } from './stats.js';
-import { light, Shadow } from './light.js';
+import { light, skin, Shadow } from './light.js';
 import { Bake } from './bake.js';
 import { Studio } from './studio.js';
 import { Lens, Still } from './lens.js';
@@ -87,6 +87,7 @@ const ARRIVE = 2.5; // s from the first sight of the detector in a headset to th
 
 class App {
   light = light;
+  skin = skin; // for the icon
 
   async init() {
     const canvas = $('gl');

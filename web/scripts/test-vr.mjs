@@ -1939,7 +1939,7 @@ const tests = {
       const of = (a, f) => { let n = 0; for (let i = 0; i < a.count; i++) n += f(i) ? 1 : 0; return n / a.count; };
       return {
         bytes: (await (await fetch(`../vr/detector.bin?v=${info.version}`)).arrayBuffer()).byteLength, told: info.bytes,
-        normals: of(aNormal, (i) => Math.abs(Math.hypot(aNormal.getX(i), aNormal.getY(i), aNormal.getZ(i)) / 127 - 1) < 0.02),
+        normals: of(aNormal, (i) => Math.abs(Math.hypot(...['getX', 'getY', 'getZ'].map((k) => (aNormal[k](i) << 24) >> 24)) / 127 - 1) < 0.02),
         parts: of(aPart, (i) => aPart.getX(i) < info.groups.length && aPart.getY(i) % 32 < info.sectors),
         inside: of(aPlace, (i) => Math.hypot(aPlace.getX(i), aPlace.getY(i)) * info.extent < 6),
         index: of(g.index, (i) => g.index.getX(i) < aPlace.count), last: g.index.getX(g.index.count - 1), count: aPlace.count,
