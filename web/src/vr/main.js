@@ -1660,7 +1660,7 @@ class App {
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
     // For bare hands it is as large as before to the eye, but near enough to touch.
     const near = this.input.handy ? 0.55 : 1;
-    const [left, far, up, size] = this.spots[this.scenery] ?? [...this.usual(head).map((v, i) => (i ? near * v : v)), near];
+    const [left, far, up, size = 1] = this.spots[this.scenery] ?? [...this.usual(head).map((v, i) => (i ? near * v : v)), near];
     const yaw = this.rig.rotation.y + this.headYaw() + left;
     this.panel.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
     this.panel.scale.setScalar(size);

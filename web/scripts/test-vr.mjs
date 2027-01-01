@@ -1838,7 +1838,7 @@ const tests = {
     await page.evaluate(() => document.querySelector('#exhibit .off').click());
     await page.waitForURL((u) => !u.search);
     await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
-    check(await page.evaluate(() => !app.kiosk) && await ways() === 'Start kiosk mode,Start the ride', 'still in kiosk mode');
+    check(await page.evaluate(() => !app.kiosk) && await ways() === 'Start kiosk mode,Start the ride as a kiosk', 'still in kiosk mode');
     clean(page);
   },
 
