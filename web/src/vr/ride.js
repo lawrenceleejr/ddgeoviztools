@@ -14,7 +14,8 @@ import LINES from './ride.json';
 
 const DARK = 1.5; // s before it starts
 const FADE = 0.8; // s to go dark, and again to see
-const [GLANCE, WORD] = [0.8, 0.36]; // s to find a caption, and for each word of it: the pace of a child
+const [GLANCE, WORD] = [1.2, 0.36]; // s to find a caption, and for each word of it: the pace of a child
+const [GOES, EMPTY] = [0.5, 0.15]; // s in which it fades, and then without any, so that the next one is seen to come
 const CUT = 90; // degrees
 const SITS = 1; // s that the headset is upright and still before it begins; ten times that is enough in any case
 const OPENING = 0.35; // s: the pieces go one by one, so fast that it is one movement
@@ -84,6 +85,8 @@ export const PLAN = (() => {
       t = read + o.rest;
       return line;
     });
+    // Each goes before the next comes, which is then there at once, with its sound.
+    lines.flatMap((l) => l.parts).forEach((p, i, all) => { p.until = all[i + 1] ? all[i + 1].from - EMPTY : Infinity; });
     for (const l of lines) if (l.to) l.there = l.read + 0.9 * l.rest;
     const fade = scene.fade ?? FADE;
     t += fade;
@@ -108,7 +111,7 @@ export class Ride {
     this.car = new Car();
     this.car.visible = false;
     app.rig.add(this.car);
-    this.arrow = new Arrow();
+    this.arrow = new Lead();
     app.rig.add(this.arrow);
     for (const it of [this.car, this.arrow]) app.renderer.compile(it, app.camera, app.scene); // nothing may hitch later
   }
@@ -182,7 +185,7 @@ export class Ride {
     this.car.tell(part, t, line.zoom ? line.read + 0.6 : scene.until - scene.fade);
     if (part !== this.part && t >= part.from) { this.part = part; app.music.foley?.tick(); } // there is something to read
     this.race(line, dt);
-    this.arrow.step(dt, app, line.point && t >= line.parts.at(-1).from && t < line.read - 0.4);
+    this.arrow.step(dt, app, line.point ? t - line.parts.at(-1).from : -1, line.read - t);
     this.car.follow(app.headYaw(), dt);
     if (this.due && t >= this.due) this.opening();
     if (this.shows && t >= this.shows.at) { app.run.show(this.shows.kind, true); this.shows = null; }
@@ -355,11 +358,11 @@ export class Ride {
 const ROUND = 0.85; // m, the radius of the platform
 const RING = 0.82; // m, of the handrail around it
 
-const [_v, _a, _b, _c] = Array.from({ length: 4 }, () => new Vector3());
+const [_v, _a, _b, _c, _d] = Array.from({ length: 5 }, () => new Vector3());
 const _m = new Matrix4();
 
 // Dark metal in the light of the same room as the detector. What kind of surface it is comes with
-// the vertices: 0 plain, 1 the floor, turned on a lathe 2 the handrail, and 3 the arrow.
+// the vertices: 0 plain, 1 the floor, turned on a lathe and 2 the handrail.
 const METAL = new ShaderMaterial({
   uniforms: { ...light, uRail: { value: 1 }, uPulse: { value: new Vector2() } },
   vertexShader: /* glsl */ `
@@ -393,7 +396,6 @@ void main() {
   vec3 albedo = vec3(0.066, 0.068, 0.074);
   float rough = 0.38;
   vec3 glow = vec3(0.0);
-  if (vKind > 2.5) { albedo = vec3(0.95, 0.60, 0.26); rough = 0.3; glow = albedo * 0.16; }
   vec3 c;
   if (vKind > 1.5) {
     // Marks as on the ring of a lens: every 3 degrees, longer every 15, which is a sector of the detector.
@@ -438,46 +440,118 @@ const FAR = 2.1; // m, the words from the eyes
 const WIDE = 2; // m
 const ASIDE = 0.45; // rad that one can look away from the words before they come along
 
-const [AWAY, OVER] = [1.9, 0.17]; // m from the eyes, and rad that its point stays from what it points at
+const [GROWS, FLOWS] = [1.5, 0.6]; // s in which the arrow reaches the middle, and in which it then runs into it
+const [NEAR, SHORT] = [1.5, 0.3]; // m from the eyes where it starts, and from the collision point where it ends
+const [SHAFT, HEAD, ROUNDS] = [64, 28, 14]; // rings along the two, and sides
 
-/** An arrow in front of whoever rides, to the collision point. For someone who looks at it, it hangs over it
- *  and points in. For someone who looks elsewhere it is on that side, and leads the way. */
-class Arrow extends Group {
+const LEAD = new ShaderMaterial({
+  uniforms: { ...light, uA: { value: new Vector3() }, uB: { value: new Vector3() }, uC: { value: new Vector3() }, uEyes: { value: new Vector3() }, uSpan: { value: new Vector2() }, uInk: { value: 1 }, uBeat: { value: -1 } },
+  transparent: true,
+  depthWrite: false,
+  vertexShader: /* glsl */ `
+attribute vec4 aWhere; // along the shaft, along the head, around, and 1 for the glow about it
+uniform vec3 uA, uB, uC, uEyes; // the curve, in the space of the rig
+uniform vec2 uSpan; // the part of it that is there
+varying vec3 vN, vP;
+varying vec2 vAt; // along all of it, glow
+vec3 curve(float t) { return mix(mix(uA, uB, t), mix(uB, uC, t), t); }
+/** Thinner with the distance, but not as much as it looks: the far end is the one that matters. */
+float girth(vec3 p) { return 0.0075 * pow(distance(p, uEyes), 0.65); }
+void main() {
+  vec3 tip = curve(uSpan.y);
+  float whole = max(length(uB - uA) + length(uC - uB), 0.1);
+  float head = min(13.0 * girth(tip) / whole, 0.5 * (uSpan.y - uSpan.x));
+  float base = uSpan.y - head;
+  float t = aWhere.y > 0.0 ? mix(base, uSpan.y, aWhere.y) : mix(uSpan.x, base, aWhere.x);
+  vec3 p = curve(t);
+  vec3 along = normalize(mix(uB - uA, uC - uB, t));
+  vec3 side = normalize(cross(along, vec3(0.0, 1.0, 0.0)));
+  vec3 up = cross(side, along);
+  // The shaft grows out of nothing, and widens into a slender head.
+  float u = clamp((t - uSpan.x) / max(uSpan.y - uSpan.x, 1e-4), 0.0, 1.0);
+  float h = aWhere.y;
+  float wide = h > 0.0 ? (1.0 + 1.9 * smoothstep(0.0, 0.16, h)) * pow(1.0 - h, 0.85) : smoothstep(0.0, 0.5, u);
+  float r = girth(p) * wide * (aWhere.w > 0.5 ? 3.4 : 1.0);
+  vec3 n = cos(aWhere.z) * side + sin(aWhere.z) * up;
+  vec4 at = modelMatrix * vec4(p + n * r, 1.0);
+  vN = mat3(modelMatrix) * n;
+  vP = at.xyz;
+  vAt = vec2(u, aWhere.w);
+  gl_Position = projectionMatrix * viewMatrix * at;
+}`,
+  fragmentShader: /* glsl */ `
+${LIGHT}
+uniform float uInk, uBeat;
+varying vec3 vN, vP;
+varying vec2 vAt;
+void main() {
+  float face = clamp(dot(normalize(vN), normalize(cameraPosition - vP)), 0.0, 1.0);
+  float beat = exp(-pow((vAt.x - uBeat) * 7.0, 2.0)); // a pulse that runs to the point
+  vec3 c = mix(vec3(0.80, 0.44, 0.18), vec3(1.0, 0.87, 0.70), smoothstep(0.1, 0.9, face)) * (0.8 + 0.9 * beat);
+  float a = smoothstep(0.0, 0.45, vAt.x);
+  if (vAt.y > 0.5) { c = vec3(1.0, 0.70, 0.40); a *= (0.16 + 0.22 * beat) * face * face * face; }
+  gl_FragColor = vec4(expose(c) + grain(), a * uInk);
+}`,
+});
+
+/** A line of light to the collision point. It starts where whoever rides is looking, grows towards the
+ *  middle, and at last runs into it, as the muons do. */
+class Lead extends Mesh {
   constructor() {
-    super();
-    const g = new LatheGeometry([[0, 0.3], [0.004, 0.298], [0.044, 0.222], [0.046, 0.215], [0.041, 0.211], [0.0165, 0.21], [0.0165, 0.006], [0.0135, 0.001], [0, 0]].reverse().map(([r, y]) => new Vector2(r, y - 0.3)), 40);
-    const n = g.attributes.position.count;
-    g.setAttribute('aKind', new BufferAttribute(new Float32Array(n).fill(3), 1));
-    g.setAttribute('aUp', new BufferAttribute(new Float32Array(n), 1));
-    const mesh = new Mesh(g, METAL);
-    mesh.frustumCulled = false;
-    this.add(mesh);
+    const g = new BufferGeometry();
+    const [where, index] = [[], []];
+    for (const glow of [1, 0]) {
+      const from = where.length / 4;
+      for (let i = 0; i <= SHAFT + HEAD; i++) for (let k = 0; k <= ROUNDS; k++) where.push(Math.min(1, i / SHAFT), Math.max(0, i - SHAFT) / HEAD, (k / ROUNDS) * 2 * Math.PI, glow);
+      for (let i = 0; i < SHAFT + HEAD; i++) for (let k = 0; k < ROUNDS; k++) {
+        const a = from + i * (ROUNDS + 1) + k;
+        index.push(a, a + 1, a + ROUNDS + 1, a + 1, a + ROUNDS + 2, a + ROUNDS + 1);
+      }
+    }
+    g.setAttribute('position', new BufferAttribute(new Float32Array((where.length / 4) * 3), 3));
+    g.setAttribute('aWhere', new BufferAttribute(new Float32Array(where), 4));
+    g.setIndex(index);
+    super(g, LEAD);
+    this.frustumCulled = false;
+    this.renderOrder = 4;
     this.visible = false;
-    this.k = this.t = 0;
-    this.from = new Vector3(); // the direction it is in, seen from the eyes
+    this.from = new Vector3(); // the direction of its start from the eyes
+    this.tip = new Vector3();
   }
 
-  step(dt, app, on) {
-    const { head, headQuat, rig, calm } = app;
-    this.k = Math.min(1, Math.max(0, this.k + (on ? dt : -dt) * 4));
+  /** `t` s since it began, `left` s until the collision. */
+  step(dt, app, t, left) {
     const was = this.visible;
-    this.visible = this.k > 0;
+    this.visible = t >= 0 && left > 0;
     if (!this.visible) return;
-    this.t = was ? this.t + dt : 0;
-    const to = _v.setFromMatrixPosition(app.world.matrix).applyMatrix4(_m.copy(rig.matrixWorld).invert()).sub(head).normalize();
-    const gaze = _a.set(0, 0, -1).applyQuaternion(headQuat);
+    const { uA, uB, uC, uEyes, uSpan, uInk, uBeat } = LEAD.uniforms;
+    const { head, headQuat, rig } = app;
+    const still = app.calm.matches;
+    const middle = _v.setFromMatrixPosition(app.world.matrix).applyMatrix4(_m.copy(rig.matrixWorld).invert());
+    const far = middle.distanceTo(head);
+    const to = _a.copy(middle).sub(head).normalize();
+    const gaze = _b.set(0, 0, -1).applyQuaternion(headQuat);
     const off = gaze.angleTo(to);
-    // Sideways from the middle, as seen from the eyes: up, or towards where they look.
-    const aside = _b.set(0, 1, 0).lerp(gaze, smooth((off - 0.3) / 0.3));
+    // For someone who looks there already it comes from above and to the left. Otherwise it starts in front of their eyes.
+    const aside = _c.set(to.z, 0, -to.x).normalize().multiplyScalar(0.9);
+    aside.y = 0.45;
+    aside.lerp(gaze, smooth((off - 0.35) / 0.4));
     aside.addScaledVector(to, -aside.dot(to)).normalize();
-    const far = Math.max(OVER, off - 0.25) + (calm.matches ? 0 : 0.025 * (1 - Math.cos(this.t * 5.5)));
-    _c.copy(to).multiplyScalar(Math.cos(far)).addScaledVector(aside, Math.sin(far));
-    if (was) this.from.lerp(_c, 1 - Math.exp(-dt * 7)).normalize(); else this.from.copy(_c);
-    this.position.copy(head).addScaledVector(this.from, AWAY);
-    // Along the way to the middle, and a little into the depth.
-    const way = _a.copy(to).addScaledVector(this.from, -to.dot(this.from)).normalize().addScaledVector(this.from, 0.45).normalize();
-    this.quaternion.setFromUnitVectors(_b.set(0, 1, 0), way);
-    this.scale.setScalar(1.5 * smooth(this.k));
+    const turn = Math.max(0.42, off - 0.12);
+    const way = (angle, out) => out.copy(to).multiplyScalar(Math.cos(angle)).addScaledVector(aside, Math.sin(angle));
+    way(turn, _d);
+    if (was) this.from.lerp(_d, 1 - Math.exp(-dt * 1.5)).normalize(); else this.from.copy(_d);
+    uEyes.value.copy(head);
+    uA.value.copy(head).addScaledVector(this.from, NEAR);
+    uB.value.copy(head).addScaledVector(way(0.5 * turn, _d), 0.6 * far);
+    uB.value.y += 0.1 * far;
+    uC.value.copy(middle).add(_d.copy(uB.value).sub(middle).setLength(SHORT));
+    const grown = still ? 1 : 1 - (1 - clamp(t / GROWS)) ** 3;
+    uSpan.value.set(still ? 0 : clamp(1 - left / FLOWS) ** 2, 0.04 + 0.96 * grown);
+    uInk.value = still ? Math.min(clamp(t / 0.3), clamp(left / 0.3)) : clamp(t / 0.15) * clamp(left / 0.1);
+    uBeat.value = still || t < GROWS ? -1 : ((t - GROWS) / 0.9) % 1 * 1.4 - 0.2;
+    const q = uSpan.value.y;
+    this.tip.copy(uA.value).multiplyScalar((1 - q) ** 2).addScaledVector(uB.value, 2 * q * (1 - q)).addScaledVector(uC.value, q * q);
   }
 }
 
@@ -550,10 +624,10 @@ class Car extends Group {
     if (this.coming) sign.rotation.y += off * (1 - Math.exp(-dt * 3));
   }
 
-  /** The caption to read at `t`. Each comes up gently, and the last is gone at `end`. */
-  tell({ text, from }, t, end) {
+  /** The caption to read at `t`. Each is there at once, with a sound, and fades away; the last is gone at `end`. */
+  tell({ text, from, until }, t, end) {
     if (text !== this.told) { this.told = text; this.write(text); }
-    this.words.material.opacity = Math.min(clamp((t - from) / 0.3), clamp((end - t) / 0.4));
+    this.words.material.opacity = t < from ? 0 : clamp((Math.min(end, until) - t) / GOES);
   }
 
   write(s) {

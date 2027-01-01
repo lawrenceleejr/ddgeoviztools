@@ -1636,19 +1636,20 @@ const tests = {
       const said = new Set(); const events = new Set(); const words = new Set(); let still; const arrow = []; const read = { [car.told]: ride.t - ride.line.parts[0].from };
       let [fast, turned, inside, ran, open, jumps, size, rate] = [0, 0, 0, 0, 0, 0, 1, 0]; // rate: how fast it grows, 1/s
       const dt = 1 / 30;
-      let clicks = 0;
+      let clicks = 0; let told = null; let faint = 1; const shifts = [];
       app.music.foley = { ...app.music.foley, tick: () => { clicks++; } , thud() {}, strain() {}, move() {}, hum() {}, out: app.music.foley?.out };
       while (!ride.over) {
         const [at, yaw, dark] = [app.rig.position.clone(), app.rig.rotation.y, veil.material.opacity];
         step(dt);
         if (ride.over) break;
-        if (ride.arrow.visible && ride.arrow.k === 1) {
-          // Seen from the eyes it points at the collision, and from above for someone who looks there.
-          const tip = ride.arrow.position.clone(); const way = tip.clone().set(0, 1, 0).applyQuaternion(ride.arrow.quaternion);
-          const ip = tip.clone().setFromMatrixPosition(app.world.matrix).applyMatrix4(app.rig.matrixWorld.clone().invert()).sub(app.head);
-          const [a, b] = [tip.clone().sub(app.head), tip.clone().addScaledVector(way, 0.1).sub(app.head)];
-          arrow.push(a.angleTo(ip) - b.angleTo(ip) > 0.03 && a.angleTo(ip) < 0.5);
+        if (ride.arrow.visible) { // how far its point is from the collision point
+          const ip = app.head.clone().setFromMatrixPosition(app.world.matrix).applyMatrix4(app.rig.matrixWorld.clone().invert());
+          arrow.push(ride.arrow.tip.distanceTo(ip));
         }
+        // Each caption fades away, and the next is there at once.
+        const ink = car.words.material.opacity;
+        if (car.told !== told) { if (told) shifts.push([faint, ink]); told = car.told; }
+        faint = ink;
         said.add(ride.line?.id); words.add(ride.car.told);  read[ride.car.told] = (read[ride.car.told] ?? 0) + dt;
         const d = app.rig.position.distanceTo(at);
         if (app.panel.visible) out.menu = true;
@@ -1660,7 +1661,7 @@ const tests = {
         if (app.showEvent && !app.run.on && !app.inside.immerse.on) events.add(app.eventIndex);
         if (ride.line?.id === 'onion') open = app.cut;
       }
-      Object.assign(out, { said: said.size, events: [...events].join(), fast, turned, inside, ran, open, jumps, words: words.size, hasty: Object.entries(read).filter(([s, t]) => t < 0.33 * s.split(' ').length + 0.5).map(([s]) => s).join(), size, rate, clicks, arrow: arrow.length > 30 && arrow.every(Boolean), zoomed: still?.event?.title ?? still?.constructor.name, t: ride.t });
+      Object.assign(out, { said: said.size, events: [...events].join(), fast, turned, inside, ran, open, jumps, words: words.size, hasty: Object.entries(read).filter(([s, t]) => t < 0.33 * s.split(' ').length + 0.5).map(([s]) => s).join(), size, rate, clicks, fades: shifts.length > 40 && shifts.every(([a, b], i) => a === 0 && b <= 1) && shifts.filter(([, b]) => b === 1).length > shifts.length - 4, arrow: arrow.length > 60 && arrow[0] > 3 && arrow.at(-1) < 0.35 && arrow.every((d, i) => !i || d <= arrow[i - 1] + 1e-6), zoomed: still?.event?.title ?? still?.constructor.name, t: ride.t });
       // Then it is theirs. The menu waits for the controllers.
       ride.step = step;
       await t.frames(3);
@@ -1682,7 +1683,7 @@ const tests = {
     });
     check(r.seen === 'false,false,true,true,false,false' && r.alone && r.kept && !r.menu, `it does not go by itself: ${JSON.stringify(r)}`);
     near(r.child[0], 3.3, 0.02, 'the eyes of a child'); near(r.child[1], 2.2, 0.02, 'the platform under its feet');
-    check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.arrow && r.aside && r.along, `something is missing: ${JSON.stringify(r)}`);
+    check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.fades && r.arrow && r.aside && r.along, `something is missing: ${JSON.stringify(r)}`);
     check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.size > 20 && r.rate < 0.9, `no comfortable ride: ${JSON.stringify(r)}`);
     check(r.theirs && r.stays && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.exit());
