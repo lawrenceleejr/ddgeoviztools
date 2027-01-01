@@ -164,7 +164,7 @@ draw twice, 90 times a second.
   goes straight ahead at about 1 m/s, starts and stops over 2.5 s, and does not turn: where the
   view has to turn it goes dark for 0.8 s and comes back the way they look. The eyes are always at
   the same place in the scene, however tall someone is and wherever the headset takes the floor to be.
-  The plan is made from the lengths of the spoken lines, and the diagram of the
+  The plan is made from how long the captions take to read, 0.8 s and 0.36 s a word, and the diagram of the
   collision is slowed down to keep time with them. For people who asked for less motion it jumps.
 - **The coaster** in it lasts 8 s. Its speed comes from its height, at most 5 m/s, and the view
   turns by up to 16° to the side, at less than 30° a second, and never tilts; only the platform

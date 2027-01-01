@@ -7,7 +7,6 @@ import { Foley } from './foley.js';
 const ROOTS = [2, 10, 5, 1, 8, 4, 11, 7]; // D B♭ F D♭ A♭ E B G
 const NINTH = [4, 7, 11, 14]; // third, fifth, seventh, ninth over the root
 const BAR = 16; // seconds from one chord to the next, about half of it spent sliding
-const LOW = 0.3; // what is left of the music while someone speaks
 const FULL = 1.2; // gain at full volume; the loudest moments then reach about 0.65
 const AHEAD = 4; // seconds scheduled in advance
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
@@ -276,8 +275,7 @@ export class Music {
     clearTimeout(this.rest);
     // Slider steps should sound even, so loudness follows the square.
     band.out.gain.cancelScheduledValues(ctx.currentTime);
-    band.out.gain.setTargetAtTime(want ? this.volume ** 2 * FULL * (this.words ? LOW : 1) : 0, ctx.currentTime, this.words ? 0.2 : want ? 0.5 : document.hidden ? 0.04 : 0.25);
-    this.words?.out.gain.setTargetAtTime(want ? Math.min(1, 1.5 * this.volume) : 0, ctx.currentTime, 0.05);
+    band.out.gain.setTargetAtTime(want ? this.volume ** 2 * FULL : 0, ctx.currentTime, want ? 0.5 : document.hidden ? 0.04 : 0.25);
     this.foley.out.gain.setTargetAtTime(want && this.effects ? this.volume ** 2 * FULL : 0, this.quick.currentTime, 0.02);
     if (want) {
       ctx.resume().catch(() => {});
@@ -287,32 +285,6 @@ export class Music {
     } else {
       this.rest = setTimeout(() => { clearInterval(this.timer); this.timer = null; ctx.suspend().catch(() => {}); this.quick.suspend().catch(() => {}); }, document.hidden ? 200 : 1200); // a phone soon stops a page that is left
     }
-  }
-
-  /** Words, from a sound file, over the music, which makes room for them. */
-  async say(data) {
-    if (!this.sounding || !this.wanted) return;
-    const { ctx } = this;
-    const buffer = await ctx.decodeAudioData(data.slice(0)).catch(() => null);
-    if (!buffer || ctx !== this.ctx) return;
-    this.hold();
-    const words = new AudioBufferSourceNode(ctx, { buffer });
-    const out = new GainNode(ctx, { gain: 0 });
-    words.connect(out).connect(ctx.destination);
-    this.words = { words, out };
-    words.onended = () => { if (this.words?.words === words) this.hold(); };
-    this.sound(false);
-    words.start(ctx.currentTime + 0.5); // when the music is lower
-  }
-
-  /** No more words. */
-  hold() {
-    if (!this.words) return;
-    const { words, out } = this.words;
-    this.words = null;
-    out.gain.setTargetAtTime(0, this.ctx?.currentTime ?? 0, 0.05);
-    words.stop((this.ctx?.currentTime ?? 0) + 0.3);
-    this.sound(false);
   }
 
   /** A phone may say that it plays while nothing moves. Then stop and start it; if that is
@@ -333,7 +305,7 @@ export class Music {
     clearInterval(this.timer);
     clearTimeout(this.rest);
     for (const c of [this.ctx, this.quick]) c.close().catch(() => {});
-    this.words = this.ctx = this.quick = this.band = this.foley = this.timer = this.clocks = null;
+    this.ctx = this.quick = this.band = this.foley = this.timer = this.clocks = null;
     this.stuck = this.nudged = false;
   }
 

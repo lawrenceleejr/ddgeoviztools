@@ -1,5 +1,5 @@
 // For a stand or a museum: `vr/?kiosk`. The page shows itself, on a screen as in a headset:
-// the tour, a physics run, and then an invitation, spoken and written, to take over. Who
+// the tour, a physics run, and then a written invitation to take over. Who
 // touches the page, or picks up the controllers when they are asked to, has it for themselves.
 // When they are gone, everything is put back for the next visitor and the show begins again.
 //
@@ -19,12 +19,12 @@ const DON = 2; // s that it is upright and moves, until it is on a head
 const PICKED = 0.1; // m that a controller moves when it is picked up
 
 const ASKS = {
-  controllers: ['Pick up the controllers to explore MAIA yourself.'],
-  pinch: ['Look at a button and pinch your fingers to press it.'],
-  touch: ['Touch the screen to explore MAIA yourself.'],
-  mouse: ['Use the mouse to explore MAIA yourself.'],
-  ride: ['Press the headset icon once. After that, the ride starts for everyone who puts the headset on.', 'none'],
-  enter: ['Press the headset icon to stand beside the detector.', 'none'], // the page as a headset shows it in a window
+  controllers: 'Pick up the controllers to explore MAIA yourself.',
+  pinch: 'Look at a button and pinch your fingers to press it.',
+  touch: 'Touch the screen to explore MAIA yourself.',
+  mouse: 'Use the mouse to explore MAIA yourself.',
+  ride: 'Press the headset icon once. After that, the ride starts for everyone who puts the headset on.',
+  enter: 'Press the headset icon to stand beside the detector.', // the page as a headset shows it in a window
 };
 const $ = (id) => document.getElementById(id);
 const OWN = '#tour, #run, #inside, footer, #options, .enter'; // pressing these is not leaving the show
@@ -43,7 +43,7 @@ export class Kiosk {
   worn = 0; // s that it has looked like that
 
   /** `eyes`: buttons are pressed by looking and pinching. `count`: there is another visitor. */
-  constructor(app, { quiet, ride, eyes, base, count }) {
+  constructor(app, { quiet, ride, eyes, count }) {
     this.app = app;
     this.count = count;
     this.eyes = eyes;
@@ -55,7 +55,7 @@ export class Kiosk {
     this.held = [null, null]; // where the controllers lay
     document.documentElement.classList.add('kiosk');
     if (ride) {
-      app.ride = new Ride(app, base);
+      app.ride = new Ride(app);
       document.documentElement.classList.add('ride');
     }
     for (const type of ['pointerdown', 'keydown', 'wheel']) {
@@ -64,7 +64,6 @@ export class Kiosk {
     addEventListener('pointermove', () => { this.idle = 0; }, { capture: true, passive: true });
     // Links do not lead away, or the next visitor would find another page. One in the options ends this.
     addEventListener('click', (e) => { if (e.target.closest?.('a[href]:not(.off)')) e.preventDefault(); }, { capture: true });
-    this.words = Object.fromEntries(Object.entries(ASKS).filter(([, a]) => !a[1]).map(([name]) => [name, fetch(`${base}vr/voice/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]));
     $('reset').title = 'Start over (R)';
     $('reset').setAttribute('aria-label', 'Start over');
     this.awake();
@@ -81,7 +80,7 @@ export class Kiosk {
     return matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
   }
 
-  get asking() { return this.phase === 'ask' ? ASKS[this.way][0] : ''; }
+  get asking() { return this.phase === 'ask' ? ASKS[this.way] : ''; }
 
   /** From the start, for whoever is next. */
   show() {
@@ -127,7 +126,6 @@ export class Kiosk {
       app.run.end();
       app.orbit.autoRotate = !app.calm.matches;
       if (app.renderer.xr.isPresenting) app.togglePanel(true);
-      this.words[this.way]?.then((data) => { if (data && this.phase === 'ask') app.music.say(data); });
     }
     this.tell();
   }
@@ -136,7 +134,7 @@ export class Kiosk {
     const asks = this.phase === 'ask';
     document.body.classList.toggle('asking', asks);
     $('invite').hidden = !this.phase;
-    $('invite').textContent = this.phase ? ASKS[this.way][0] : '';
+    $('invite').textContent = this.phase ? ASKS[this.way] : '';
     this.app.changed();
   }
 
@@ -153,7 +151,6 @@ export class Kiosk {
     this.guest = true;
     this.phase = '';
     this.idle = this.still = 0;
-    app.music.hold();
     if (!own) { app.tour.end(); app.run.end(); }
     if (app.renderer.xr.isPresenting) app.togglePanel(true);
     this.tell();

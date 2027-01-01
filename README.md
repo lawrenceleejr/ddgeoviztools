@@ -592,28 +592,26 @@ pulling back out returns to the detector. In a headset the X button goes there a
 and the diagram can be moved, turned and scaled like the detector.
 
 **Kiosk mode**, `vr/?kiosk` or from the options, is for a stand or a museum. The page gives
-the tour and a physics run by itself and then asks people to take over, in words and with a
-spoken line. Whoever touches the screen, or presses a button or picks up the controllers in a headset, has it
+the tour and a physics run by itself and then asks people to take over. Whoever touches the screen, or presses a button or picks up the controllers in a headset, has it
 for themselves. After 90 seconds without a touch it puts everything back and starts over. In a
 headset, press the VR or the AR icon once when you set it up: the show then
 starts over for each person who puts it on, and the live site counts each as a visit to
 `vr/kiosk-visitor.html`. Links and downloads are off, and
 **Options → Leave kiosk mode** ends it. Browsers play no sound before the first touch, unless
 Chrome is started with `--autoplay-policy=no-user-gesture-required`; `?kiosk=quiet` never plays any.
-The spoken lines come from `web/scripts/make-voice.py`.
 In kiosk mode the reset button, and the R key, start the show over.
 
 **The ride**, `vr/?kiosk=ride`, is for children and for anyone who has never held a game
 controller. Press the VR icon once when you set it up. From then on it starts by itself, about two seconds after
-someone puts the headset on, and takes three minutes. The visitor stands or sits on a
+someone puts the headset on, and takes about four minutes. The visitor stands or sits on a
 platform with a rail, in front of the detector, which opens and shows its layers, and then floats
 into it. They see a collision, go down a short roller coaster into the next one while they
-shrink, watch it smaller than an atom, and come back to a physics run. A voice explains it
-in simple words, which are also shown as captions. During the ride controllers do nothing and there is
+shrink, watch it smaller than an atom, and come back to a physics run. Captions explain it
+in simple words, and come along when the visitor looks around. During the ride controllers do nothing and there is
 no menu. After it they can look around, and explore with the controllers if they pick them up. It
 starts again for the next person, or when nobody has pressed anything for 90 seconds.
-`?kiosk=ride,quiet` is the ride without sound. The words are in `web/src/vr/ride.json`; after changing
-them, run `make-voice.py` again, which also measures how long each line takes.
+`?kiosk=ride,quiet` is the ride without sound. The words are in `web/src/vr/ride.json`. Each
+caption stays for as long as a child needs to read it, and the ride takes its timing from that.
 
 On Apple Vision Pro, look at a button and pinch to press it; hold a pinch to move the detector, and pinch
 with both hands to scale it. Its browser has VR and no view over the room.
