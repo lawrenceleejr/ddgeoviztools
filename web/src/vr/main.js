@@ -182,7 +182,7 @@ class App {
       if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
       return { name: 'example', view: new EventView(parseEvent(await r.json())) };
     }));
-    this.events = loaded.filter((e) => e.status === 'fulfilled').map((e) => e.value);
+    this.events = this.examples = loaded.filter((e) => e.status === 'fulfilled').map((e) => e.value);
     for (const e of loaded) if (e.status === 'rejected') console.error(e.reason);
     for (const e of this.events) { e.view.visible = false; this.world.add(e.view); }
 
@@ -274,6 +274,7 @@ class App {
     slider($('cut'));
     slider($('volume'));
     $('file').onchange = (e) => this.openFiles([...e.target.files]).finally(() => { e.target.value = ''; });
+    this.dropping();
     $('explore').onclick = () => this.tour.start();
     $('i-end').onclick = () => this.inside.leave();
     $('i-more').onclick = () => this.inside.more();
@@ -993,14 +994,36 @@ class App {
         bad.push(`${f.name}: ${e instanceof SyntaxError ? 'not valid JSON' : e.message}`);
       }
     }
-    $('error').textContent = bad.join(' ');
-    if (!added.length) return;
+    $('bad').textContent = bad.join(' ');
+    if (bad.length) { this.options.toggle(true); $('bad').scrollIntoView({ block: 'nearest' }); } // a file can be dropped with the options closed
+    if (added.length) this.takeEvents(added);
+  }
+
+  /** These in place of those there are. The examples are kept, to go back to. */
+  takeEvents(events) {
     this.run.end();
-    for (const e of this.events) { this.world.remove(e.view); e.view.dispose(); }
-    this.events = added;
+    for (const e of this.events) { e.view.visible = false; if (this.events !== this.examples) { this.world.remove(e.view); e.view.dispose(); } }
+    this.events = events;
     this.eventIndex = 0;
-    for (const e of added) this.world.add(e.view);
+    if (events !== this.examples) for (const e of events) this.world.add(e.view);
     this.showCurrent();
+  }
+
+  backToExamples() { if (this.events !== this.examples) this.takeEvents(this.examples); }
+
+  /** Files can also be dropped on the page. Never does it go to the file instead. */
+  dropping() {
+    for (const type of ['dragover', 'drop']) {
+      addEventListener(type, (e) => {
+        if (!e.dataTransfer?.types.includes('Files')) return;
+        e.preventDefault();
+        const takes = !this.kiosk && !this.renderer.xr.isPresenting && !document.documentElement.classList.contains('embed');
+        e.dataTransfer.dropEffect = takes ? 'copy' : 'none';
+        if (type === 'dragover' || !takes || !e.dataTransfer.files.length) return;
+        this.tour.end();
+        this.openFiles([...e.dataTransfer.files]);
+      });
+    }
   }
 
   fail(message) {

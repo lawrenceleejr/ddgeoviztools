@@ -1,7 +1,7 @@
 * { box-sizing: border-box; margin: 0; }
 /* It should feel like an app: no selection, no tap flash, no long-press menu. */
 html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
-#error { -webkit-user-select: text; user-select: text; }
+#error, #bad { -webkit-user-select: text; user-select: text; }
 /* STIX Two Math, cut down to the signs of the diagrams, and with letters that have their bar or
    tilde in them (scripts/math-font.py). OFL: public/fonts/stix-two-math-OFL.txt. */
 @font-face { font-family: 'STIX Two Math'; font-display: block; src: url('/fonts/stix-two-math-maia-4.woff2') format('woff2'); }
@@ -49,7 +49,8 @@ h1 { font: 300 clamp(26px, 6.4vw, 41px)/1.05 'Inter Tight', Inter, sans-serif; l
 .title img { display: block; }
 p:empty { display: none; }
 #status, .press, #session, .dim { color: #a89f96; }
-#error { color: #ff9b7a; }
+#error, #bad { color: #ff9b7a; }
+#bad { font-size: 13px; margin-bottom: 8px; }
 button, .row a {
   font: 500 16px Inter, sans-serif; color: inherit; background: none; border: 0;
   padding: 12px 0; margin-right: 24px; min-height: 44px; cursor: pointer;

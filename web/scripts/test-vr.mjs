@@ -1917,8 +1917,10 @@ const tests = {
     check(await page.evaluate(() => app.events.length === 9 && document.body.dataset.ready === 'true'), 'one missing sample stopped the page');
     const file = (name, text) => ({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
     await page.setInputFiles('#file', [file('broken.json', '{'), file('other.json', '{"a":1}'), file('run.root', 'root')]);
-    await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event.*run.root: ROOT files have to be converted/.test(document.getElementById('error').textContent));
+    await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event.*run.root: ROOT files have to be converted/.test(document.getElementById('bad').textContent));
     check(await page.evaluate(() => app.events.length === 9), 'bad files replaced the events');
+    // The words are beside the button for files, and gone with the sheet.
+    check(await page.evaluate(() => { const shown = app.options.isOpen && !document.getElementById('error').textContent && document.getElementById('examples').hidden; app.options.toggle(false); return shown && !document.getElementById('bad').textContent; }), 'where the error is');
     const example = await page.evaluate(async () => (await fetch(document.querySelector('.about a[download]').href)).json());
     check(example.tracks.length && example.calo_hits.length, 'no example event');
     const messy = { event_number: 7, tracks: [{ points: [[0, 0, 0]] }, null, { points: [[0, 0, 0], [0, 'x', 0], [0, 900, 0]], charge: 1 }, { points: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }], calo_hits: [{ position: [0, 2000, 0], energy_gev: 1 }, { position: null }, { position: [1, 2, 3], energy_gev: -1 }] };
@@ -1926,6 +1928,23 @@ const tests = {
     await page.waitForFunction(() => app.eventName === 'messy.json');
     const r = await page.evaluate(() => ({ t: app.event.tracks, h: app.event.hits.length, n: app.events.length, bad: app.events[0].view.children.some((m) => Object.values(m.geometry.attributes).some((a) => a.array.some(Number.isNaN))) }));
     check(r.h === 1 && r.n === 2 && !r.bad, JSON.stringify(r));
+    // There is a way back to the examples, and files can be dropped on the page, too.
+    const back = await page.evaluate(async (text) => {
+      const shown = () => app.world.children.filter((v) => v.visible && v.event).length;
+      const button = document.getElementById('examples');
+      const out = [button.hidden, shown()];
+      button.click();
+      out.push(app.events.length, app.eventName, button.hidden, shown());
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([text], 'dropped.json'));
+      app.tour.start();
+      const over = new DragEvent('dragover', { dataTransfer, bubbles: true, cancelable: true });
+      document.getElementById('gl').dispatchEvent(over);
+      document.getElementById('gl').dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
+      for (let i = 0; i < 200 && app.eventName !== 'dropped.json'; i++) await new Promise((ok) => { setTimeout(ok, 10); });
+      return [...out, over.defaultPrevented, app.eventName, app.events.length, app.tour.on, shown()].join();
+    }, JSON.stringify(messy));
+    check(back === 'false,1,9,example,true,1,true,dropped.json,1,false,1', `back, and dropped: ${back}`);
     await enter(page);
   },
 
