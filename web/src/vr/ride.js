@@ -341,6 +341,7 @@ export class Ride {
     const { app } = this;
     this.scene = scene;
     this.line = null;
+    METAL.uniforms.uSwell.value = METAL.uniforms.uPulse.value.y = 0; // it is dark now
     if (scene.lines[0].lit) this.shine(() => 0.16, 1);
     this.settle();
     this.move();

@@ -2150,7 +2150,7 @@ const tests = {
     check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.fades && r.arrow && r.aside && r.along && r.soft, `something is missing: ${JSON.stringify(r)}`);
     check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.size > 20 && r.rate < 0.9, `no comfortable ride: ${JSON.stringify(r)}`);
     const { muons, higgs, light, run: going, crash } = r.rail;
-    check(crash.wave > 0.8 && light.wave > 0.8 && muons.wave === 0 && muons.high < 0.7 && higgs.high > 0.8 && going.high > 0.7 && going.low < 0.45 && going.wave > 0.8, `the lights in the rail: ${JSON.stringify(r.rail)}`);
+    check(crash.wave > 0.8 && light.wave > 0.8 && muons.wave === 0 && muons.high < 0.5 && higgs.high > 0.8 && going.high > 0.7 && going.low < 0.45 && going.wave > 0.8, `the lights in the rail: ${JSON.stringify(r.rail)}`);
     check(r.theirs && r.goes === 'true,true,true,true,true' && r.stays && r.light && r.menu2 && r.press && r.asked === 'true|Still there? Press any button to continue.|true' && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.exit());
     await page.waitForFunction(() => !app.renderer.xr.isPresenting);
