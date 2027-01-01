@@ -1498,7 +1498,7 @@ class App {
     } else if (this.subject) this.focus = want;
     else this.focus = this.focus && !calm.matches ? this.focus + (want - this.focus) * Math.min(1, dt * 1.6) : want;
     camera.layers.set(0);
-    this.aperture += (((this.tour.on || this.riding) && !this.subject ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
+    this.aperture += ((this.riding && this.inside.on ? 0.06 : (this.tour.on || this.riding) && !this.subject ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
     this.lens.render(renderer, scene, camera, this.focus, this.aperture * (1 - this.apart), this.inside.on || !this.last ? null : this.plate); // a drawing is sharp all over
     if (this.tap) this.focusOn(this.tap); else this.autofocus(dt);
     this.markAt();

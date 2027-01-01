@@ -2101,6 +2101,136 @@ const tests = {
     clean(page);
   },
 
+  async 'the ride on a screen: a computer and a phone, from the first caption to the physics run'() {
+    const lines = JSON.parse(readFileSync(new URL('../src/vr/ride.json', import.meta.url)));
+    await Promise.all([false, true].map(async (phone) => {
+      const page = await open({ headset: false, phone, query: '?nolens&ride', motion: 'no-preference' });
+      await page.waitForFunction(() => app.ride?.on && app.ride.scene);
+      const r = await page.evaluate(async () => {
+        const { ride, camera } = app;
+        const $ = (q) => document.querySelector(q);
+        const seen = (q) => { const c = getComputedStyle($(q)); return !$(q).closest('[hidden]') && c.display !== 'none' && $(q).getBoundingClientRect().width > 0; };
+        const out = { shows: ['#d-text', '#drive', '#music', '.event', '.cut', '#open', '#explore', '#run'].map(seen).join() };
+        out.sits = camera.parent === null && !app.orbit.enabled && Math.abs(camera.position.y - ride.scene.at[1] * ride.seat.far(0.72, 1.2)) < 0.02;
+        // All of it, at once. The picture is where the ride is, and the words on the page are the ones of the moment.
+        const step = ride.step.bind(ride); ride.step = () => {};
+        const said = new Set(); const words = new Set(); const events = new Set(); let [inside, ran, jump, size, ticks, cut] = [0, 0, 0, 1, 0, 0]; let wide = true;
+        app.music.foley = { ...app.music.foley, tick: () => { ticks++; }, thud() {}, strain() {}, move() {}, hum() {}, out: app.music.foley?.out };
+        const veil = $('#d-dark');
+        while (!ride.over) {
+          const at = camera.position.clone(); const dark = Number(veil.style.opacity);
+          step(1 / 20);
+          if (ride.over) break;
+          said.add(ride.line.id); words.add($('#d-text').textContent);
+          if (dark < 0.9 && Number(veil.style.opacity) < 0.9) jump = Math.max(jump, camera.position.distanceTo(at) * 20);
+          const box = $('#d-text').getBoundingClientRect(); wide &&= box.left >= 0 && box.right <= innerWidth && box.bottom < $('#drive').getBoundingClientRect().top && box.top > innerHeight * 0.4;
+          if (app.inside.immerse.on) inside += 1 / 20; else size = Math.max(size, app.world.matrix.elements[0]);
+          if (app.run.playing) ran += 1 / 20;
+          if (app.showEvent && !app.run.on && !app.inside.immerse.on) events.add(app.eventIndex);
+          if (ride.line.id === 'onion') cut = app.cut;
+          if (ride.line.id === 'yours') app.run.time = 300;
+        }
+        Object.assign(out, { said: said.size, words: words.size, events: [...events].join(), inside, ran, jump, size, ticks, cut, wide, last: $('#d-text').textContent });
+        ride.step = step;
+        await t.frames(3);
+        // Then it is the page as usual, with the run, which goes on.
+        out.after = [ride.on, app.run.on, app.run.playing, app.run.time >= 300, app.orbit.enabled, camera.parent === app.rig, app.rig.position.length(), app.world.matrix.elements[0], app.showLabels, document.body.classList.contains('riding'), seen('#run'), seen('.cut'), app.options.isOpen === innerWidth > 1000].join();
+        ride.appear(5); out.light = veil.hidden;
+        app.run.end();
+        return out;
+      });
+      check(r.shows === 'true,true,true,false,false,false,false,false' && r.sits, `not as it should begin: ${JSON.stringify(r)}`);
+      check(r.said === lines.length && r.words > lines.length && r.events === '0,2' && r.inside > 15 && r.ran > 20 && r.size > 20 && r.ticks >= r.words - 2 && r.cut === 90 && r.wide && !/controllers/.test(r.last), `something is missing: ${JSON.stringify(r)}`);
+      check(r.jump > 0.3 && r.jump < 3, `no even way: ${r.jump}`);
+      check(r.after === 'false,true,true,true,true,true,0,1,true,false,true,true,true' && r.light, `not the page afterwards: ${JSON.stringify(r)}`);
+      clean(page);
+    }));
+  },
+
+  async 'the ride on a screen: looking around, its buttons and keys, and the way out'() {
+    const page = await open({ headset: false, query: '?nolens' });
+    await page.keyboard.press('o');
+    await page.evaluate(() => { app.setCut(45); app.toggleGroup(2); });
+    await page.click('#board');
+    await page.waitForFunction(() => app.ride?.on && app.ride.scene && !app.options.isOpen);
+    const now = () => page.evaluate(() => ({ i: app.ride.index, t: app.ride.t, paused: app.ride.paused, yaw: app.headYaw(), on: app.ride.on, cut: app.cut, event: app.eventIndex, all: app.shown.every(Boolean) }));
+    check((await now()).all, 'a part is missing');
+    await page.keyboard.press('Space');
+    const a = await now(); await page.waitForTimeout(300); const b = await now();
+    check(a.paused && a.t === b.t, `it does not stand still: ${JSON.stringify([a, b])}`);
+    const turned = () => page.evaluate(() => app.camera.getWorldDirection(app.head.clone()).toArray());
+    const before = await turned();
+    await page.mouse.move(600, 300); await page.mouse.down(); await page.mouse.move(800, 300, { steps: 4 }); await page.evaluate(() => t.frames(3));
+    const along = await turned(); const held = await now();
+    await page.mouse.up();
+    check(held.yaw > 0.15 && Math.hypot(...along.map((v, i) => v - before[i])) > 0.1, `no look around: ${JSON.stringify([held, before, along])}`);
+    await page.evaluate(async () => { app.ride.seat.free = 9; for (let i = 0; i < 200; i++) app.ride.step(0.05); });
+    check(Math.abs((await now()).yaw) < 0.01, 'it does not turn back');
+    // To another line, with what has happened before it.
+    for (let i = 0; i < 4; i++) await page.click('#d-next');
+    const onion = await now(); check(onion.i === 4 && onion.cut === 90 && onion.paused, JSON.stringify(onion));
+    await page.keyboard.press('ArrowLeft'); const open_ = await now(); check(open_.i === 3 && open_.cut === 0, JSON.stringify(open_));
+    await page.evaluate(() => document.querySelectorAll('#d-line button')[14].click());
+    const small = await page.evaluate(() => [app.ride.line.id, app.inside.immerse.on, app.world.matrix.elements[0]].join()); check(small === 'shrink,true,1', small);
+    await page.evaluate(() => document.querySelectorAll('#d-line button')[12].click());
+    const crash = await page.evaluate(() => [app.ride.line.id, app.inside.immerse.on, app.eventIndex, app.cut, app.showEvent].join()); check(crash === 'another,false,2,90,true', crash);
+    await page.keyboard.press('o'); await page.keyboard.press('p');
+    check(await page.evaluate(() => !app.options.isOpen), 'the options came');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !app.ride.on && app.run.playing && app.cut === 90);
+    const end = await page.evaluate(() => [app.studio.floor.position.y, app.camera.fov, app.inside.on, document.getElementById('ride').hidden].join());
+    check(end === '-5.98,40,false,true', end);
+    clean(page);
+  },
+
+  async 'the ride on a screen goes on in the headset, and from the menu there'() {
+    const page = await open({ query: '?nolens&ride' });
+    await page.waitForFunction(() => app.ride?.on && app.ride.flat && app.ride.scene);
+    await page.click('#vr');
+    await page.waitForFunction(() => app.renderer.xr.isPresenting && app.ride.on && !app.ride.flat && app.ride.scene);
+    const r = await page.evaluate(async () => {
+      const { ride } = app;
+      const eye = () => app.head.clone().applyMatrix4(app.rig.matrixWorld);
+      const out = { now: [app.camera.parent === app.rig, app.panel.visible, document.body.classList.contains('riding'), document.getElementById('ride').hidden, eye().y.toFixed(1)].join() };
+      ride.over = true;
+      await t.frames(3);
+      out.after = [ride.on, ride.loose, app.run.playing, app.run.chart.visible, app.panel.visible].join();
+      const { right } = xrd.controllers;
+      right.position.set(0.2, 1.0, -0.2); await t.frames(4); right.position.set(0.2, 1.3, -0.2); await t.frames(4);
+      out.theirs = [ride.loose, app.panel.visible, app.rig.position.y].join();
+      app.run.end(); app.panel.draw();
+      app.panel.targets.find((b) => b.id === 'ride').run();
+      await t.frames(3);
+      out.again = [ride.on, ride.flat, app.panel.visible].join();
+      return out;
+    });
+    check(r.now === 'true,false,false,true,3.3' && r.after === 'false,true,true,true,false' && r.theirs === 'false,true,0' && r.again === 'true,false,false', JSON.stringify(r));
+    await page.evaluate(() => app.exit());
+    await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled && !app.ride.on);
+    clean(page);
+  },
+
+  async 'the ride as a kiosk on a screen: one after the other'() {
+    const page = await open({ headset: false, query: '?nolens&kiosk=ride' });
+    await page.waitForFunction(() => app.ride.on && app.kiosk.phase === 'ride' && app.ride.scene);
+    const r = await page.evaluate(async () => {
+      const { ride, kiosk: k } = app;
+      const out = { invite: document.getElementById('invite').hidden };
+      ride.play(false); k.idle = 31; await t.frames(3); out.goes = !ride.paused;
+      ride.over = true; await t.frames(3);
+      out.run = [k.phase, k.guest, app.run.playing].join();
+      k.t = 1e3; await t.frames(3); out.ask = [k.phase, app.run.on, app.options.isOpen, k.asking].join('|');
+      k.t = 1e3; await t.frames(3); out.again = [k.phase, ride.on, ride.t < 2].join();
+      ride.over = true; await t.frames(3);
+      dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await t.frames(2);
+      return out;
+    }).catch((e) => ({ error: e.message }));
+    check(r.invite && r.goes && r.run === 'run,false,true' && /^ask\|false\|false\|Use the mouse/.test(r.ask) && r.again === 'ride,true,true', JSON.stringify(r));
+    await page.mouse.click(500, 300);
+    check(await page.evaluate(() => app.kiosk.guest && app.run.playing), 'the visitor does not get the run');
+    clean(page);
+  },
+
   async 'the ride ended by the system before the controllers are picked up leaves the page as it was'() {
     const page = await open({ query: '?nolens&kiosk=ride' });
     for (const at of ['before', 'after']) { // a click before the kiosk has seen the end, and one later

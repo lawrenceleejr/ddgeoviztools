@@ -314,7 +314,7 @@ export class Ride {
 
   raise() {
     const { inside } = this.app;
-    inside.quanta.matrix.elements[13] += 0.16; // there are words under it
+    inside.quanta.matrix.elements[13] += this.flat ? 0.1 : 0.16; // there are words under it
     inside.immerse.aim();
   }
 
@@ -415,7 +415,10 @@ export class Ride {
     if (scene.inside !== undefined) return;
     const leg = scene.lines.find((l) => l.to);
     const k = !leg ? 0 : app.calm.matches ? (t >= leg.t ? 1 : 0) : travel(t - leg.t, leg.there - leg.t);
-    this.stand(scene.at.map((v, i) => v + (leg ? leg.to[i] - v : 0) * k));
+    // On a screen one sees less to the sides, and so stays farther back.
+    const { seat, flat } = this;
+    const [from, to] = [flat ? seat.far(0.72, 1.2) : 1, flat ? seat.far(0.5) : 1];
+    this.stand(scene.at.map((v, i) => (leg ? v * from * (1 - k) + leg.to[i] * to * k : v * (scene.cut === 0 ? from : to))));
     // Everything grows around the collision, which to the eye is the same as getting smaller on the way
     // there. At an even pace each second makes it larger by the same factor.
     const zoom = scene.lines.at(-1);

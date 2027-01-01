@@ -105,9 +105,10 @@ export class Seat {
     app.resize();
   }
 
-  /** To the front, at once. */
+  /** To the front, at once, and in focus. */
   face() {
     const { app } = this.ride;
+    app.focus = 0;
     this.yaw = this.pitch = 0;
     app.head.copy(EYES);
     app.headQuat.identity();
@@ -141,11 +142,11 @@ export class Seat {
 
   get fov() { return Math.min(TALL[1], Math.max(TALL[0], (Math.atan((Math.tan(rad(ACROSS)) * innerHeight) / innerWidth) * 360) / Math.PI)); }
 
-  /** How much farther than in a headset something has to stand to be seen from side to side. */
-  get far() { return Math.max(1, 0.5 / (Math.tan(rad(this.fov)) * (innerWidth / innerHeight))); }
+  /** How much farther away than in a headset one is, where there are `wide` m to each side to see from 1 m. */
+  far(wide, least = 1) { return Math.max(least, wide / (Math.tan(rad(this.fov)) * (innerWidth / innerHeight))); }
 
   /** What the words take away at the bottom, px. */
-  get covered() { return innerHeight * (innerWidth < innerHeight ? 0.3 : 0.16); }
+  get covered() { return innerHeight * (innerWidth < innerHeight || innerHeight < 520 ? 0.3 : 0.16); }
 
   caption(text, ink) {
     const el = $('d-text');
