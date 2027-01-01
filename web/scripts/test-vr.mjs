@@ -3654,13 +3654,13 @@ const tests = {
     await press('i-end', 'open');
     await press('r-end', 'physics');
     // Someone with a mouse sees no frame around the cross, and someone with keys does.
-    const framed = () => page.evaluate(() => document.activeElement.matches(':focus-visible'));
+    const framed = () => page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle === 'solid');
     await press('open', 'close');
     check(await framed(), 'no frame for the keyboard');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.getElementById('options').hidden);
     await page.click('#open');
-    check(await on() === 'close' && !await framed(), 'a frame for the mouse');
+    check(await on() === 'close' && !await framed(), `a frame for the mouse: ${await on()} ${await framed()} ${await page.evaluate(() => [app.keyed, app.options.isOpen].join())}`);
     await page.click('#close');
     // What was not on something that went stays where it is.
     await page.focus('#music');

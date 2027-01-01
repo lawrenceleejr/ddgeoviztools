@@ -220,7 +220,7 @@ class App {
     this.steering(canvas);
     addEventListener('pointerdown', () => { this.touched = true; }, { capture: true, once: true });
     for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'input']) addEventListener(type, () => { this.awake = AWAKE; }, { capture: true, passive: true });
-    for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { this.keyed = type === 'keydown'; }, { capture: true, passive: true });
+    for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { this.keyed = type === 'keydown'; document.body.classList.toggle('pointing', !this.keyed); }, { capture: true, passive: true });
     this.options = new Options(this);
     this.setCut(90);
     this.setWorld('life');
