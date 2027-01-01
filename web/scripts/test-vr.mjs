@@ -1890,6 +1890,12 @@ const tests = {
         await page.waitForTimeout(150);
         check(await now() === 'true,false,0,90,false,false,false', `${phone ? 'touch' : 'mouse'}, ${id}: ${await now()}`);
       }
+      if (!phone) { // a mouse that moves answers, too, and the click that comes right after it is part of that
+        await page.evaluate(() => { app.kiosk.idle = 75; });
+        await page.waitForFunction(() => app.kiosk.doubt);
+        await page.evaluate(() => new Promise((ok) => { dispatchEvent(new PointerEvent('pointermove')); const wait = () => (app.kiosk.doubt ? setTimeout(wait, 1) : ok(document.getElementById('next').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), document.getElementById('next').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))); wait(); }));
+        check(await now() === 'true,false,0,90,false,false,false', `a click with the move: ${await now()}`);
+      }
       await press(spots.next); // and the next one does
       await page.waitForFunction(() => app.eventIndex === 1);
       clean(page);
@@ -2038,7 +2044,7 @@ const tests = {
   async 'the ride: put the headset on, and it goes by itself, in less than five minutes'() {
     const lines = JSON.parse(readFileSync(new URL('../src/vr/ride.json', import.meta.url)));
     const page = await open({ query: '?nolens&kiosk=ride', motion: 'no-preference' });
-    check(await page.evaluate(() => app.kiosk.way === 'ride' && getComputedStyle(document.getElementById('ar')).display === 'none' && app.ride.takes < 290), 'not ready for a ride');
+    check(await page.evaluate(() => app.kiosk.way === 'ride' && getComputedStyle(document.getElementById('ar')).display !== 'none' && app.ride.takes < 290), 'not ready for a ride');
     await page.click('#vr');
     await page.waitForFunction(() => app.ride.on && app.ride.scene && app.kiosk.phase === 'ride');
     // Nothing to press, but one's own hands are there.
@@ -2280,6 +2286,94 @@ const tests = {
     check(r.now === 'true,false,false,true,3.3' && r.after === 'false,true,true,true,false' && r.theirs === 'false,true,0' && r.again === 'true,false,false', JSON.stringify(r));
     await page.evaluate(() => app.exit());
     await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled && !app.ride.on);
+    clean(page);
+  },
+
+  async 'the ride in AR: a model in the room, which grows until it is all around, and the kiosk gives it, too'() {
+    const page = await open({ query: '?nolens&ride', motion: 'no-preference' });
+    await page.waitForFunction(() => app.ride?.on && app.ride.flat && app.ride.scene);
+    await page.click('#ar');
+    await page.waitForFunction(() => app.renderer.xr.isPresenting && app.ride.on && app.ride.ar);
+    const r = await page.evaluate(async () => {
+      const { ride } = app;
+      const eye = () => app.head.clone().applyMatrix4(app.rig.matrixWorld);
+      const size = () => app.world.matrix.elements[0];
+      const { veil } = app.inside.immerse;
+      const out = { begins: [app.studio.visible, app.scene.background === null, ride.car.visible || ride.t < 2, app.panel.visible].join() };
+      const step = ride.step.bind(ride); ride.step = () => {};
+      app.music.foley = { ...app.music.foley, tick() {}, thud() {}, strain() {}, move() {}, hum() {}, out: app.music.foley?.out };
+      const words = new Set(); const sizes = {}; const room = {}; let [black, away, early, grows, most, inside] = [0, 0, 0, 0, 0, 0]; const dt = 1 / 30;
+      while (!ride.over) {
+        const was = size();
+        step(dt);
+        if (ride.over) break;
+        words.add(ride.car.told);
+        black = Math.max(black, veil.visible ? veil.material.opacity : 0);
+        if (ride.t < 3.4) early = Math.max(early, veil.visible ? veil.material.opacity : 0);
+        if (ride.scene && !app.inside.immerse.on) {
+          const e = eye(); away = Math.max(away, Math.abs(Math.hypot(e.x, e.z) - 2.05));
+          sizes[ride.line.id] = size(); most = Math.max(most, size());
+          if (ride.t > 4 && ride.scene.cut === 0 && size() > was) grows = Math.max(grows, Math.log(size() / was) / dt);
+        }
+        if (app.inside.immerse.on) { inside += dt; room.micro = ride.dusk.material.opacity; } else if (ride.line) room[ride.line.id] = ride.dusk.material.opacity;
+        if (app.run.on) app.run.step(dt); else if (app.inside.on) app.inside.update(dt);
+      }
+      Object.assign(out, { black, early, away, grows, most, inside, big: sizes.big, watch: sizes.watch, dark: room.watch, light: room.crash, micro: room.micro, model: [...words].some((w) => /only a model/.test(w)) && ![...words].some((w) => /under the floor|float/.test(w)) });
+      ride.step = step;
+      await t.frames(3);
+      // It stays as it was, with the run, until the controllers are taken. Then it is the model as usual.
+      out.after = [ride.on, ride.loose, ride.car.visible, app.run.playing, app.run.chart.visible, app.panel.visible, app.cut, size().toFixed(3), Math.hypot(eye().x, eye().z).toFixed(2), ride.dusk.visible].join();
+      const { right } = xrd.controllers;
+      right.position.set(0.2, 1.0, -0.2); await t.frames(4); right.position.set(0.2, 1.3, -0.2); await t.frames(4);
+      out.theirs = [ride.loose, ride.car.visible, ride.dusk.visible, app.panel.visible, app.cut, size().toFixed(3)].join();
+      app.run.end(); app.panel.draw();
+      app.panel.targets.find((b) => b.id === 'ride').run();
+      await t.frames(3);
+      out.again = [ride.on, ride.ar, app.panel.visible].join();
+      // Half way through, for a child.
+      xrd.position.y = 1.1; await t.frames(2); ride.lost = true;
+      ride.go(1); await t.frames(3);
+      out.child = eye().y < 0.6 && eye().y > 0.3;
+      return out;
+    });
+    const say = JSON.stringify(r);
+    check(r.begins === 'false,true,true,false' && r.model && r.inside > 15, `not the ride for a room: ${say}`);
+    check(r.black > 0.5 && r.black < 0.95 && r.early === 0, `the room is gone: ${say}`);
+    check(r.away < 0.01 && r.big > 0.13 && r.big < 0.15 && r.watch > 0.4 && r.watch < 0.44 && r.most > 7 && r.grows < 0.9, `not where or as large as it should be: ${say}`);
+    check(r.dark > 0.65 && r.light < 0.5 && r.micro > 0.65, `the light of the room: ${say}`);
+    check(r.after === 'false,true,true,true,true,false,90,0.344,2.05,true' && r.theirs === 'false,false,false,true,180,0.100' && r.again === 'true,true,false' && r.child, `afterwards: ${say}`);
+    await page.evaluate(() => app.exit());
+    await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled && !app.ride.on);
+    const left = await page.evaluate(() => [app.world.matrix.elements[0], app.ride.dusk.visible, app.ride.car.visible, app.inside.immerse.veil.visible, app.studio.visible, app.studio.floor.scale.x, app.cut].join());
+    check(left === '1,false,false,false,true,1,90', `left behind: ${left}`);
+    // Ended in the middle, or before the controllers are taken: the page is as it was before.
+    await page.evaluate(() => { app.setCut(45); app.toggleLabels(); });
+    for (const where of ['early', 'loose']) {
+      await enter(page, 'ar');
+      const done = await page.evaluate(async (where) => {
+        app.startRide(); await t.frames(3); app.ride.go(where === 'early' ? 1 : 15); await t.frames(3);
+        if (where === 'early') return '';
+        app.ride.over = true; await t.frames(3);
+        // Recentered, it is the usual model with the menu; the diagram does not get in the way of that, and nor does a hand.
+        const now = () => [app.ride.loose, app.ride.car.visible, app.ride.dusk.visible, app.inside.on, app.panel.visible, app.cut, app.world.matrix.elements[0].toFixed(2)].join();
+        const said = [];
+        app.inside.immerse.toggle(true); await t.frames(3);
+        app.renderer.xr.getReferenceSpace().dispatchEvent(new Event('reset')); await t.frames(3); said.push(now());
+        app.startRide(); await t.frames(2); app.ride.over = true; await t.frames(3);
+        xrd.controllers.right.updateButtonValue('squeeze', 1); await t.frames(4); said.push(now()); xrd.controllers.right.updateButtonValue('squeeze', 0); await t.frames(3);
+        app.startRide(); await t.frames(2); app.ride.over = true; await t.frames(3); said.push(app.ride.loose);
+        return said.join(' | ');
+      }, where);
+      if (where === 'loose') check(done === 'false,false,false,false,true,180,0.10 | false,false,false,false,true,180,0.10 | true', `after the ride: ${done}`);
+      await page.evaluate(() => app.exit());
+      await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled);
+      const page_ = await page.evaluate(() => [app.cut, app.showLabels, app.showEvent, app.run.on, app.studio.floor.scale.x].join());
+      check(page_ === '45,false,true,false,1', `${where}: the page is not as it was: ${page_}`);
+    }
+    await page.goto(page.url().replace('&ride', '&kiosk=ride'));
+    await page.waitForFunction(() => document.body.dataset.ready && app.kiosk?.phase === 'ride');
+    await page.click('#ar');
+    await page.waitForFunction(() => app.renderer.xr.isPresenting && app.ride.on && app.ride.ar && app.kiosk.phase === 'ride');
     clean(page);
   },
 

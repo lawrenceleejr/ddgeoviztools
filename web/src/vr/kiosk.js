@@ -19,6 +19,7 @@ const LAID = 2; // s that it does not move at all, as no head can
 const RAISED = 0.25; // m that one is then lifted to be put on
 const OFF = 2; // s without a frame that anyone could see: it was taken off
 const DON = 2; // s that it is upright and moves, until it is on a head
+const BLIND = 600; // ms after the buttons have come back in which nobody can have aimed at one
 const STAFF = 2; // s that both sticks are pressed in, and the show starts over
 
 const ASKS = {
@@ -49,6 +50,7 @@ export class Kiosk {
   doubt = false; // whether anyone is there: they are being asked
   had = false; // the menu was there before that
   answers = false; // the last touch was the answer
+  woke = -Infinity; // ms, when a mouse that moved was the answer
 
   /** `eyes`: buttons are pressed by looking and pinching. `count`: there is another visitor. */
   constructor(app, { quiet, ride, eyes, count }) {
@@ -68,7 +70,7 @@ export class Kiosk {
     for (const type of ['pointerdown', 'keydown', 'wheel']) {
       addEventListener(type, (e) => {
         if (app.renderer.xr.isPresenting) return;
-        this.answers = this.doubt && type === 'pointerdown' && !e.target.closest?.('.enter'); // those can still be seen
+        this.answers = (this.doubt || performance.now() - this.woke < BLIND) && type === 'pointerdown' && !e.target.closest?.('.enter'); // those can still be seen
         this.touch(!!e.target.closest?.(OWN));
       }, { capture: true, passive: true });
     }
@@ -96,11 +98,11 @@ export class Kiosk {
 
   /** From the start, for whoever is next. */
   show() {
-    const { ride, renderer } = this.app;
+    const { ride } = this.app;
     this.guest = this.doubt = false;
     ride?.end();
     this.reset();
-    if (!ride || (renderer.xr.isPresenting && this.app.roomy)) { this.go('tour'); return; }
+    if (!ride) { this.go('tour'); return; }
     this.phase = 'ride';
     this.tell();
     ride.start();
@@ -155,6 +157,7 @@ export class Kiosk {
     if (on === this.doubt) return;
     const { app } = this;
     this.doubt = on;
+    if (!on) this.woke = performance.now();
     if (app.renderer.xr.isPresenting) {
       if (on) { this.had = app.panel.visible; app.togglePanel(true); } else if (!this.had) app.togglePanel(false);
     }
@@ -165,6 +168,7 @@ export class Kiosk {
   touch(own = false) {
     this.idle = 0;
     this.wonder(false);
+    this.woke = -Infinity;
     if (this.loose) this.app.ride.land();
     if (this.guest || !this.phase || this.phase === 'ride') return;
     this.take(own);

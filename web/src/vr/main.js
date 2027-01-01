@@ -754,6 +754,7 @@ class App {
   startRide() {
     this.ride ??= new Ride(this);
     if (this.opening) this.setCut(90);
+    this.ride.save();
     this.ride.end();
     this.afresh();
     this.ride.start();
@@ -1221,8 +1222,9 @@ class App {
     if (this.starting || this.renderer.xr.isPresenting) return;
     this.starting = true;
     $('error').textContent = '';
-    const again = this.ride?.on && mode === 'immersive-vr'; // who is on the ride gets it in the headset, too
+    const again = this.ride?.on; // who is on the ride gets it in the headset, too
     this.ride?.end();
+    this.ride?.undo();
     this.options.toggle(false);
     this.tour.end();
     this.run.end();
@@ -1255,7 +1257,7 @@ class App {
       this.boarding = again && !this.kiosk; // a kiosk sees to that by itself
       this.showCurrent(ARRIVE);
       await this.renderer.xr.setSession(session);
-      this.renderer.xr.getReferenceSpace().addEventListener('reset', () => { if (this.ride?.on) this.ride.lost = true; else this.pending = this.scaleName; });
+      this.renderer.xr.getReferenceSpace().addEventListener('reset', () => { if (this.ride?.on) { this.ride.lost = true; return; } if (this.ride?.loose) this.ride.land(); this.pending = this.scaleName; });
       this.stats.setRate(session, 72); // the time goes into the light
     } catch (e) {
       console.error(e);
@@ -1270,8 +1272,10 @@ class App {
 
   ended() {
     this.failed = 0; // the page may still do
+    this.run.end();
     this.ride?.end();
     if (this.ride) this.ride.loose = false;
+    this.ride?.undo();
     this.inside.leave(true);
     const kept = this.roomy && (this.tour.on ? this.tour.saved.cut : this.cut) === PLACES.room.cut; // not one the user chose there
     this.roomy = false;
@@ -1355,7 +1359,7 @@ class App {
   /** It goes wrong again and again: leave what may be the reason, and in the end give up. */
   recover(times) {
     if (times === 3) {
-      for (const leave of [() => this.tour.end(), () => this.run.end(), () => this.inside.leave(true), () => this.ride?.end(), () => this.kiosk?.show()]) {
+      for (const leave of [() => this.tour.end(), () => this.run.end(), () => this.inside.leave(true), () => this.ride?.end(), () => this.ride?.undo(), () => this.kiosk?.show(), () => { if (this.renderer.xr.isPresenting && !this.kiosk) this.togglePanel(true); }]) {
         try { leave(); } catch (e) { this.report(e); }
       }
     }

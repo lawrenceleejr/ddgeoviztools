@@ -259,6 +259,7 @@ export class Input {
   /** On the ride there is nothing to press, but one's own hands are there. */
   bare(frame, space, session) {
     for (const { skin } of this.hands) skin.visible = false;
+    if (this.app.roomy) return; // one sees them anyway
     for (const source of session.inputSources) {
       if (!source.hand) continue;
       const { skin } = this.hands[source.handedness === 'right' ? 1 : 0];

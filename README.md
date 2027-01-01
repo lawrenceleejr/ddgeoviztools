@@ -614,7 +614,9 @@ and hold them for two seconds; that works during the ride, too.
 `vr/?ride`, or **Options → Start the ride**, plays it on a computer, a tablet or a phone, with the captions at the
 bottom of the picture. Drag to look around. The buttons there go back or on by one caption (also with the arrow keys),
 pause (space) and end it (Esc), and a click on the line jumps to that place, which helps when you want to test it or to show
-one part. In a headset, press the VR icon while it runs to take it in VR, or press **Ride** in the menu there.
+one part. In a headset, press the VR or the AR icon while it runs to take it there, or press **Ride** in the menu. In AR, MAIA
+first stands in the room as a model of 1.6 m and then grows until it is all around; the room gets darker for the
+collisions, and never black.
 
 `vr/?kiosk=ride` gives it to one visitor after the other, on a screen or in a headset. On a screen it starts over after a minute
 of the physics run that follows it, unless someone takes over. For a headset, press the VR icon once when you set it up. From then on it starts by itself, about two seconds after
