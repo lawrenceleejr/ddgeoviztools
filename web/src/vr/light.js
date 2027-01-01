@@ -48,8 +48,9 @@ const toLight = new Matrix4();
 export const KEY_CAMERA = new OrthographicCamera(-SHADOW_HALF, SHADOW_HALF, SHADOW_HALF, -SHADOW_HALF, 1, 30);
 
 /** What tools leave on metal: r the brushing, along v; g wide smudges. It repeats, and has
- *  mipmaps, so from further away it is gone and never shimmers. */
-function skin() {
+ *  mipmaps, so from further away it is gone and never shimmers. It takes 0.2 s to make, and
+ *  only the app's icon uses it (scripts/make-icon.mjs). */
+export function skin() {
   const N = 256;
   let s = 11;
   const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
@@ -86,7 +87,7 @@ export const light = {
   uShadow: { value: target.depthTexture },
   uBlock: { value: block.texture },
   uGrid: { value: null },
-  uSkin: { value: skin() }, // fine marks on metal
+  uSkin: { value: null }, // fine marks on metal: skin(), for the icon
   uBaked: { value: 0 }, // 1 when the grid is ready
   uToLight: { value: new Matrix4() },
   uKey: { value: new Vector3() }, // towards the key light

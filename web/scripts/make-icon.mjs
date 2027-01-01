@@ -71,6 +71,7 @@ try {
 
     // The light of the headset version, baked once.
     light.uFine.value = 2;
+    light.uSkin.value = app.skin();
     light.uHaze.value = o.haze;
     shadow.setRich(true);
     app.bake.on = true;

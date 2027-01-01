@@ -102,12 +102,12 @@ export class Options {
   isOpen = false;
   beats = { t: 0, n: 0 };
 
-  /** A frame took `ms`, with what `now` of pace.js leaves of the picture. Once a second, how many there are. */
-  beat(ms, now, dozing) {
+  /** A frame took `ms`, with `wide` of the width drawn, or null without the lens. Once a second, how many there are. */
+  beat(ms, wide, dozing) {
     const b = this.beats;
     b.t += ms; b.n++;
     if (b.t < 1000) return;
-    $('fps').textContent = dozing ? 'Nothing is moving, so the picture is only drawn now and then.' : `${Math.round((b.n * 1000) / b.t)} FPS${now?.size < 1 ? ` at ${Math.round(now.size * 100)}% resolution` : ''}${now && !this.app.moving.air && this.app.studio.haze ? ', light and dust off' : ''}`;
+    $('fps').textContent = dozing ? 'Nothing is moving, so the picture is only drawn now and then.' : `${Math.round((b.n * 1000) / b.t)} FPS${wide && wide < 1 ? ` at ${Math.round(wide * 100)}% resolution` : ''}${wide && !this.app.moving.air && this.app.studio.haze ? ', light and dust off' : ''}`;
     b.t = b.n = 0;
   }
 

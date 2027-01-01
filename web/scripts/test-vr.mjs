@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 const argv = process.argv.slice(2);
@@ -66,7 +67,7 @@ function inPage() {
 
 const here = new AsyncLocalStorage(); // the browser of a test, and what it opened there
 
-async function open({ sw = 'block', route, full = !!shots, query = '?nolens', phone = false, headset = true, motion = 'reduce', agent } = {}) {
+async function open({ at = URL_, sw = 'block', route, full = !!shots, query = '?nolens', phone = false, headset = true, motion = 'reduce', agent } = {}) {
   const { browser, contexts } = here.getStore();
   const context = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 400 } }), serviceWorkers: sw, reducedMotion: motion });
   const page = await context.newPage();
@@ -91,7 +92,7 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
   // that no page a test opens by itself starves the others.
   if (!full) await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.25 }));
   await page.addInitScript(inPage);
-  await page.goto(`${URL_}${query}`, { timeout: 45000 }); // as in `again`: others may be loading, too
+  await page.goto(`${at}${query}`, { timeout: 45000 }); // as in `again`: others may be loading, too
   // Alone a page is ready in 2 s, but beside others it compiles its shaders on a share of a core.
   await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error, null, { timeout: 45000 });
   await page.evaluate((full) => {
@@ -2435,6 +2436,79 @@ const tests = {
     check(await page.evaluate(() => /HTTP 503/.test(document.getElementById('error').textContent) && document.getElementById('vr').hidden), 'no message, or VR offered without a detector');
   },
 
+  async 'the detector is a small file, and comes out of it whole'() {
+    const page = await open({ headset: false });
+    const r = await page.evaluate(async () => {
+      const { info, geometry: g } = app.detector;
+      const { aPlace, aNormal, aPart } = g.attributes;
+      const of = (a, f) => { let n = 0; for (let i = 0; i < a.count; i++) n += f(i) ? 1 : 0; return n / a.count; };
+      return {
+        bytes: (await (await fetch(`../vr/detector.bin?v=${info.version}`)).arrayBuffer()).byteLength, told: info.bytes,
+        normals: of(aNormal, (i) => Math.abs(Math.hypot(...['getX', 'getY', 'getZ'].map((k) => (aNormal[k](i) << 24) >> 24)) / 127 - 1) < 0.02),
+        parts: of(aPart, (i) => aPart.getX(i) < info.groups.length && aPart.getY(i) % 32 < info.sectors),
+        inside: of(aPlace, (i) => Math.hypot(aPlace.getX(i), aPlace.getY(i)) * info.extent < 6),
+        index: of(g.index, (i) => g.index.getX(i) < aPlace.count), last: g.index.getX(g.index.count - 1), count: aPlace.count,
+      };
+    });
+    check(r.bytes === r.told && r.bytes < 250000, `its size: ${JSON.stringify(r)}`);
+    check(r.normals === 1 && r.parts === 1 && r.inside === 1 && r.index === 1 && r.last > r.count - 100, JSON.stringify(r));
+    clean(page);
+    return `${(r.bytes / 1000).toFixed(0)} kB`;
+  },
+
+  async 'the detector and the events are asked for together with the script, and once'() {
+    const asked = [];
+    const said = [];
+    const page = await open({ headset: false, route: async (p) => {
+      p.on('request', (r) => asked.push(r.url().replace(/.*\/vr\//, '')));
+      p.on('console', (m) => { if (/preload/.test(m.text())) said.push(m.text()); });
+    } });
+    const r = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /detector\.bin|event_/.test(e.name)).map((e) => e.initiatorType));
+    check(r.length === 11 && r.every((x) => x === 'link'), `asked for by ${r}`);
+    const files = asked.filter((u) => /^(detector|events)/.test(u));
+    check(files.length === 11 && new Set(files).size === 11, `asked for ${files}`);
+    await page.waitForTimeout(4000); // after which the browser says what it has loaded for nothing
+    check(!said.length, said[0]);
+    clean(page);
+  },
+
+  async 'a phone does without the shaders of a headset, which has all of them before it starts'() {
+    const count = (p) => p.addInitScript(() => { window.links = 0; const { linkProgram } = WebGL2RenderingContext.prototype; WebGL2RenderingContext.prototype.linkProgram = function (a) { links++; return linkProgram.call(this, a); }; });
+    const phone = await open({ headset: false, phone: true, query: '', route: count });
+    const flat = await phone.evaluate(async () => {
+      app.renderer.setAnimationLoop(null);
+      const at = [app.renderer.info.programs.length];
+      const seen = () => [app.panel, app.run.chart, app.inside.immerse.veil, ...app.input.hands.map((h) => h.ray), ...app.events.map((e) => e.view)].map((o) => o.visible).join();
+      const was = seen();
+      // A headset is plugged in.
+      const xr = navigator.xr ?? {};
+      Object.defineProperty(xr, 'isSessionSupported', { value: async () => true, configurable: true });
+      if (!navigator.xr) Object.defineProperty(navigator, 'xr', { value: xr, configurable: true });
+      let last;
+      const { draw } = app;
+      app.draw = function (...a) { last = a[0]; return draw.apply(this, a); };
+      await app.modes();
+      at.push(app.renderer.info.programs.length);
+      return { at, same: seen() === was, last };
+    });
+    check(flat.at[0] < 40 && flat.at[1] > flat.at[0] + 10 && flat.same && flat.last === true, `on a phone: ${JSON.stringify(flat)}`);
+    await phone.context().close();
+    const page = await open({ query: '', route: count });
+    await page.evaluate(() => { app.lens.sharpness = async () => 1; window.links = 0; });
+    await enter(page);
+    const late = await page.evaluate(async () => {
+      await t.frames(5);
+      app.run.start(); app.toggleChart(true); await t.frames(5);
+      app.run.end();
+      for (const h of app.input.hands) { h.tips.update = () => {}; h.tips.visible = true; }
+      await t.frames(3);
+      return links;
+    });
+    check(late === 0, `${late} compiled in the session`);
+    clean(page);
+    return `${flat.at[0]} on a phone, ${flat.at[1] - flat.at[0]} more for a headset`;
+  },
+
   async 'shadows are redrawn only when the detector changes'() {
     const page = await open({ full: true });
     const r = await page.evaluate(async () => {
@@ -2557,8 +2631,27 @@ const tests = {
       app.run.end();
       frames(8);
       out.after = frames(2);
+      // A screen that shows 120 a second gets 60 of them while the view drifts and nobody is there.
+      const fast = (ms) => { n = 0; for (let t = 0; t < 2000; t += ms) app.frame(T += ms); return Math.round(n / 2); };
+      app.orbit.autoRotate = true;
+      frames(2);
+      let T = app.last;
+      out.screens = [1000 / 60, 1000 / 90, 1000 / 120].map(fast);
+      app.awake = 9;
+      out.screens.push(fast(1000 / 120));
+      // Without the lens it is the same, also when that goes in the middle of a pull.
+      app.renderer.render = () => { n++; };
+      app.pullTo(null);
+      app.setLens(false);
+      out.plainDrifts = frames(2);
+      app.hold();
+      frames(4);
+      out.plain = frames(4);
+      app.stepEvent(1); out.plainEvent = frames(3);
       return out;
     });
+    check(r.plainDrifts === 1 && r.plainEvent === 1 && r.plain < 0.04, `without the lens: ${JSON.stringify(r)}`);
+    check([60, 90, 60, 120].every((k, i) => Math.abs(r.screens[i] - k) <= 1), `drawings a second: ${r.screens}`);
     const all = ['drifts', 'changed', 'hand', 'event', 'glide', 'run'];
     check(all.every((k) => r[k] === 1) && r.dust > 0.15 && r.dust < 0.3 && r.still > 0 && r.still < 0.04 && r.after < 0.04, JSON.stringify(r));
     clean(page);
@@ -2603,9 +2696,18 @@ const tests = {
       // A try that is too much makes it wait longer for the next, not for ever.
       fresh(); go(20, 83); for (let i = 0; i < 9; i++) { go(40, 33.4); go(2, 50); } out.wait = pace.wait;
       fresh();
+      // A large screen has no more pixels behind the lens than there is memory for, whatever the pace.
+      const { renderer, lens, plate } = app;
+      const real = renderer.domElement;
+      const { size } = plate;
+      for (const o of [lens, plate]) o.setSize = (...a) => { plate.size = a; };
+      out.big = [[5120, 2880, 0], [5120, 2880, 6], [3024, 1964, 0], [1280, 800, 0]].map(([width, height, level]) => { renderer.domElement = { width, height }; pace.level = level; app.sizeLens(); return plate.size.join('x'); });
+      renderer.domElement = real; plate.size = size; delete lens.setSize; delete plate.setSize; pace.level = 0;
+      app.sizeLens();
       app.setCut(app.cut); app.draw(false);
       return out;
     });
+    check(r.big.join() === '3266x1837,2150x1210,3024x1964,1280x800', `on large screens: ${r.big}`);
     const all = '1 1 1 false';
     check([...r.even, ...r.once].every((x) => x === all), `something went too soon: ${JSON.stringify(r)}`);
     check(r.late.join() === '1 0 1 true,0.85 0 1 true,0.7 0 1 true', `the order in which things go: ${JSON.stringify(r)}`);
@@ -3581,6 +3683,52 @@ const tests = {
     await page.goto(page.url().replace(/\?.*/, '?nolens&kiosk'));
     await page.waitForFunction(() => document.body.dataset.ready && app.kiosk);
     check(await page.evaluate(async () => { await app.gear; return app.input.hands.every((h) => h.real.model); }), 'the controllers are not in the offline copy');
+    for (const kiosk of ['?kiosk', '?kiosk=ride']) {
+      await page.goto(page.url().replace(/\?.*/, kiosk));
+      await page.waitForFunction(() => document.body.dataset.ready && app.kiosk);
+    }
+  },
+
+  async 'a network that never answers costs one wait, and a new version is kept whole or not at all'() {
+    // The same files through a server that can stop answering, or have a new page.
+    let how = '';
+    const front = createServer(async (q, r) => {
+      if (how === 'silent' || /assets\/new-/.test(q.url)) return;
+      const res = await fetch(new URL(q.url, URL_));
+      let body = Buffer.from(await res.arrayBuffer());
+      if (how === 'new' && /\/vr\/(\?|$)/.test(q.url)) body = body.toString().replace(/assets\/index-[\w-]+\.js/, 'assets/new-1.js');
+      r.writeHead(res.status, { 'content-type': res.headers.get('content-type') ?? 'text/plain' }).end(body);
+    });
+    await new Promise((ok) => { front.listen(0, 'localhost', ok); });
+    try {
+      const page = await open({ sw: 'allow', headset: false, at: `http://localhost:${front.address().port}/ddgeoviztools/vr/` });
+      const url = page.url();
+      const kept = () => page.evaluate(async () => {
+        const urls = (await (await caches.open('maia-vr-1')).keys()).map((r) => r.url);
+        const html = await (await caches.match(location.href.split('?')[0])).text();
+        return { files: urls.length, html: !/new-1/.test(html) && html.match(/assets\/[\w-]+\.\w+/g).every((a) => urls.some((u) => u.endsWith(a))) };
+      });
+      await page.waitForFunction(() => document.body.dataset.offline);
+      const first = await kept();
+      check(first.files > 15 && first.html, `after one visit: ${JSON.stringify(first)}`);
+      // The new page arrives and its script does not.
+      how = 'new';
+      const script = page.waitForRequest(/new-1/);
+      await page.goto(url, { waitUntil: 'commit' });
+      await script;
+      await page.waitForTimeout(500);
+      const then = await kept();
+      check(then.html && then.files === first.files, `half a new version: ${JSON.stringify(then)}`);
+      how = 'silent';
+      await page.goto(url, { timeout: 45000 });
+      await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
+      const r = await page.evaluate(() => ({ page: performance.getEntriesByType('navigation')[0].responseStart, rest: Math.max(...performance.getEntriesByType('resource').filter((e) => !/sw\.js$/.test(e.name)).map((e) => e.responseEnd - e.startTime)) }));
+      check(r.page > 3500 && r.page < 7000 && r.rest < 3500, `waits: ${JSON.stringify(r)}`);
+      return `${(r.page / 1000).toFixed(1)} s`;
+    } finally {
+      front.closeAllConnections();
+      front.close();
+    }
   },
 
   async 'the app icons are there, whole and of the size they claim'() {

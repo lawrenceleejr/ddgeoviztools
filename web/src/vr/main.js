@@ -17,7 +17,7 @@ import { Guide } from './guide.js';
 import { Inside, NEAREST, PINCH } from './inside.js';
 import { Input } from './input.js';
 import { FrameStats } from './stats.js';
-import { light, Shadow } from './light.js';
+import { light, skin, Shadow } from './light.js';
 import { Bake } from './bake.js';
 import { Studio } from './studio.js';
 import { Lens, Still } from './lens.js';
@@ -54,6 +54,7 @@ const OPEN = { wait: 0.3, time: 0.55, rest: 0.35 }; // s: closed, being cut open
 const THUMB = 150; // px that one finger moves to come 2.7 times closer
 const AWAKE = 1; // s for which it goes on drawing after anything has happened
 const DOZE = [0.08, 1]; // s from one drawing to the next when only the dust moves, and when nothing does
+const MOST = 6e6; // pixels behind the lens. On a 5K screen all of them would take 1.2 GB, and nobody can tell
 const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
@@ -89,6 +90,7 @@ const ARRIVE = 2.5; // s from the first sight of the detector in a headset to th
 
 class App {
   light = light;
+  skin = skin; // for the icon
 
   async init() {
     const canvas = $('gl');
@@ -126,6 +128,11 @@ class App {
 
     // Some block fonts from the web. Then it is another typeface, and not no detector.
     const fonts = Promise.allSettled([['500 21px Inter'], ['400 19px "IBM Plex Mono"'], ['400 64px "STIX Two Math"', '𝜇']].map((f) => document.fonts.load(...f)));
+    const examples = Promise.allSettled(EVENTS.map(async (name) => {
+      const r = await fetch(`${BASE}vr/events/${name}`);
+      if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+      return r.json();
+    }));
     const model = await loadDetector(BASE, (f) => { $('status').textContent = `Loading ${Math.round(f * 100)} %`; });
     await Promise.race([fonts, new Promise((ok) => setTimeout(ok, 4000))]);
     // The collaboration's mark, for the panel. Nothing depends on it.
@@ -172,14 +179,15 @@ class App {
     this.music = new Music(() => this.changed());
     this.music.hushed = embedded;
 
-    const loaded = await Promise.allSettled(EVENTS.map(async (name) => {
-      const r = await fetch(`${BASE}vr/events/${name}`);
-      if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-      return { name: 'example', view: new EventView(parseEvent(await r.json())) };
-    }));
-    this.events = loaded.filter((e) => e.status === 'fulfilled').map((e) => e.value);
-    for (const e of loaded) if (e.status === 'rejected') console.error(e.reason);
-    for (const e of this.events) { e.view.visible = false; this.world.add(e.view); }
+    for (const e of await examples) {
+      try {
+        if (e.status === 'rejected') throw e.reason;
+        const view = new EventView(parseEvent(e.value));
+        view.visible = false;
+        this.world.add(view);
+        this.events.push({ name: 'example', view });
+      } catch (why) { console.error(why); }
+    }
 
     this.orbit = new OrbitControls(this.camera, canvas);
     this.orbit.enableDamping = true;
@@ -222,11 +230,8 @@ class App {
 
     // Upload every buffer, texture and shader now: nothing may hitch later.
     for (const e of this.events) e.view.visible = true;
-    this.panel.visible = this.beams.visible = this.bib.visible = this.soft.visible = this.run.chart.visible = true;
+    this.beams.visible = this.bib.visible = this.soft.visible = true;
     this.guide.visible = coarse.matches;
-    for (const h of this.input.hands) h.ray.visible = true;
-    this.inside.immerse.veil.visible = true;
-    this.draw(false);
     this.draw(this.lensOn);
     if (this.lensOn) await this.lens.distance(this.renderer, 0.5, 0.5, 0.01);
     this.lens.prepare(this.renderer);
@@ -239,9 +244,7 @@ class App {
     this.draw(this.lensOn);
     this.inside.on = false;
     this.focus = calm.matches ? 0 : 4;
-    for (const h of this.input.hands) h.ray.visible = false;
-    this.inside.immerse.veil.visible = false;
-    this.panel.visible = this.guide.visible = this.soft.visible = this.run.chart.visible = false;
+    this.guide.visible = this.soft.visible = false;
     this.showCurrent();
     await this.page();
 
@@ -331,12 +334,28 @@ class App {
       b.onblur = () => label(false);
     }
     if (headset && !this.gear) { // its own shaders, too
+      this.warm();
       this.shadow.prepare(this.renderer);
       this.bake.prepare(this.renderer);
       for (const { view } of this.events) this.renderer.compile(view, this.camera, this.scene);
       this.gear = embedded ? Promise.resolve() : this.input.prepare();
     }
     if (this.kiosk) this.kiosk.tell();
+  }
+
+  /** A headset draws everything without the lens, which takes other shaders, and has things that the page
+   *  does not. One drawing of it all gets them ready. It is never shown. */
+  warm() {
+    const { inside, input, events } = this;
+    const all = [this.panel, this.run.chart, this.beams, this.bib, this.soft, inside.immerse.veil, ...input.hands.flatMap((h) => [h.ray, h.tips]), ...events.map((e) => e.view)];
+    const was = all.map((o) => o.visible);
+    const { on } = inside;
+    inside.on = false;
+    for (const o of all) o.visible = true;
+    this.draw(false);
+    all.forEach((o, i) => { o.visible = was[i]; });
+    inside.on = on;
+    if (document.body.dataset.ready) this.draw(this.lensOn);
   }
 
   /** What is missing, for a few seconds. */
@@ -1177,6 +1196,8 @@ class App {
     if (!frame && !this.onScreen) return; // scrolled out of the page around it
     // The sheet stays under the finger only if it need not wait for a drawing.
     if (!frame && this.options.held) { this.seen = null; return; }
+    // With nobody at it 60 drawings a second do, on a screen that can show 120 as well. One with 90 gets them all.
+    if (!frame && !this.awake && !this.options.isOpen && Math.abs(time - this.last) < 10.5) return;
     // After a pause (headset off, system menu) carry on without a jump.
     const passed = Math.max(0, (time - this.last) / 1000);
     const dt = Math.min(0.05, passed);
@@ -1265,7 +1286,7 @@ class App {
       this.stepAxis(dt);
       this.settle();
       this.reach();
-      if (this.lensOn && !this.inside.on) this.plate.look(this.camera, this.orbit.getDistance(), dt); else this.plate.rested = 0;
+      if (!this.inside.on) this.plate.look(this.camera, this.orbit.getDistance(), dt); else this.plate.rested = 0;
       this.watch(time);
     }
     // A headset that is taken off may go on asking for frames that nobody sees.
@@ -1314,10 +1335,11 @@ class App {
     const { studio, labels, guide, orbit, camera, focus } = this;
     const still = this.awake === 0 && this.plate.rested > 0.5 && !this.run.on && !this.tour.on && !this.opening && !this.glide
       && !(this.colliding && light.uFront.value < 1e8) && !this.beams.visible && !this.bib.visible && !this.soft.visible
-      && this.pull === 1 && !this.tap && !this.blind && $('focus').hidden && !guide.visible && !(guide.wait > 0)
+      && !guide.visible && !(guide.wait > 0)
       && (studio.clear === 0 || studio.clear === 1) && (labels.uniforms.uFade.value === 1 || !labels.visible)
-      && this.apart === (this.xy ? 1 : 0) && Math.abs(this.aperture - 1) < 0.002
-      && (!!this.subject || Math.abs(focus / camera.position.distanceTo(orbit.target) - 1) < 0.001);
+      && this.apart === (this.xy ? 1 : 0)
+      && (!this.lensOn || (this.pull === 1 && !this.tap && !this.blind && $('focus').hidden && Math.abs(this.aperture - 1) < 0.002
+        && (!!this.subject || Math.abs(focus / camera.position.distanceTo(orbit.target) - 1) < 0.001)));
     if (still !== this.dozing) {
       this.dozing = still;
       this.seen = null; // the time between two of these says nothing about how fast it draws
@@ -1408,7 +1430,8 @@ class App {
   sizeLens() {
     const { width, height } = this.renderer.domElement;
     const { size, taps, share } = this.pace.now;
-    const at = [Math.round(width * size), Math.round(height * size)];
+    const k = Math.min(size, Math.sqrt(MOST / (width * height)));
+    const at = [Math.round(width * k), Math.round(height * k)];
     if (at.join() !== this.plate.size?.join()) { this.lens.setSize(...at); this.plate.setSize(...at); }
     this.lens.bokeh.uniforms.uTaps.value = taps;
     this.bib.share = share;
@@ -1437,7 +1460,7 @@ class App {
   watch(time) {
     const ms = time - (this.seen ?? time);
     this.seen = time;
-    if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.pace.now : null, this.dozing);
+    if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.plate.size[0] / this.renderer.domElement.width : null, this.dozing);
     const clear = this.lensOn && !this.moving.air ? 1 : 0; // it goes and comes in half a second
     if (this.studio.clear !== clear && ms > 0) this.studio.breathe(clear ? Math.min(1, this.studio.clear + ms / 500) : Math.max(0, this.studio.clear - ms / 500));
     if (!this.lensOn || this.steady || ms <= 0 || ms > 1000 || document.hidden || this.dozing) return;
@@ -1794,7 +1817,7 @@ if (!embedded && 'serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register(`${BASE}vr/sw.js`).then(saveOffline).catch((e) => console.warn('offline copy unavailable', e));
 }
 
-/** Keep exactly the files this visit used, so the next one works offline. */
+/** Keep exactly the files this visit used, so the next one works offline: all of one version. */
 async function saveOffline() {
   await navigator.serviceWorker.ready;
   while (!document.body.dataset.ready) {
@@ -1802,11 +1825,23 @@ async function saveOffline() {
     await new Promise((r) => setTimeout(r, 200));
   }
   await app.gear; // the controllers of a headset
-  const used = new Set([location.href.split(/[?#]/)[0], ...performance.getEntriesByType('resource').map((e) => e.name)]
-    .filter((u) => u.startsWith(location.origin) && !u.endsWith('/sw.js')));
+  const page = location.href.split(/[?#]/)[0];
+  const used = new Set(performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith(location.origin) && !u.endsWith('/sw.js')));
   const cache = await caches.open('maia-vr-1'); // the name in sw.js
   const have = new Set((await cache.keys()).map((r) => r.url));
-  await cache.addAll([...used].filter((u) => !have.has(u)));
-  for (const u of have) if (!used.has(u)) await cache.delete(u);
+  const lasting = (u) => /\/assets\/|\/detector\.bin\?v=|\.woff2$/.test(u); // also in sw.js
+  const load = async (u) => {
+    const r = await fetch(u); // mostly from the browser's own cache
+    if (!r.ok) throw new Error(`${u}: HTTP ${r.status}`);
+    return r;
+  };
+  const html = await load(page);
+  // A new version may have come out since this page was opened. The next visit saves that.
+  if (!(await html.clone().text()).match(/assets\/[\w-]+\.\w+/g).every((a) => used.has(new URL(`../${a}`, page).href))) return;
+  const files = await Promise.all([...used].filter((u) => !(have.has(u) && lasting(u))).sort((a, b) => lasting(b) - lasting(a)).map(async (u) => [u, await load(u)]));
+  // All of it is here. First what is new, then what takes the place of something, and the page itself last.
+  for (const [u, r] of files) await cache.put(u, r);
+  await cache.put(page, html);
+  for (const u of have) if (u !== page && !used.has(u)) await cache.delete(u);
   document.body.dataset.offline = 'true';
 }

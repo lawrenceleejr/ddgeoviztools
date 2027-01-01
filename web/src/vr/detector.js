@@ -4,24 +4,23 @@ import {
   Mesh, ShaderMaterial, Vector2,
 } from 'three';
 import { light, LIGHT, CAMERA_LOCAL } from './light.js';
+import info from './detector.json';
 
 /** Fetch and unpack the mesh written by scripts/build-vr-model.mjs. */
 export async function loadDetector(base, onProgress = () => {}) {
-  const info = await fetch(`${base}vr/detector.json`).then(ok).then((r) => r.json());
-  // The version keeps any cache from pairing files of two deployments.
+  // The version keeps any cache from pairing files of two deployments. The page's head asks for
+  // the same address already (vite.config.js).
   const res = await fetch(`${base}vr/detector.bin?v=${info.version}`).then(ok);
-  const total = Number(res.headers.get('content-length')) || 1e6;
-  let got = 0;
+  let got = 0; // not of content-length, which is of what the server has packed once more
   const counted = res.body.pipeThrough(new TransformStream({
     transform(chunk, c) {
       got += chunk.byteLength;
-      onProgress(Math.min(1, got / total));
+      onProgress(Math.min(1, got / info.bytes));
       c.enqueue(chunk);
     },
   }));
   const data = await new Response(counted.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const vbytes = info.vertices * info.stride;
-  if (data.byteLength !== vbytes + info.indices * 4) throw new Error('detector.bin does not match detector.json');
+  if (data.byteLength !== info.vertices * info.stride + info.indices * 4) throw new Error('detector.bin does not match detector.json');
   return { info, data };
 }
 
@@ -35,25 +34,33 @@ const REACH = { beampipe: 0.03, nozzle: 0.6, vertex: 0.12, inner: 0.56, outer: 1
 
 export class Detector extends Mesh {
   constructor({ info, data }) {
-    const vbytes = info.vertices * info.stride;
     const g = new BufferGeometry();
-    // One interleaved buffer seen through three typed views would upload three
-    // times; three.js needs a single array per buffer, so split by type.
-    const i16 = new Int16Array(data, 0, vbytes / 2);
-    const u8 = new Uint8Array(data, 0, vbytes);
-    const n = info.vertices;
+    // Each number is the difference from the vertex before, each byte of it in a column of its own.
+    const d = new Uint8Array(data);
+    const { vertices: n, indices, stride } = info;
+    // Two arrays by type: three.js would upload one that is seen through several views once for each.
     const place = new Int16Array(n * 4); // x y z, layer coordinate
     const look = new Uint8Array(n * 12); // normal, colour + line, part + sector + neighbour
-    for (let i = 0; i < n; i++) {
-      for (let c = 0; c < 4; c++) place[i * 4 + c] = i16[i * 12 + c];
-      for (let c = 0; c < 12; c++) look[i * 12 + c] = u8[i * 24 + 8 + c];
+    const index = new Uint32Array(indices);
+    for (let c = 0; c < 4; c++) {
+      const [low, high] = [2 * c * n, (2 * c + 1) * n];
+      for (let i = 0, v = 0; i < n; i++) place[i * 4 + c] = v = (v + (d[low + i] | (d[high + i] << 8))) | 0;
+    }
+    for (let c = 0; c < 12; c++) {
+      const from = (8 + c) * n;
+      for (let i = 0, v = 0; i < n; i++) look[i * 12 + c] = v += d[from + i];
+    }
+    const from = n * stride;
+    for (let i = 0, v = 0; i < indices; i++) {
+      const k = from + i;
+      index[i] = v = (v + (d[k] | (d[k + indices] << 8) | (d[k + 2 * indices] << 16) | (d[k + 3 * indices] << 24))) | 0;
     }
     g.setAttribute('aPlace', new BufferAttribute(place, 4, true));
     const lookBuf = new InterleavedBuffer(look, 12);
     g.setAttribute('aNormal', new InterleavedBufferAttribute(lookBuf, 3, 0, false));
     g.setAttribute('aColor', new InterleavedBufferAttribute(lookBuf, 4, 4, true));
     g.setAttribute('aPart', new InterleavedBufferAttribute(lookBuf, 3, 8, false));
-    g.setIndex(new BufferAttribute(new Uint32Array(data, vbytes, info.indices), 1));
+    g.setIndex(new BufferAttribute(index, 1));
 
     const uniforms = {
       ...light,
