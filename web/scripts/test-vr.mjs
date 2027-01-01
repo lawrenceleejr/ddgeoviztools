@@ -2774,6 +2774,7 @@ const tests = {
     await page.context().setOffline(true);
     await again(page);
     check(await page.evaluate(() => app.events.length === 10 && document.fonts.check('500 21px Inter')), 'incomplete offline copy');
+    check(await page.evaluate(async () => { await app.gear; return app.input.hands.every((h) => h.real.model); }), 'the controllers are not in the offline copy');
   },
 
   async 'the app icons are there, whole and of the size they claim'() {
