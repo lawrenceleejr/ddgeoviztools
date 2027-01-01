@@ -23,7 +23,9 @@
 // boundary, so a cutaway is a vertex-shader test that always shows solid
 // material and never needs `discard`.
 //
-// Output: detector.bin (gzip: 24 B vertices, then uint32 indices), detector.json.
+// Output: detector.bin (gzip: 20 B vertices, then uint32 indices), detector.json.
+// Both are stored as the difference from the one before, and a byte column at a
+// time: neighbours are much alike, which makes the file a third of the size.
 // Units are metres; z is the beam, y is up.
 
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -522,31 +524,36 @@ const LAYERS = { vertex: [40, 62, 88], inner: [240, 450], outer: [1000, 1320] };
   });
 }
 
-const STRIDE = 24;
-const vbytes = verts.length * STRIDE;
-const bin = Buffer.alloc(vbytes + index.length * 4);
+const STRIDE = 20; // x y z and the layer coordinate, 16 bits each; then 12 single bytes
+const n = verts.length;
+const bin = Buffer.alloc(n * STRIDE + index.length * 4);
 const i16 = (v) => {
   if (Math.abs(v) > EXTENT) throw new Error(`coordinate ${v} mm is outside ±${EXTENT}`);
   return Math.round((v / EXTENT) * 32767);
 };
+let was = Array(16).fill(0);
 verts.forEach((v, i) => {
-  const o = i * STRIDE;
-  for (let c = 0; c < 3; c++) bin.writeInt16LE(i16(v[c]), o + c * 2);
-  bin.writeUInt16LE(Math.round((v[13] / U_MAX) * 65535), o + 6);
-  for (let c = 0; c < 3; c++) bin.writeInt8(Math.round(v[3 + c] * 127), o + 8 + c);
-  for (let c = 0; c < 3; c++) bin.writeUInt8(v[6 + c], o + 12 + c);
-  bin.writeUInt8(Math.round(v[9] * 255), o + 15);
-  for (let c = 0; c < 3; c++) bin.writeUInt8(v[10 + c], o + 16 + c);
+  const row = [...v.slice(0, 3).map(i16), Math.round((v[13] / U_MAX) * 65535),
+    ...v.slice(3, 6).map((x) => Math.round(x * 127)), 0, ...v.slice(6, 9), Math.round(v[9] * 255), ...v.slice(10, 13), 0];
+  if (Math.max(...row) > 65535 || Math.max(...row.slice(4)) > 255) throw new Error(`vertex ${i} does not fit: ${row}`);
+  row.forEach((x, c) => {
+    const d = x - was[c];
+    if (c < 4) { bin[2 * c * n + i] = d; bin[(2 * c + 1) * n + i] = d >> 8; } else bin[(c + 4) * n + i] = d;
+  });
+  was = row;
 });
-index.forEach((v, i) => bin.writeUInt32LE(v, vbytes + i * 4));
+index.forEach((v, i) => {
+  const d = v - (i && index[i - 1]);
+  for (let c = 0; c < 4; c++) bin[n * STRIDE + c * index.length + i] = d >> (8 * c);
+});
 
 mkdirSync(OUT, { recursive: true });
 const packed = gzipSync(bin, { level: 9 });
 writeFileSync(resolve(OUT, 'detector.bin'), packed);
 writeFileSync(resolve(OUT, 'detector.json'), `${JSON.stringify({
   version: createHash('sha256').update(bin).digest('hex').slice(0, 12),
-  vertices: verts.length, indices: index.length, stride: STRIDE,
+  bytes: packed.length, vertices: n, indices: index.length, stride: STRIDE,
   extent: EXTENT / 1000, uMax: U_MAX, sectors: SECTORS,
   groups: GROUPS.map(({ id, label, rgb }) => ({ id, label, rgb })),
 }, null, 1)}\n`);
-console.log(`\n${source} → ${index.length / 3} triangles, ${verts.length} vertices, ${(packed.length / 1e6).toFixed(2)} MB`);
+console.log(`\n${source} → ${index.length / 3} triangles, ${n} vertices, ${(packed.length / 1e3).toFixed(0)} kB`);

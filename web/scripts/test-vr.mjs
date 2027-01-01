@@ -1931,6 +1931,26 @@ const tests = {
     check(await page.evaluate(() => /HTTP 503/.test(document.getElementById('error').textContent) && document.getElementById('vr').hidden), 'no message, or VR offered without a detector');
   },
 
+  async 'the detector is a small file, and comes out of it whole'() {
+    const page = await open({ headset: false });
+    const r = await page.evaluate(async () => {
+      const { info, geometry: g } = app.detector;
+      const { aPlace, aNormal, aPart } = g.attributes;
+      const of = (a, f) => { let n = 0; for (let i = 0; i < a.count; i++) n += f(i) ? 1 : 0; return n / a.count; };
+      return {
+        bytes: (await (await fetch(`../vr/detector.bin?v=${info.version}`)).arrayBuffer()).byteLength, told: info.bytes,
+        normals: of(aNormal, (i) => Math.abs(Math.hypot(aNormal.getX(i), aNormal.getY(i), aNormal.getZ(i)) / 127 - 1) < 0.02),
+        parts: of(aPart, (i) => aPart.getX(i) < info.groups.length && aPart.getY(i) % 32 < info.sectors),
+        inside: of(aPlace, (i) => Math.hypot(aPlace.getX(i), aPlace.getY(i)) * info.extent < 6),
+        index: of(g.index, (i) => g.index.getX(i) < aPlace.count), last: g.index.getX(g.index.count - 1), count: aPlace.count,
+      };
+    });
+    check(r.bytes === r.told && r.bytes < 250000, `its size: ${JSON.stringify(r)}`);
+    check(r.normals === 1 && r.parts === 1 && r.inside === 1 && r.index === 1 && r.last > r.count - 100, JSON.stringify(r));
+    clean(page);
+    return `${(r.bytes / 1000).toFixed(0)} kB`;
+  },
+
   async 'shadows are redrawn only when the detector changes'() {
     const page = await open({ full: true });
     const r = await page.evaluate(async () => {
