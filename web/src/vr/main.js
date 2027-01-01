@@ -228,6 +228,7 @@ class App {
     this.renderer.setAnimationLoop((t, frame) => this.frame(t, frame));
     $('status').textContent = '';
     document.body.dataset.ready = 'true';
+    countVisit();
     this.music.greet();
     if (query.has('kiosk') && !embedded) this.kiosk = new Kiosk(this, { quiet: query.get('kiosk') === 'quiet', eyes: SAFARI, base: BASE });
     else if (query.has('tour') && !embedded) this.tour.start(); else this.open();
@@ -1629,6 +1630,17 @@ app.init().catch((e) => {
 
 if (!embedded && 'serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register(`${BASE}vr/sw.js`).then(saveOffline).catch((e) => console.warn('offline copy unavailable', e));
+}
+
+/** Cloudflare Web Analytics, on the live site only, embedded views included. It waits until the
+ *  page is ready, and nothing here needs it. The token is public: it says whose site this is. */
+function countVisit() {
+  if (location.hostname !== 'maia.muoncollider.us') return;
+  const s = document.createElement('script');
+  s.type = 'module';
+  s.dataset.cfBeacon = '{"token": "f71a27eb971e4231be7c13a4ed7f073a"}';
+  s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+  document.body.append(s);
 }
 
 /** Keep exactly the files this visit used, so the next one works offline. */

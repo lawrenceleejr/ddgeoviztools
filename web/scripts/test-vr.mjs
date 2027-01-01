@@ -584,7 +584,7 @@ const tests = {
         return { nsf, text: p.textContent, tools: links(tools), links: [...p.querySelectorAll('a')].map((l) => l.href), seen: a.top >= b.top && a.bottom <= b.bottom + 1 && a.right <= innerWidth && tools.getBoundingClientRect().right <= innerWidth && box.scrollWidth <= box.clientWidth };
       });
       check(r.nsf === '192,64,64,true,U.S. National Science Foundation,https://www.nsf.gov/', r.nsf);
-      check(/Lawrence Lee/.test(r.text) && r.tools === 'k4geo,DD4hep,pyg4ometry,MINT,T. Holmes and L. Lee, arXiv:2508.06239,three.js,Claude,WebXR Input Profiles,Kokoro,on GitHub' && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
+      check(/Lawrence Lee/.test(r.text) && r.tools === 'k4geo,DD4hep,pyg4ometry,MINT,T. Holmes and L. Lee, arXiv:2508.06239,three.js,Claude,WebXR Input Profiles,Kokoro,Cloudflare Web Analytics,on GitHub' && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
       clean(page);
     }
   },
@@ -2752,9 +2752,14 @@ const tests = {
     clean(page);
   },
 
-  async 'the same build works at the root of a domain'() {
+  async 'the same build works at the root of a domain, and counts visits only there'() {
     const page = await open();
     const at = new URL(URL_);
+    // Cloudflare's script is not run here, or the tests would count as visits.
+    const asked = [];
+    await page.context().route(/cloudflareinsights/, (r) => { asked.push(r.request().url()); return r.fulfill({ contentType: 'text/javascript', body: 'window.counted = (window.counted ?? 0) + 1;' }); });
+    await again(page);
+    check(!asked.length && !await page.evaluate(() => document.querySelector('[data-cf-beacon]')), 'a visit is counted away from the live site');
     // The custom domain, served from the files the sub-path server has.
     await page.context().route('https://maia.muoncollider.us/**', async (r) => {
       const u = new URL(r.request().url());
@@ -2764,7 +2769,16 @@ const tests = {
     await page.goto('https://maia.muoncollider.us/');
     await page.waitForFunction(() => document.body?.dataset.ready, null, { timeout: 60000 });
     check(page.url() === 'https://maia.muoncollider.us/vr/' && await page.evaluate(() => app.events.length === 10), `opened ${page.url()}`);
+    const count = async (f) => { await f.waitForFunction(() => window.counted); return f.evaluate(() => [window.counted, document.querySelector('script[data-cf-beacon][type=module]').dataset.cfBeacon.length, JSON.parse(document.querySelector('[data-cf-beacon]').dataset.cfBeacon).token.length].join()); };
+    const once = await count(page);
+    check(/^1,\d+,32$/.test(once), `counted: ${once}`);
+    await page.goto('https://maia.muoncollider.us/vr/?embed');
+    check(/^1,/.test(await count(page)), 'an embedded view is not counted');
     clean(page);
+    // Blocked, as by many browsers, it is not missed.
+    await page.context().route(/cloudflareinsights/, (r) => r.abort());
+    await again(page);
+    check(await page.evaluate(() => app.events.length === 10 && !window.counted), 'the page needs the counter');
   },
 
   async 'opens again without a network'() {
