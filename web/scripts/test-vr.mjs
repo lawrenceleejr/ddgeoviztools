@@ -109,13 +109,18 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
     const update = app.input.update;
     app.input.update = function (...a) { app.tests++; return update.apply(this, a); };
   }, full);
+  await settled(page);
   return page;
 }
+
+/** The controllers come after the page is ready. A page that is left meanwhile reports that they were cut off. */
+const settled = (page) => page.evaluate(() => window.app?.gear);
 
 /** Load the page once more, with as much time as it had the first time. */
 async function again(page) {
   await page.reload({ timeout: 45000 });
   await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
+  await settled(page);
 }
 
 async function enter(page, id = 'vr') {
@@ -1211,7 +1216,6 @@ const tests = {
     for (const id of ['vr', 'ar']) {
       const asked = [];
       const page = await open({ full: !!shots && id === 'vr' });
-      await page.evaluate(() => app.gear);
       page.on('request', (r) => asked.push(r.url()));
       await enter(page, id);
       await page.waitForFunction(() => app.input.hands.every((h) => h.real.model));
@@ -2772,6 +2776,7 @@ const tests = {
     const count = async (f) => { await f.waitForFunction(() => window.counted); return f.evaluate(() => [window.counted, document.querySelector('script[data-cf-beacon][type=module]').dataset.cfBeacon.length, JSON.parse(document.querySelector('[data-cf-beacon]').dataset.cfBeacon).token.length].join()); };
     const once = await count(page);
     check(/^1,\d+,32$/.test(once), `counted: ${once}`);
+    await settled(page);
     await page.goto('https://maia.muoncollider.us/vr/?embed');
     check(/^1,/.test(await count(page)), 'an embedded view is not counted');
     clean(page);
