@@ -277,6 +277,7 @@ export class Panel extends Group {
     button('home', 'Recenter', L, FOOT, () => { app.spots = {}; app.place(app.scaleName); }, { box: true, w: 124 });
     button('hide', 'Hide', L + 134, FOOT, () => app.togglePanel(false), { box: true, w: 82 });
     app.kiosk ? button('exit', 'Restart', L + 226, FOOT, () => app.kiosk.show(), { box: true, w: 82 }) : button('exit', 'Exit', L + 226, FOOT, () => app.exit(), { box: true, w: 82 }); // or the session would be over for the next visitor, too
+    if (!app.kiosk && !app.roomy) button('ride', 'Ride', L + 318, FOOT, () => app.startRide(), { box: true, w: 82 }); // it needs a place of its own around the eyes
     this.credit(text);
   }
 
@@ -367,7 +368,7 @@ export class Panel extends Group {
   /** To whoever has been watching. */
   drawAsk(c, text, button) {
     const y = this.wrap(c, text, this.app.kiosk.asking, 300, 48, { size: 38, weight: 500 });
-    button('begin', 'Start', L, y + 24, () => {}, { box: true, w: 104 });
+    button('begin', this.app.kiosk.doubt ? 'Continue' : 'Start', L, y + 24, () => {}, { box: true, w: 104 });
     this.credit(text);
     this.finish();
   }

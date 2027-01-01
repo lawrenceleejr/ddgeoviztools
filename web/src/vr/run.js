@@ -5,7 +5,7 @@
 // 2 × 10³⁵ cm⁻² s⁻¹: the lines in color, from the Z boson down to the WIMPs. It all happens
 // in real time, by chance, as often as it would there: a Z boson about every second, a
 // wino-like WIMP about every 38 minutes. Whoever does not want to wait can ask for one.
-import { EventView, parseEvent } from './event.js';
+import { EventView, parseEvent, wave } from './event.js';
 import { Event, dir, seedWith } from './generate.js';
 import { formula, PROCESSES } from './quanta.js';
 import { light } from './light.js';
@@ -16,6 +16,7 @@ const LUMINOSITY = 2e-4; // events a second for each fb
 const STAY = [1.5, 7]; // s that an event stays at least: a common one, and one of those that hardly ever come
 const LEAVE = 0.55; // s in which it goes
 const RARE = 100; // fb
+const APART = 0.35; // s from one flash to the next at least: never more than three in a second (WCAG 2.3.1)
 
 const any = (a, b) => a + (b - a) * Math.random();
 /** Two directions back to back, about: [eta, degrees] with a random angle around the beam. */
@@ -74,6 +75,7 @@ export class Run {
   pool = []; // [kind, view]
   frames = 0;
   past = [];
+  flash = Infinity; // s since the last one
 
   constructor(app) {
     this.app = app;
@@ -107,6 +109,7 @@ export class Run {
     this.past = [];
     this.counts.fill(0);
     light.uFront.value = 1e9;
+    this.flash = Infinity;
     light.uKick.value = app.calm.matches ? 0 : 1;
     app.bib.shuffle();
     this.play(true);
@@ -166,8 +169,9 @@ export class Run {
         e.going += dt / LEAVE;
         e.view.tail = this.app.calm.matches ? 0 : 12 * e.going ** 2 + 60 * e.going ** 6;
       }
-      e.view.update(dt, glow, last);
+      e.view.update(dt, glow, false);
     });
+    light.uFront.value = wave(this.flash += dt); // of the last event that came with a flash
     if (this.seen.some((e) => e.going >= 1)) { this.seen = this.seen.filter((e) => e.going < 1); this.place(); }
     if (this.playing) {
       this.time += dt;
@@ -228,6 +232,8 @@ export class Run {
     this.seen.push(e);
     this.past = [...this.past.slice(-30), [kind, view]];
     view.play(false);
+    // So soon after another it comes without a flash, and the light goes on with the one before.
+    if (this.flash < APART) light.uFront.value = wave(this.flash); else this.flash = 0;
     this.place();
     // A rare one is talked about at once, and so is one that was asked for.
     if (asked || !this.playing || this.kind < 0 || kind > this.kind) this.about(e);

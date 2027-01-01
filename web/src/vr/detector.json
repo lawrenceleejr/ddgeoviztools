@@ -1,8 +1,9 @@
 {
- "version": "92462a9c0d05",
+ "version": "a115cc154f76",
+ "bytes": 192615,
  "vertices": 151800,
  "indices": 260964,
- "stride": 24,
+ "stride": 20,
  "extent": 6.2,
  "uMax": 128,
  "sectors": 24,

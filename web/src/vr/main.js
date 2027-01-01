@@ -17,7 +17,7 @@ import { Guide } from './guide.js';
 import { Inside, NEAREST, PINCH } from './inside.js';
 import { Input } from './input.js';
 import { FrameStats } from './stats.js';
-import { light, Shadow } from './light.js';
+import { light, skin, Shadow } from './light.js';
 import { Bake } from './bake.js';
 import { Studio } from './studio.js';
 import { Lens, Still } from './lens.js';
@@ -33,6 +33,8 @@ import { Options } from './options.js';
 import { Tour, STOPS, UNDER } from './tour.js';
 import { countVisit, countVisitor } from './count.js';
 import { Kiosk } from './kiosk.js';
+import { Ride } from './ride.js';
+import { FLAT_FLOOR } from './seat.js';
 
 // Apple Vision Pro: with hand tracking it asks for one more permission, and tells of the same pinch twice.
 const SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.test(navigator.userAgent);
@@ -54,11 +56,11 @@ const OPEN = { wait: 0.3, time: 0.55, rest: 0.35 }; // s: closed, being cut open
 const THUMB = 150; // px that one finger moves to come 2.7 times closer
 const AWAKE = 1; // s for which it goes on drawing after anything has happened
 const DOZE = [0.08, 1]; // s from one drawing to the next when only the dust moves, and when nothing does
+const MOST = 6e6; // pixels behind the lens. On a 5K screen all of them would take 1.2 GB, and nobody can tell
 const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
 const RISE = 1.5;
-const FLAT_FLOOR = -5.98; // the page shows the whole detector; in VR the floor is where you stand
 const query = new URLSearchParams(location.search);
 const embedded = query.has('embed'); // a small view inside someone else's page
 const $ = (id) => document.getElementById(id);
@@ -71,7 +73,8 @@ const _m = new Matrix4();
 // The detector's opening faces +x.
 const PLACES = {
   life: { scale: 1, world: [0, 0, 0], stand: [9.5, 0, 4], look: [0, 0, 0] },
-  table: { scale: 0.1, world: [0, 1.0, 0], stand: [1.35, 0, 0.5], look: [0, 0, 0] },
+  // Low enough to look into, also for a child or someone sitting, and clear of the floor.
+  table: { scale: 0.1, under: 0.55, between: [0.62, 1.0], stand: [1.35, 0, 0.5], look: [0, 0, 0] },
   // In the user's own room the upper half is off, and they look down on the cut from
   // `under` metres above it, sitting or standing. Near enough to lean over it without
   // a step, which could lead out of the space that the headset has been told is free.
@@ -83,10 +86,12 @@ const PLACES = {
 const SPIN = 1.3; // rad/s, how fast the stick turns the detector at most
 const TURN = 1.9; // rad/s, the same for the user in VR
 const SOFT = 0.12; // s, how softly it starts and stops
+const BEHIND = [1.6, 0.87]; // m, and rad from where one looks, past which the menu was left behind
 const ARRIVE = 2.5; // s from the first sight of the detector in a headset to the collision
 
 class App {
   light = light;
+  skin = skin; // for the icon
 
   async init() {
     const canvas = $('gl');
@@ -101,21 +106,14 @@ class App {
     this.renderer.info.autoReset = false; // one frame is several passes
     this.renderer.xr.enabled = true;
     this.renderer.xr.setReferenceSpaceType('local-floor');
+    // three.js gives the canvas its size back only after our own end of the session, and never the camera's angle.
+    this.renderer.xr.addEventListener('sessionend', () => { this.resize(); this.sizeLens(); });
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.renderer.setAnimationLoop(null);
       this.renderer.xr.getSession()?.end().catch(() => {});
       this.fail('The graphics driver reset. Reload the page to continue.');
-      // Nobody may be there to do that. Once a minute at most, or it could go on for ever.
-      const again = () => {
-        if (document.hidden) { document.addEventListener('visibilitychange', again, { once: true }); return; }
-        try {
-          if (Date.now() - Number(sessionStorage.getItem('reset') ?? 0) < 60000) return;
-          sessionStorage.setItem('reset', Date.now());
-        } catch { return; }
-        location.reload();
-      };
-      setTimeout(again, 3000);
+      setTimeout(() => this.startAgain(), 3000); // nobody may be there to do that
     });
 
     this.scene = new Scene();
@@ -131,6 +129,11 @@ class App {
 
     // Some block fonts from the web. Then it is another typeface, and not no detector.
     const fonts = Promise.allSettled([['500 21px Inter'], ['400 19px "IBM Plex Mono"'], ['400 64px "STIX Two Math"', '𝜇']].map((f) => document.fonts.load(...f)));
+    const examples = Promise.allSettled(EVENTS.map(async (name) => {
+      const r = await fetch(`${BASE}vr/events/${name}`);
+      if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+      return r.json();
+    }));
     const model = await loadDetector(BASE, (f) => { $('status').textContent = `Loading ${Math.round(f * 100)} %`; });
     await Promise.race([fonts, new Promise((ok) => setTimeout(ok, 4000))]);
     // The collaboration's mark, for the panel. Nothing depends on it.
@@ -177,14 +180,16 @@ class App {
     this.music = new Music(() => this.changed());
     this.music.hushed = embedded;
 
-    const loaded = await Promise.allSettled(EVENTS.map(async (name) => {
-      const r = await fetch(`${BASE}vr/events/${name}`);
-      if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-      return { name: 'example', view: new EventView(parseEvent(await r.json())) };
-    }));
-    this.events = loaded.filter((e) => e.status === 'fulfilled').map((e) => e.value);
-    for (const e of loaded) if (e.status === 'rejected') console.error(e.reason);
-    for (const e of this.events) { e.view.visible = false; this.world.add(e.view); }
+    for (const e of await examples) {
+      try {
+        if (e.status === 'rejected') throw e.reason;
+        const view = new EventView(parseEvent(e.value));
+        view.visible = false;
+        this.world.add(view);
+        this.events.push({ name: 'example', view });
+      } catch (why) { console.error(why); }
+    }
+    this.examples = this.events;
 
     this.orbit = new OrbitControls(this.camera, canvas);
     this.orbit.enableDamping = true;
@@ -224,14 +229,13 @@ class App {
     this.showCurrent();
     this.resize();
     addEventListener('resize', () => this.resize());
+    // The row at the bottom gets higher when a name or an open sheet leaves it less room.
+    new ResizeObserver(() => { if (!this.renderer.xr.isPresenting && this.foot()) this.makeRoom(); }).observe(document.querySelector('footer'));
 
     // Upload every buffer, texture and shader now: nothing may hitch later.
     for (const e of this.events) e.view.visible = true;
-    this.panel.visible = this.beams.visible = this.bib.visible = this.soft.visible = this.run.chart.visible = true;
+    this.beams.visible = this.bib.visible = this.soft.visible = true;
     this.guide.visible = coarse.matches;
-    for (const h of this.input.hands) h.ray.visible = true;
-    this.inside.immerse.veil.visible = true;
-    this.draw(false);
     this.draw(this.lensOn);
     if (this.lensOn) await this.lens.distance(this.renderer, 0.5, 0.5, 0.01);
     this.lens.prepare(this.renderer);
@@ -244,9 +248,7 @@ class App {
     this.draw(this.lensOn);
     this.inside.on = false;
     this.focus = calm.matches ? 0 : 4;
-    for (const h of this.input.hands) h.ray.visible = false;
-    this.inside.immerse.veil.visible = false;
-    this.panel.visible = this.guide.visible = this.soft.visible = this.run.chart.visible = false;
+    this.guide.visible = this.soft.visible = false;
     this.showCurrent();
     await this.page();
 
@@ -258,6 +260,7 @@ class App {
     countVisit();
     this.music.greet();
     if (query.has('kiosk') && !embedded) { this.kiosk = new Kiosk(this, { ...Object.fromEntries(query.get('kiosk').split(',').map((k) => [k, true])), eyes: SAFARI, count: () => countVisitor(BASE) }); this.resize(); }
+    else if (query.has('ride') && !embedded) this.startRide();
     else if (query.has('tour') && !embedded) this.tour.start(); else this.open();
   }
 
@@ -272,7 +275,9 @@ class App {
     slider($('cut'));
     slider($('volume'));
     $('file').onchange = (e) => this.openFiles([...e.target.files]).finally(() => { e.target.value = ''; });
+    this.dropping();
     $('explore').onclick = () => this.tour.start();
+    $('board').onclick = () => this.startRide();
     $('i-end').onclick = () => this.inside.leave();
     $('i-more').onclick = () => this.inside.more();
     $('t-back').onclick = () => this.tour.go(this.tour.i - 1);
@@ -300,10 +305,15 @@ class App {
       }
       if (e.key === 'Escape' && this.inside.on && !this.options.isOpen && !document.fullscreenElement) this.inside.leave();
       if (e.target.matches?.('input[type=range], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (this.ride?.on) return; // it has keys of its own (seat.js)
       const way = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key]; // the pages are what a presenter's remote sends
-      if (way && !(this.options.isOpen && e.key.startsWith('Page'))) { if (e.key.startsWith('Page')) e.preventDefault(); this.stepEvent(way); }
+      if (way && !(this.options.isOpen && e.key.startsWith('Page'))) {
+        if (e.key.startsWith('Page')) e.preventDefault();
+        if (!e.repeat) this.stepEvent(way); // a key held down would flash many times a second
+      }
     });
-    await this.modes();
+    // A browser that does not answer must not hold up the page: the signs then come later.
+    await Promise.race([this.modes(), new Promise((ok) => setTimeout(ok, 1500))]);
     navigator.xr?.addEventListener?.('devicechange', () => { if (!this.renderer.xr.isPresenting) this.modes(); }); // one was plugged in, or switched on
     this.embed();
   }
@@ -332,12 +342,28 @@ class App {
       b.onblur = () => label(false);
     }
     if (headset && !this.gear) { // its own shaders, too
+      this.warm();
       this.shadow.prepare(this.renderer);
       this.bake.prepare(this.renderer);
       for (const { view } of this.events) this.renderer.compile(view, this.camera, this.scene);
       this.gear = embedded ? Promise.resolve() : this.input.prepare();
     }
     if (this.kiosk) this.kiosk.tell();
+  }
+
+  /** A headset draws everything without the lens, which takes other shaders, and has things that the page
+   *  does not. One drawing of it all gets them ready. It is never shown. */
+  warm() {
+    const { inside, input, events } = this;
+    const all = [this.panel, this.run.chart, this.beams, this.bib, this.soft, inside.immerse.veil, ...input.hands.flatMap((h) => [h.ray, h.tips]), ...events.map((e) => e.view)];
+    const was = all.map((o) => o.visible);
+    const { on } = inside;
+    inside.on = false;
+    for (const o of all) o.visible = true;
+    this.draw(false);
+    all.forEach((o, i) => { o.visible = was[i]; });
+    inside.on = on;
+    if (document.body.dataset.ready) this.draw(this.lensOn);
   }
 
   /** What is missing, for a few seconds. */
@@ -389,7 +415,7 @@ class App {
 
   /** The screen stays on, where the browser can do that, while something goes on by itself. */
   async stayOn() {
-    const on = !document.hidden && !!(this.kiosk || (this.tour?.on && this.tour.playing) || (this.run?.on && this.run.playing));
+    const on = !document.hidden && !!(this.kiosk || this.ride?.on || (this.tour?.on && this.tour.playing) || (this.run?.on && this.run.playing));
     if (on === !!this.lock) return;
     if (!on) { const { lock } = this; this.lock = null; lock.release?.().catch(() => {}); return; }
     this.lock = {}; // it is asked for
@@ -625,7 +651,7 @@ class App {
 
   /** Like the autofocus of a camera: with nothing sharp for two seconds, back to the collision. */
   async autofocus(dt) {
-    const busy = this.pull < 1 || this.glide || this.tour.on || this.inside.on || this.opening;
+    const busy = this.ride?.on || this.pull < 1 || this.glide || this.tour.on || this.inside.on || this.opening;
     this.blind = !busy && this.sharp < 0.003 ? this.blind + dt : 0;
     if (busy) { this.sharp = 1; return; }
     if (this.blind > BLIND) {
@@ -686,7 +712,37 @@ class App {
 
   /** Back to where the camera began, or to the view of this stop of the tour. */
   /** The button and the key: the camera, or in kiosk mode the whole show. */
-  startOver() { if (this.kiosk) this.kiosk.show(); else this.resetCamera(); }
+  startOver() { if (this.kiosk) this.kiosk.show(); else if (this.ride?.on) this.ride.start(); else this.resetCamera(); }
+
+  /** The ride, once, for whoever is here. */
+  startRide() {
+    this.ride ??= new Ride(this);
+    if (this.opening) this.setCut(90);
+    this.ride.end();
+    this.afresh();
+    this.ride.start();
+  }
+
+  /** Everything there is, as one finds it. `go`: with the physics run that is on. */
+  afresh(go = false) {
+    const xr = this.renderer.xr.isPresenting;
+    this.options.toggle(false);
+    this.tour.end();
+    if (!go) this.run.end();
+    this.inside.leave(true);
+    this.leaveAxis();
+    this.backToExamples();
+    this.choose(this.groups.map(() => true));
+    this.showLabels = this.showEvent = true;
+    if (!this.showLattice) this.toggleLattice(true);
+    this.lattice.visible = !this.roomy;
+    this.setCut(this.usualCut);
+    this.eventIndex = 0;
+    this.spots = {};
+    if (xr) this.place(this.roomy ? 'table' : 'life'); else this.resetCamera();
+    this.showCurrent();
+  }
+
 
   resetCamera() {
     if (this.tour.on) { this.tour.look(); return; }
@@ -991,20 +1047,62 @@ class App {
         bad.push(`${f.name}: ${e instanceof SyntaxError ? 'not valid JSON' : e.message}`);
       }
     }
-    $('error').textContent = bad.join(' ');
-    if (!added.length) return;
+    $('bad').textContent = bad.join(' ');
+    if (bad.length) { this.options.toggle(true); $('bad').scrollIntoView({ block: 'nearest' }); } // a file can be dropped with the options closed
+    if (added.length) this.takeEvents(added);
+  }
+
+  /** These in place of those there are. The examples are kept, to go back to. */
+  takeEvents(events) {
     this.run.end();
-    for (const e of this.events) { this.world.remove(e.view); e.view.dispose(); }
-    this.events = added;
-    this.eventIndex = 0;
-    for (const e of added) this.world.add(e.view);
-    this.showCurrent();
+    const { events: was, eventIndex } = this;
+    for (const e of was) e.view.visible = false;
+    const own = (list) => list !== this.examples;
+    if (own(events)) for (const e of events) this.world.add(e.view);
+    let gone = was;
+    try {
+      [this.events, this.eventIndex] = [events, 0];
+      this.showCurrent();
+    } catch (e) { // then the events from before stay
+      console.error(e);
+      $('bad').textContent = `${events[0].name}: ${e.message}`;
+      [this.events, this.eventIndex, gone] = [was, eventIndex, events];
+      this.showCurrent();
+    }
+    if (own(gone)) for (const e of gone) { this.world.remove(e.view); e.view.dispose(); }
+  }
+
+  backToExamples() { if (this.events !== this.examples) this.takeEvents(this.examples); }
+
+  /** Files can also be dropped on the page. Never does it go to the file instead. */
+  dropping() {
+    for (const type of ['dragover', 'drop']) {
+      addEventListener(type, (e) => {
+        if (!e.dataTransfer?.types.includes('Files')) return;
+        e.preventDefault();
+        const takes = !this.kiosk && !this.ride?.on && !this.renderer.xr.isPresenting && !document.documentElement.classList.contains('embed');
+        e.dataTransfer.dropEffect = takes ? 'copy' : 'none';
+        if (type === 'dragover' || !takes || !e.dataTransfer.files.length) return;
+        this.tour.end();
+        this.openFiles([...e.dataTransfer.files]);
+      });
+    }
   }
 
   fail(message) {
     $('status').textContent = '';
     $('error').textContent = message;
     document.body.dataset.error = 'true';
+  }
+
+  /** Load the page again. Once a minute at most, or it could go on for ever. */
+  startAgain() {
+    if (document.hidden) { document.addEventListener('visibilitychange', () => this.startAgain(), { once: true }); return; }
+    try {
+      if (Date.now() - Number(sessionStorage.getItem('reset') ?? 0) < 60000) return;
+      sessionStorage.setItem('reset', Date.now());
+    } catch { return; }
+    location.reload();
   }
 
   /** The name of the event stays on one line. On a phone a long one is set a little smaller. */
@@ -1025,8 +1123,8 @@ class App {
     this.awake = AWAKE;
     this.fitName();
     // On a large screen at a stand people read from a few steps away.
-    if (this.kiosk) document.body.style.setProperty('--big', Math.max(1, Math.min(innerWidth / 1600, innerHeight / 900)).toFixed(3));
-    document.body.style.setProperty('--foot', `${document.querySelector('footer').offsetHeight}px`); // the tour's words stand on it
+    if (this.kiosk) document.body.style.setProperty('--big', Math.max(1, innerWidth < innerHeight ? Math.min(innerWidth / 720, innerHeight / 1280) : Math.min(innerWidth / 1600, innerHeight / 900)).toFixed(3));
+    this.foot();
     // A new size means new memory for all that is drawn, which takes a moment.
     const fine = Math.min(devicePixelRatio, 2);
     const { width, height } = this.renderer.domElement;
@@ -1035,21 +1133,32 @@ class App {
       this.sizeLens();
     }
     this.camera.aspect = innerWidth / innerHeight;
-    this.camera.fov = innerWidth < innerHeight ? 50 : 40;
+    const seat = this.riding ? this.ride.seat : null;
+    this.camera.fov = seat?.fov ?? (innerWidth < innerHeight ? 50 : 40);
+    this.labels.uniforms.uLeast.value = (22 * Math.tan((this.camera.fov * Math.PI) / 360)) / innerHeight;
     if (this.shift[0] || this.shift[1]) this.camera.setViewOffset(innerWidth, innerHeight, ...this.shift, innerWidth, innerHeight);
     this.makeRoom();
     if (this.tour.on) this.tour.look();
     // Open with the whole detector in view on a narrow screen; once someone has
     // moved the camera, turning the phone leaves it where they put it.
-    if ((coarse.matches || embedded) && !this.held && !this.tour.on) this.camera.position.setLength(this.fitting());
+    if ((coarse.matches || embedded) && !this.held && !this.tour.on && !seat) this.camera.position.setLength(this.fitting());
     this.camera.updateProjectionMatrix();
+  }
+
+  /** How high the row at the bottom is: the words stand on it. Returns whether that is new. */
+  foot() {
+    const high = `${document.querySelector('footer').offsetHeight}px`;
+    if (high === this.high) return false;
+    this.high = high;
+    document.body.style.setProperty('--foot', high);
+    return true;
   }
 
   /** Keep the detector in the middle of what the words leave free. */
   makeRoom(time = MOVE) {
-    const [right, below, above] = this.options.covered;
+    const [right, below, above] = this.riding ? [0, this.ride.seat.covered, 0] : this.options.covered;
     const room = [right / 2, (below - above) / 2];
-    if (this.inside.on) this.inside.limits();
+    if (this.inside.on && !this.inside.immerse.on) this.inside.limits();
     if (room.join() === this.room.join()) return;
     this.room = room;
     this.moved = [...this.shift, 0, time];
@@ -1076,6 +1185,8 @@ class App {
     if (this.starting || this.renderer.xr.isPresenting) return;
     this.starting = true;
     $('error').textContent = '';
+    const again = this.ride?.on && mode === 'immersive-vr'; // who is on the ride gets it in the headset, too
+    this.ride?.end();
     this.options.toggle(false);
     this.tour.end();
     this.run.end();
@@ -1105,6 +1216,7 @@ class App {
       this.cutBefore = this.cut;
       if (ar) this.setCut(PLACES.room.cut);
       this.arriving = true;
+      this.boarding = again && !this.kiosk; // a kiosk sees to that by itself
       this.showCurrent(ARRIVE);
       await this.renderer.xr.setSession(session);
       this.renderer.xr.getReferenceSpace().addEventListener('reset', () => { if (this.ride?.on) this.ride.lost = true; else this.pending = this.scaleName; });
@@ -1121,7 +1233,9 @@ class App {
   exit() { this.renderer.xr.getSession()?.end().catch(() => {}); }
 
   ended() {
+    this.failed = 0; // the page may still do
     this.ride?.end();
+    if (this.ride) this.ride.loose = false;
     this.inside.leave(true);
     const kept = this.roomy && (this.tour.on ? this.tour.saved.cut : this.cut) === PLACES.room.cut; // not one the user chose there
     this.roomy = false;
@@ -1159,12 +1273,62 @@ class App {
     if (!frame && !this.onScreen) return; // scrolled out of the page around it
     // The sheet stays under the finger only if it need not wait for a drawing.
     if (!frame && this.options.held) { this.seen = null; return; }
+    // With nobody at it 60 drawings a second do, on a screen that can show 120 as well. One with 90 gets them all.
+    if (!frame && !this.awake && !this.options.isOpen && Math.abs(time - this.last) < 10.5) return;
     // After a pause (headset off, system menu) carry on without a jump.
     const passed = Math.max(0, (time - this.last) / 1000);
     const dt = Math.min(0.05, passed);
     this.pulling = Math.min(0.25, passed); // a focus pull keeps time with its square on a slow machine, too
     this.last = time;
     const session = frame && this.renderer.xr.getSession();
+    const target = this.renderer.getRenderTarget(); // in a session it is the headset's own
+    let whole = true;
+    try { this.advance(time, frame, passed, dt, session); } catch (e) { whole = this.mend(e, target); }
+    this.ring = 0;
+    try {
+      if (session || !this.doze(dt)) this.draw(!session && this.lensOn, dt);
+      if (dt) this.sounds(dt, !!session || this.riding);
+    } catch (e) { whole = this.mend(e, target); }
+    this.swept = 0;
+    if (whole) this.failed = 0; else this.recover(++this.failed);
+  }
+
+  failed = 0; // frames in a row in which something went wrong
+  faults = new Set(); // what has been reported
+
+  report(e) {
+    const what = String(e?.message ?? e);
+    if (this.faults.has(what)) return;
+    this.faults.add(what);
+    console.error(e);
+  }
+
+  /** One mistake must not stop the picture: an exception would end the loop, without a word. Put back what a drawing changes on its way. */
+  mend(e, target) {
+    this.report(e);
+    const { renderer, camera } = this;
+    renderer.setRenderTarget(target);
+    renderer.autoClear = true;
+    this.scene.background = this.roomy ? null : VOID;
+    camera.layers.set(0);
+    camera.layers.enable(OVERLAY);
+    return false;
+  }
+
+  /** It goes wrong again and again: leave what may be the reason, and in the end give up. */
+  recover(times) {
+    if (times === 3) {
+      for (const leave of [() => this.tour.end(), () => this.run.end(), () => this.inside.leave(true), () => this.ride?.end(), () => this.kiosk?.show()]) {
+        try { leave(); } catch (e) { this.report(e); }
+      }
+    }
+    if (times % 60) return;
+    this.fail('Something went wrong. Reload the page to continue.');
+    if (this.renderer.xr.isPresenting) this.exit(); else if (this.kiosk) this.startAgain();
+  }
+
+  /** Everything that moves, up to the moment of this frame. */
+  advance(time, frame, passed, dt, session) {
     if (session) {
       const space = this.renderer.xr.getReferenceSpace();
       const pose = space && frame.getViewerPose(space);
@@ -1175,7 +1339,9 @@ class App {
         if (this.pending) {
           if (this.tour.on) { this.tour.jump = true; this.tour.look(); } else this.place(this.pending);
           this.pending = null;
-          if (!this.ride?.on && !this.kiosk?.loose) this.togglePanel(true);
+          if (this.boarding) this.startRide();
+          this.boarding = false;
+          if (!this.ride?.on && !this.ride?.loose) this.togglePanel(true);
           if (this.arriving && !this.tour.on) this.showCurrent(ARRIVE); // from now, not from the press of the button
           this.arriving = false;
         }
@@ -1186,6 +1352,10 @@ class App {
         if (session.visibilityState === 'visible') this.input.update(dt, frame, space, session);
       }
       if (this.stats.tick(time, session, this.renderer, (this.bake.busy && !this.inside.on) || (this.run.on && this.run.todo.length > 0)) && this.panel.visible) this.panel.setFps(this.stats.fps);
+    } else if (this.riding) {
+      this.stepRoom(dt);
+      this.inside.immerse.step(this.ride.paused ? 0 : dt);
+      this.watch(time);
     } else if (this.orbit.enabled) {
       this.tour.step(dt);
       if (this.opening) this.stepOpening(dt);
@@ -1199,10 +1369,16 @@ class App {
       this.stepAxis(dt);
       this.settle();
       this.reach();
-      if (this.lensOn && !this.inside.on) this.plate.look(this.camera, this.orbit.getDistance(), dt); else this.plate.rested = 0;
+      if (!this.inside.on) this.plate.look(this.camera, this.orbit.getDistance(), dt); else this.plate.rested = 0;
       this.watch(time);
     }
-    if (!session || session.visibilityState === 'visible') this.kiosk?.step(passed, !!session);
+    // A headset that is taken off may go on asking for frames that nobody sees.
+    if (session && session.visibilityState !== 'visible') this.unseen += passed;
+    else {
+      if (this.kiosk) this.kiosk.step(passed + this.unseen, !!session); else this.ride?.alone(Math.min(0.25, passed + this.unseen)); // the captions keep time on a slow machine, too
+      this.unseen = 0;
+    }
+    if (this.ride?.on && this.ride.paused) dt = 0; // all of it stands still
     if (session) _v.copy(this.head).applyMatrix4(this.rig.matrixWorld); else _v.copy(this.camera.position);
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     light.uNear.value = Math.min(1, _v.length() / 16);
@@ -1219,10 +1395,6 @@ class App {
     if (run.on) this.bib.sparkle(run, !this.inside.on); else this.bib.update(this.shot?.t, this.colliding);
     this.soft.update(run, run.on && !this.inside.on && !calm.matches);
     if (this.inside.on) this.inside.update(dt);
-    this.ring = 0;
-    if (session || !this.doze(dt)) this.draw(!session && this.lensOn, dt);
-    if (dt) this.sounds(dt, !!session);
-    this.swept = 0;
   }
 
   /** Let the camera be heard: the motor in the lens for focus and zoom, the servo for a move of its own.
@@ -1248,12 +1420,13 @@ class App {
   doze(dt) {
     this.awake = Math.max(0, this.awake - dt);
     const { studio, labels, guide, orbit, camera, focus } = this;
-    const still = this.awake === 0 && this.plate.rested > 0.5 && !this.run.on && !this.tour.on && !this.opening && !this.glide
+    const still = this.awake === 0 && this.plate.rested > 0.5 && !this.run.on && !this.ride?.on && !this.tour.on && !this.opening && !this.glide
       && !(this.colliding && light.uFront.value < 1e8) && !this.beams.visible && !this.bib.visible && !this.soft.visible
-      && this.pull === 1 && !this.tap && !this.blind && $('focus').hidden && !guide.visible && !(guide.wait > 0)
+      && !guide.visible && !(guide.wait > 0)
       && (studio.clear === 0 || studio.clear === 1) && (labels.uniforms.uFade.value === 1 || !labels.visible)
-      && this.apart === (this.xy ? 1 : 0) && Math.abs(this.aperture - 1) < 0.002
-      && (!!this.subject || Math.abs(focus / camera.position.distanceTo(orbit.target) - 1) < 0.001);
+      && this.apart === (this.xy ? 1 : 0)
+      && (!this.lensOn || (this.pull === 1 && !this.tap && !this.blind && $('focus').hidden && Math.abs(this.aperture - 1) < 0.002
+        && (!!this.subject || Math.abs(focus / camera.position.distanceTo(orbit.target) - 1) < 0.001)));
     if (still !== this.dozing) {
       this.dozing = still;
       this.seen = null; // the time between two of these says nothing about how fast it draws
@@ -1325,7 +1498,7 @@ class App {
     } else if (this.subject) this.focus = want;
     else this.focus = this.focus && !calm.matches ? this.focus + (want - this.focus) * Math.min(1, dt * 1.6) : want;
     camera.layers.set(0);
-    this.aperture += ((this.tour.on && !this.subject ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
+    this.aperture += ((this.riding && this.inside.on ? 0.06 : (this.tour.on || this.riding) && !this.subject ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
     this.lens.render(renderer, scene, camera, this.focus, this.aperture * (1 - this.apart), this.inside.on || !this.last ? null : this.plate); // a drawing is sharp all over
     if (this.tap) this.focusOn(this.tap); else this.autofocus(dt);
     this.markAt();
@@ -1344,7 +1517,8 @@ class App {
   sizeLens() {
     const { width, height } = this.renderer.domElement;
     const { size, taps, share } = this.pace.now;
-    const at = [Math.round(width * size), Math.round(height * size)];
+    const k = Math.min(size, Math.sqrt(MOST / (width * height)));
+    const at = [Math.round(width * k), Math.round(height * k)];
     if (at.join() !== this.plate.size?.join()) { this.lens.setSize(...at); this.plate.setSize(...at); }
     this.lens.bokeh.uniforms.uTaps.value = taps;
     this.bib.share = share;
@@ -1373,7 +1547,7 @@ class App {
   watch(time) {
     const ms = time - (this.seen ?? time);
     this.seen = time;
-    if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.pace.now : null, this.dozing);
+    if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.plate.size[0] / this.renderer.domElement.width : null, this.dozing);
     const clear = this.lensOn && !this.moving.air ? 1 : 0; // it goes and comes in half a second
     if (this.studio.clear !== clear && ms > 0) this.studio.breathe(clear ? Math.min(1, this.studio.clear + ms / 500) : Math.max(0, this.studio.clear - ms / 500));
     if (!this.lensOn || this.steady || ms <= 0 || ms > 1000 || document.hidden || this.dozing) return;
@@ -1382,6 +1556,7 @@ class App {
     if (this.pace.tick(ms)) this.sizeLens();
   }
 
+  unseen = 0; // s of a session since anyone last saw a frame
   head = new Vector3(0, 1.6, 0); // in rig space
   headQuat = new Quaternion();
 
@@ -1389,6 +1564,7 @@ class App {
 
   /** Set the detector down at a scale and stand the user in front of it. */
   place(name) {
+    this.input.grabbing = -1; // a hand that holds the detector takes hold of it anew
     if (this.inside.immerse.on) { this.inside.immerse.place(); if (this.panel.visible) this.placePanel(); return; }
     if (this.roomy) name = 'table';
     this.setWorld(name);
@@ -1413,7 +1589,7 @@ class App {
   }
 
   setWorld(name) {
-    const { scale, under, world = [0, this.head.y - under, 0] } = PLACES[this.roomy ? 'room' : name];
+    const { scale, under, between: [low, high] = [-Infinity, Infinity], world = [0, Math.min(high, Math.max(low, this.head.y - under)), 0] } = PLACES[this.roomy ? 'room' : name];
     this.scaleName = name;
     this.moveWorld(new Matrix4().makeScale(scale, scale, scale).setPosition(...world));
   }
@@ -1470,7 +1646,8 @@ class App {
   spinning = 0;
   swept = 0; // rad/s, how fast the detector was turned in this frame
 
-  ride = null; // ride.js, in a kiosk that gives it
+  ride = null; // ride.js, once someone has asked for it
+  get riding() { return !!this.ride?.on && this.ride.flat; } // on the page
   roomy = false; // the user's own room is around the detector
   spots = {}; // where the user has put the menu, for each scenery: [to the left, m from the head, up]
 
@@ -1483,12 +1660,24 @@ class App {
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
     // For bare hands it is as large as before to the eye, but near enough to touch.
     const near = this.input.handy ? 0.55 : 1;
-    const [left, far, up, size] = this.spots[this.scenery] ?? [...((this.roomy && this.scenery === 'table' ? PLACES.room.menu : null) ?? [{ tour: 0.74, inside: 1.08 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22]).map((v, i) => (i ? near * v : v)), near];
+    const [left, far, up, size = 1] = this.spots[this.scenery] ?? [...this.usual(head).map((v, i) => (i ? near * v : v)), near];
     const yaw = this.rig.rotation.y + this.headYaw() + left;
     this.panel.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
     this.panel.scale.setScalar(size);
     this.panel.lookAt(head);
     this.panel.updateMatrixWorld();
+  }
+
+  /** Where the menu comes if nobody has moved it. */
+  usual(head) { return (this.roomy && this.scenery === 'table' ? PLACES.room.menu : null) ?? [{ tour: 0.74, inside: 1.08 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22]; }
+
+  /** Whether the user has walked or turned away from the menu, so that it is hard to see. */
+  get leftBehind() {
+    const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
+    const { x, z } = _w.copy(this.panel.position).sub(head);
+    const off = Math.atan2(-x, -z) - this.rig.rotation.y - this.headYaw();
+    // In some places it comes farther to the side than that by itself.
+    return Math.hypot(x, z) > BEHIND[0] || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > Math.max(BEHIND[1], this.usual(head)[0] + 0.17);
   }
 
   /** The histogram beside the detector, on the other side than the menu, facing the user. */
@@ -1551,7 +1740,10 @@ class App {
   get eventName() { return this.events[this.eventIndex]?.name ?? ''; }
 
   togglePanel(on = !this.panel.visible) {
-    if (on && !this.panel.visible) { this.panel.visible = true; this.placePanel(); } else if (!on) this.panel.visible = false;
+    const was = this.panel.visible;
+    this.panel.visible = on;
+    if (on && was && this.leftBehind) delete this.spots[this.scenery]; else if (!on || was) return;
+    this.placePanel();
   }
 
   stepEvent(d) {
@@ -1582,6 +1774,7 @@ class App {
 
   /** The moment of the collision, heard and felt. */
   collide() {
+    if (this.ride?.quick) return;
     if (this.music.playing) this.music.foley?.thud();
     if (this.music.knocks && !embedded) knock(this.renderer.xr.getSession());
   }
@@ -1713,7 +1906,7 @@ if (!embedded && 'serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register(`${BASE}vr/sw.js`).then(saveOffline).catch((e) => console.warn('offline copy unavailable', e));
 }
 
-/** Keep exactly the files this visit used, so the next one works offline. */
+/** Keep exactly the files this visit used, so the next one works offline: all of one version. */
 async function saveOffline() {
   await navigator.serviceWorker.ready;
   while (!document.body.dataset.ready) {
@@ -1721,11 +1914,23 @@ async function saveOffline() {
     await new Promise((r) => setTimeout(r, 200));
   }
   await app.gear; // the controllers of a headset
-  const used = new Set([location.href.split(/[?#]/)[0], ...performance.getEntriesByType('resource').map((e) => e.name)]
-    .filter((u) => u.startsWith(location.origin) && !u.endsWith('/sw.js')));
+  const page = location.href.split(/[?#]/)[0];
+  const used = new Set(performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith(location.origin) && !u.endsWith('/sw.js')));
   const cache = await caches.open('maia-vr-1'); // the name in sw.js
   const have = new Set((await cache.keys()).map((r) => r.url));
-  await cache.addAll([...used].filter((u) => !have.has(u)));
-  for (const u of have) if (!used.has(u)) await cache.delete(u);
+  const lasting = (u) => /\/assets\/|\/detector\.bin\?v=|\.woff2$/.test(u); // also in sw.js
+  const load = async (u) => {
+    const r = await fetch(u); // mostly from the browser's own cache
+    if (!r.ok) throw new Error(`${u}: HTTP ${r.status}`);
+    return r;
+  };
+  const html = await load(page);
+  // A new version may have come out since this page was opened. The next visit saves that.
+  if (!(await html.clone().text()).match(/assets\/[\w-]+\.\w+/g).every((a) => used.has(new URL(`../${a}`, page).href))) return;
+  const files = await Promise.all([...used].filter((u) => !(have.has(u) && lasting(u))).sort((a, b) => lasting(b) - lasting(a)).map(async (u) => [u, await load(u)]));
+  // All of it is here. First what is new, then what takes the place of something, and the page itself last.
+  for (const [u, r] of files) await cache.put(u, r);
+  await cache.put(page, html);
+  for (const u of have) if (u !== page && !used.has(u)) await cache.delete(u);
   document.body.dataset.offline = 'true';
 }

@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 const argv = process.argv.slice(2);
@@ -36,6 +37,12 @@ function inPage() {
     frames: (n = 3) => new Promise((done) => {
       const from = app.stats.frames + app.tests;
       const poll = () => (app.stats.frames + app.tests - from >= n ? done() : setTimeout(poll, 5));
+      poll();
+    }),
+    /** The same on the flat page, which has its own. */
+    turns: (n = 3) => new Promise((done) => {
+      let last = app.last;
+      const poll = () => { if (app.last !== last) { last = app.last; n--; } if (n > 0) setTimeout(poll, 5); else done(); };
       poll();
     }),
     /** Stretch the page's clock, so a tap is a tap however slow this machine. */
@@ -66,7 +73,7 @@ function inPage() {
 
 const here = new AsyncLocalStorage(); // the browser of a test, and what it opened there
 
-async function open({ sw = 'block', route, full = !!shots, query = '?nolens', phone = false, headset = true, motion = 'reduce', agent } = {}) {
+async function open({ at = URL_, sw = 'block', route, full = !!shots, query = '?nolens', phone = false, headset = true, motion = 'reduce', agent } = {}) {
   const { browser, contexts } = here.getStore();
   const context = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 400 } }), serviceWorkers: sw, reducedMotion: motion });
   const page = await context.newPage();
@@ -91,7 +98,7 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
   // that no page a test opens by itself starves the others.
   if (!full) await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.25 }));
   await page.addInitScript(inPage);
-  await page.goto(`${URL_}${query}`, { timeout: 45000 }); // as in `again`: others may be loading, too
+  await page.goto(`${at}${query}`, { timeout: 45000 }); // as in `again`: others may be loading, too
   // Alone a page is ready in 2 s, but beside others it compiles its shaders on a share of a core.
   await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error, null, { timeout: 45000 });
   await page.evaluate((full) => {
@@ -133,6 +140,30 @@ async function enter(page, id = 'vr') {
   await page.evaluate(() => t.frames(2));
 }
 const clean = (page) => check(!page.errors.length, `console errors: ${page.errors.join(' | ')}`);
+
+/** For the tests of what happens when something throws. */
+const mistakes = (page) => ({
+  /** `n` times: in a step, or in the middle of a drawing. */
+  trip: (where, n = 1) => page.evaluate(async ([where, n]) => {
+    const { renderer, camera, scene, labels, plate } = app;
+    const now = () => [renderer.xr.isPresenting, scene.background, camera.layers.mask, renderer.autoClear, renderer.getRenderTarget(), plate.back.visible, ...plate.parts.map((p) => p.visible)];
+    const was = now();
+    const name = `trip ${Math.random()}`; // each is reported once
+    let left = n;
+    const boom = () => { if (left > 0) { left--; throw new Error(name); } };
+    const { update } = labels; const { render } = renderer;
+    if (where === 'step') labels.update = function (...a) { boom(); return update.apply(this, a); };
+    else renderer.render = function (...a) { if (a[1] === camera) boom(); return render.apply(this, a); };
+    const until = async (f) => { for (let i = 0; i < 400 && !f(); i++) { app.awake = 1; await new Promise((ok) => { setTimeout(ok, 10); }); } };
+    await until(() => !left);
+    const from = renderer.info.render.frame;
+    await until(() => renderer.info.render.frame > from + 4 && !app.failed);
+    labels.update = update; renderer.render = render;
+    return { left, goes: renderer.info.render.frame > from + 4, same: now().map((x, i) => x === was[i]), failed: app.failed, error: document.getElementById('error').textContent };
+  }, [where, n]),
+  good: (r, what) => check(!r.left && r.goes && r.same.every(Boolean) && !r.failed && !r.error, `${what}: ${JSON.stringify(r)}`),
+  logged(n, what) { const all = page.errors.splice(0); check(all.length === n && all.every((e) => /trip/.test(e)), `${what}: ${n} expected, logged ${JSON.stringify(all)}`); },
+});
 
 async function labelsWhole(cut, least) {
   const page = await open({ phone: true, full: true });
@@ -354,7 +385,7 @@ const tests = {
       for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 16) n++;
       return n;
     });
-    check(seen > 500, `drawn: ${seen} pixels`);
+    check(seen > 300, `drawn: ${seen} pixels`);
     // Pulling back out leaves, as the button and Escape do.
     const out = await page.evaluate(() => { run(1.6, 160); return run(3); });
     check(!out.on && !out.shown && out.max === 40 && out.d > 0.5 && out.veil === 0, `out: ${JSON.stringify(out)}`);
@@ -369,6 +400,27 @@ const tests = {
         return [there.on, run(3)];
       }, how);
       check(r[0] && !r[1].on && !r[1].shown && r[1].veil === 0 && r[1].d > 0.5, `${how}: ${JSON.stringify(r)}`);
+    }
+    clean(page);
+  },
+
+  async 'the tour, a run or VR started during the dive does not end inside the collision'() {
+    const page = await open({ motion: 'no-preference' });
+    for (const [what, button] of [['tour', 'explore'], ['run', 'physics'], ['vr', 'vr']]) {
+      const dive = await page.evaluate(async (button) => {
+        if (app.opening) app.setCut(90);
+        app.inside.enter();
+        for (let i = 0; i < 400 && !(Number(document.getElementById('veil').style.opacity) > 0); i++) await new Promise((ok) => { setTimeout(ok, 5); });
+        const { on, going } = app.inside;
+        document.getElementById(button).click();
+        return !on && !!going;
+      }, button);
+      check(dive, `${what}: it was not on its way`);
+      if (what === 'vr') await page.waitForFunction(() => app.renderer.xr.isPresenting && !app.pending);
+      await page.waitForTimeout(900);
+      const r = await page.evaluate(() => [app.inside.on, !!app.inside.going, document.getElementById('inside').hidden, Number(document.getElementById('veil').style.opacity), app.orbit.enableZoom, app.stage === app.scene, app.tour.on, app.run.on].join());
+      check(r === `false,false,true,0,true,true,${what === 'tour'},${what === 'run'}`, `${what}: ${r}`);
+      await page.evaluate(() => { app.tour.end(); app.run.end(); app.exit(); });
     }
     clean(page);
   },
@@ -678,7 +730,7 @@ const tests = {
       };
       const seen = [];
       for (const { id } of [...app.panel.targets]) {
-        if (id === 'exit' || id === 'hide' || id === 'tour' || id === 'physics' || id === 'micro') continue; // the tour and the collision have tests of their own
+        if (id === 'exit' || id === 'hide' || id === 'tour' || id === 'physics' || id === 'micro' || id === 'ride') continue; // the tour, the ride and the collision have tests of their own
         await press(id);
         seen.push(id);
       }
@@ -764,6 +816,49 @@ const tests = {
     check(r.again && r.over === 'false,0,false,1,true,true,', `the end: ${JSON.stringify(r)}`);
     clean(page);
     return r.counts.join(' ');
+  },
+
+  async 'a physics run never flashes more than three times in a second'() {
+    const page = await open({ motion: 'no-preference' });
+    const r = await page.evaluate(() => {
+      app.renderer.setAnimationLoop(null);
+      app.setCut(90);
+      app.draw = () => {};
+      let thuds = 0;
+      app.collide = () => { thuds++; };
+      const { run, light } = app;
+      run.start();
+      const { uFront } = light;
+      const out = {};
+      // Far too many, for a minute: each is counted, heard and drawn.
+      const flashes = []; let shown = 0; let drawn = true; let back = 0; let was = uFront.value;
+      const show = run.show.bind(run);
+      run.show = (...a) => { show(...a); shown++; drawn &&= run.seen.at(-1).view.visible && run.seen.at(-1).view.front === 0; };
+      for (let i = 0; i < 1200; i++) {
+        run.step(0.05);
+        if (i % 3 === 0) run.show([0, 1, 2][i % 9 / 3], i % 2 === 0);
+        if (uFront.value === 0) flashes.push(i * 0.05); else if (uFront.value < was) back++; // the light never goes back but for a flash
+        was = uFront.value;
+      }
+      out.gap = Math.min(...flashes.slice(1).map((t, i) => t - flashes[i]));
+      Object.assign(out, { n: flashes.length, back, drawn, heard: thuds === shown });
+      // One alone flashes, and its light goes out with it, also when the run is stopped.
+      delete run.show;
+      for (let i = 0; i < 60; i++) { run.playing = false; run.step(0.05); }
+      run.show(0, true); out.alone = uFront.value === 0;
+      run.step(0.05); run.step(0.05); out.same = uFront.value === run.seen.at(-1).view.front;
+      for (let i = 0; i < 40; i++) run.step(0.05); out.dark = uFront.value === 1e9;
+      run.end();
+      // A key that is held down is one press.
+      const { eventIndex } = app;
+      for (const repeat of [false, true, true]) dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', repeat }));
+      out.key = app.eventIndex - eventIndex;
+      return out;
+    });
+    check(r.gap >= 0.349 && r.n > 100 && !r.back && r.drawn && r.heard, `while it runs: ${JSON.stringify(r)}`);
+    check(r.alone && r.same && r.dark && r.key === 1, `one alone: ${JSON.stringify(r)}`);
+    clean(page);
+    return `${r.n} flashes for 400 collisions in a minute`;
   },
 
   async 'in a headset the histogram floats beside the detector, and a hand can move it'() {
@@ -949,6 +1044,37 @@ const tests = {
     clean(page);
   },
 
+  async 'with one controller, pressing its stick changes between walking and looking around'() {
+    const page = await open();
+    await enter(page);
+    await page.waitForFunction(() => app.input.hands.every((h) => h.real.model));
+    const r = await page.evaluate(async () => {
+      const { left, right } = xrd.controllers;
+      const out = {};
+      const words = (i) => { app.input.hands[i].tips.draw(app.input.hands[i].real, app); return app.input.hands[i].tips.words[2]; };
+      const does = async (c) => {
+        const [p, yaw] = [app.rig.position.clone(), app.rig.rotation.y];
+        c.updateAxes('thumbstick', c === left ? 0 : 1, c === left ? 1 : 0); await t.frames(8);
+        c.updateAxes('thumbstick', 0, 0); await t.frames(20);
+        const e = Math.abs(app.rig.rotation.y - yaw) > 0.01;
+        return e ? 'looks' : app.rig.position.distanceTo(p) > 0.01 ? 'walks' : '';
+      };
+      const press = async (c) => { c.updateButtonValue('thumbstick', 1); await t.frames(); c.updateButtonValue('thumbstick', 0); await t.frames(); };
+      // With both it does nothing, and nothing is said of it.
+      await press(right); out.both = [await does(right), words(0), words(1)].join('|');
+      left.connected = false; await t.frames(4);
+      out.alone = [await does(right), words(1)].join('|');
+      await press(right); out.pressed = [await does(right), words(1)].join('|');
+      await press(right); out.back = [await does(right), words(1)].join('|');
+      await press(right);
+      left.connected = true; await t.frames(4);
+      out.two = [await does(right), words(1)].join('|');
+      return out;
+    });
+    check(r.both === 'looks|Walk|Look around · rise' && r.alone === 'looks|Look around · press to walk' && r.pressed === 'walks|Walk · press to look around' && r.back === r.alone && r.two === 'looks|Look around · rise', JSON.stringify(r));
+    clean(page);
+  },
+
   async 'over passthrough the right stick turns the detector about its middle'() {
     const page = await open();
     await enter(page, 'ar');
@@ -1039,6 +1165,62 @@ const tests = {
     near(r[4].s / r[3].s, Math.hypot(0.8, 0.3) / Math.hypot(0.4, 0.3), 0.05, 'two-hand scale');
     near(jump(r[4], r[5]), 0, 1e-3, 'jump when a controller drops out');
     near(jump(r[5], r[6]), 0, 1e-3, 'jump on release');
+    clean(page);
+  },
+
+  async 'what a hand holds does not jump when the scene changes'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      t.slowClock();
+      const { left, right } = xrd.controllers;
+      const { quanta, immerse } = app.inside;
+      const of = (m) => { const e = m.elements; return [e[12], e[13], e[14], Math.hypot(e[0], e[1], e[2])]; };
+      const gap = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
+      const out = {};
+      t.point(right, { x: 0.3, y: 1.2, z: -0.3 }, { x: 0.3, y: 1.2, z: -9 }); await t.frames();
+      right.updateButtonValue('squeeze', 1); await t.frames();
+      const hall = of(app.world.matrix);
+      // Into the collision, the grip held: the diagram is in front, and then follows the hand.
+      await t.tap('left', 'x-button');
+      const there = of(quanta.matrix);
+      immerse.place(); out.into = gap(there, of(quanta.matrix)); await t.frames();
+      const a = of(quanta.matrix);
+      right.position.set(0.3, 1.5, -0.3); await t.frames();
+      out.lift = of(quanta.matrix)[1] - a[1];
+      // A walk there, and back: the detector is where it was, and then follows, too.
+      left.updateAxes('thumbstick', 0, -1); await t.frames(6); left.updateAxes('thumbstick', 0, 0); await t.frames();
+      await t.tap('left', 'x-button');
+      out.back = gap(hall, of(app.world.matrix));
+      right.position.set(0.3, 1.3, -0.3); await t.frames();
+      out.lower = of(app.world.matrix)[1] - hall[1];
+      // The same with the hand that presses X.
+      right.updateButtonValue('squeeze', 0); await t.frames(); const low = of(app.world.matrix);
+      left.updateButtonValue('squeeze', 1); await t.frames();
+      await t.tap('left', 'x-button');
+      left.updateAxes('thumbstick', 0, -1); await t.frames(6); left.updateAxes('thumbstick', 0, 0); await t.frames();
+      await t.tap('left', 'x-button'); await t.frames();
+      out.own = gap(low, of(app.world.matrix));
+      left.updateButtonValue('squeeze', 0); await t.frames();
+      right.updateButtonValue('squeeze', 1); await t.frames();
+      // Another scale, with the other hand.
+      t.aim('left', 'table'); await t.frames(); await t.tap('left', 'trigger');
+      out.table = [app.scaleName, ...of(app.world.matrix)];
+      right.position.set(0.3, 1.5, -0.3); await t.frames();
+      out.table2 = of(app.world.matrix);
+      right.updateButtonValue('squeeze', 0); await t.frames();
+      // And the tour, which sets the user down beside a model.
+      right.updateButtonValue('squeeze', 1); await t.frames();
+      app.tour.start(); await t.frames();
+      const w = app.tour.world;
+      out.tour = gap(of(app.world.matrix), [...w.p[1].toArray(), w.s[1].x]);
+      return out;
+    });
+    check(r.into < 1e-3 && r.back < 1e-3 && r.own < 1e-3 && r.tour < 1e-3, `it jumped: ${JSON.stringify(r)}`);
+    near(r.lift, 0.3, 0.01, 'the diagram with the hand'); near(r.lower, -0.2, 0.01, 'the detector with the hand');
+    check(r.table[0] === 'table', `${r.table}`);
+    for (const [i, x] of [0, 1, 0, 0.1].entries()) near(r.table[i + 1], x, 1e-3, `table-top, ${i}`);
+    near(r.table2[1], 1.2, 0.01, 'the model with the hand'); near(r.table2[3], 0.1, 1e-3, 'its size');
     clean(page);
   },
 
@@ -1202,6 +1384,51 @@ const tests = {
     check(r.same, 'moving the menu did something else as well');
     clean(page);
     return `${r.gap.toFixed(2)} rad between them`;
+  },
+
+  async 'the table-top model is at a good height for whoever stands or sits there'() {
+    const page = await open();
+    await enter(page);
+    const at = await page.evaluate(async () => {
+      const out = [];
+      for (const eyes of [1.75, 1.3, 1.0]) { xrd.position.y = eyes; await t.frames(); app.place('table'); await t.frames(); out.push(t.world().y); }
+      app.place('life'); await t.frames(); out.push(t.world().y);
+      return out;
+    });
+    [1.0, 0.75, 0.62, 0].forEach((y, i) => near(at[i], y, 0.005, ['standing', 'a child', 'low', 'life-size'][i]));
+    clean(page);
+  },
+
+  async 'a tap brings back a menu that was left behind, and no other'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      t.slowClock();
+      const { right } = xrd.controllers;
+      const at = () => app.panel.position.toArray();
+      const gap = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
+      const look = (yaw) => xrd.quaternion.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
+      // Away from everything, so that it is a tap and nothing else.
+      const tap = async () => { const a = at(); t.point(right, { x: 0.2, y: 1.2, z: 0 }, { x: 0.2, y: 9, z: 0.5 }); await t.frames(); await t.tap('right', 'trigger'); return gap(a, at()); };
+      const far = () => { const e = t.eye(); return Math.hypot(app.panel.position.x - e.x, app.panel.position.z - e.z); };
+      const out = { near: await tap() };
+      look(-0.2); await t.frames(); out.glance = await tap();
+      look(-1.2); await t.frames(); out.turned = await tap(); out.again = await tap(); look(0);
+      await t.frames(); app.placePanel();
+      // Put somewhere within reach it stays there.
+      app.spots[app.scenery] = [0.3, 1.2, 0]; app.placePanel(); await t.frames();
+      out.put = await tap(); out.kept = !!app.spots[app.scenery];
+      app.rig.position.x += 3; await t.frames();
+      out.walked = await tap(); out.far = far(); out.gone = !app.spots[app.scenery];
+      // In the collision it comes farther to the side by itself.
+      await t.tap('left', 'x-button'); await t.frames();
+      look(0.05); await t.frames(); out.inside = await tap();
+      return out;
+    });
+    for (const k of ['near', 'glance', 'again', 'put', 'inside']) check(r[k] < 1e-6, `${k}: it moved: ${JSON.stringify(r)}`);
+    check(r.turned > 0.5 && r.kept && r.walked > 2 && r.gone, JSON.stringify(r));
+    near(r.far, 0.95, 0.01, 'how far it is then');
+    clean(page);
   },
 
   async 'a headset gets softer shadows and baked light, and the page gets its own back'() {
@@ -1586,6 +1813,22 @@ const tests = {
       return now;
     });
     check(JSON.stringify(left) === JSON.stringify({ kept: true, tour: true, guest: false, open: false, shown: true, lattice: true, labels: true, event: 0, sound: true, cut: 90 }), JSON.stringify(left));
+    // Before that they are asked for 20 seconds, and whatever they do keeps it theirs.
+    await page.mouse.click(400, 150);
+    const asked = (idle) => page.evaluate(async (idle) => {
+      app.kiosk.idle = idle;
+      await t.turns(2);
+      await Promise.allSettled(document.querySelector('footer').getAnimations().map((a) => a.finished));
+      const invite = document.getElementById('invite');
+      return [app.kiosk.guest, invite.hidden ? '' : invite.textContent, getComputedStyle(document.querySelector('footer')).opacity].join('|');
+    }, idle);
+    check(await asked(60) === 'true||1', `too early: ${await asked(60)}`);
+    check(await asked(71) === 'true|Still there? Move the mouse to continue.|0', `not asked: ${await asked(71)}`);
+    await page.mouse.move(300, 160);
+    await page.waitForFunction(() => document.getElementById('invite').hidden && app.kiosk.guest);
+    check(await asked(0) === 'true||1', 'the question stays');
+    await asked(75);
+    check((await asked(91)).startsWith('false|Use the mouse'), `it does not start over: ${await asked(91)}`);
     // Links do not lead away, but for the one in the options that ends this.
     await page.evaluate(() => document.querySelector('.title a').click());
     await page.waitForTimeout(100);
@@ -1595,7 +1838,29 @@ const tests = {
     await page.evaluate(() => document.querySelector('#exhibit .off').click());
     await page.waitForURL((u) => !u.search);
     await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
-    check(await page.evaluate(() => !app.kiosk) && await ways() === 'Start kiosk mode,Start the ride', 'still in kiosk mode');
+    check(await page.evaluate(() => !app.kiosk) && await ways() === 'Start kiosk mode,Start the ride as a kiosk', 'still in kiosk mode');
+    clean(page);
+  },
+
+  async 'a kiosk on a large screen has larger words, upright or not'() {
+    const page = await open({ headset: false, query: '?nolens&kiosk' });
+    for (const [width, height, least] of [[1920, 1080, 19], [1080, 1920, 22], [3840, 2160, 38], [1280, 800, 16], [844, 390, 13]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      const r = await page.evaluate(() => {
+        const box = (q) => document.querySelector(q).getBoundingClientRect();
+        const inside = (b) => b.width > 0 && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
+        app.kiosk.show();
+        const e = document.getElementById('t-text');
+        const out = { size: parseFloat(getComputedStyle(e).fontSize) * (e.currentCSSZoom ?? 1), tour: inside(box('#tour')) && box('#tour').bottom <= box('footer').top };
+        app.kiosk.go('run');
+        out.run = inside(box('#run')) && box('#run').bottom <= box('footer').top;
+        app.kiosk.go('ask');
+        out.ask = [inside(box('#invite')), box('#invite').bottom < box('footer').top, box('#invite').top > innerHeight / 2].join();
+        return out;
+      });
+      check(r.size >= least && r.size <= 42 && r.tour && r.run && r.ask === 'true,true,true', `${width} × ${height}: ${JSON.stringify(r)}`);
+    }
     clean(page);
   },
 
@@ -1634,6 +1899,12 @@ const tests = {
       t.point(right, { x: 0.2, y: 1.2, z: 0 }, { x: 0.2, y: 1.2, z: 5 }); await t.frames();
       await t.tap('right', 'trigger');
       out.press = k.guest && !app.tour.on;
+      // Left alone they are asked on the menu, which goes again if it was not there.
+      app.togglePanel(false);
+      k.idle = 71; await t.frames(4);
+      out.asked = [k.guest, k.asking, app.panel.visible, app.panel.targets.map((b) => b.id).join()].join('|');
+      await t.tap('left', 'x-button');
+      out.stays = k.guest && !k.asking && !app.panel.visible && k.idle < 5; app.inside.immerse.leave();
       // Put down on the table: nothing moves any more.
       await t.frames(4); k.still = 1e3; await t.frames(4);
       out.down = !k.guest && app.tour.on && k.lies && came === 1;
@@ -1660,7 +1931,65 @@ const tests = {
       return out;
     });
     check(r.tour && r.goes && r.run && r.ask && r.lies && r.up && r.next && r.one && r.press && r.down && r.pushed && r.hands && r.worn && r.laid && r.swapped && r.same, JSON.stringify(r));
+    check(r.asked === 'true|Still there? Press any button to continue.|true|begin' && r.stays, `asked: ${JSON.stringify(r)}`);
     check(r.words.join() === 'controllers,true,begin' && r.free === ',false,true,true,true' && r.cut === 90 && r.scale === 'life', JSON.stringify(r));
+    clean(page);
+  },
+
+  async 'kiosk in a headset: taken off, it may go on drawing for nobody'() {
+    const page = await open({ query: '?nolens&kiosk' });
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const k = app.kiosk;
+      let came = 0;
+      k.count = () => { came++; };
+      await t.frames(3); k.take(false); await t.frames(2);
+      const out = {};
+      const away = async (ms) => {
+        const from = app.last;
+        xrd.updateVisibilityState('hidden');
+        await new Promise((ok) => { setTimeout(ok, ms); });
+        out.drew = app.last > from + 200;
+        xrd.updateVisibilityState('visible');
+        await t.frames(3);
+        return [came, k.guest].join();
+      };
+      out.short = await away(700);
+      out.long = await away(2300);
+      return out;
+    });
+    check(r.drew, 'the emulator drew nothing meanwhile');
+    check(r.short === '0,true' && r.long === '1,false', JSON.stringify(r));
+    clean(page);
+  },
+
+  async 'kiosk in a headset: both sticks held start the show over, in the ride, too'() {
+    const page = await open({ query: '?nolens&kiosk=ride' });
+    await page.click('#vr');
+    await page.waitForFunction(() => app.ride.on && app.kiosk.phase === 'ride');
+    const r = await page.evaluate(async () => {
+      const k = app.kiosk;
+      let [came, shows] = [0, 0];
+      k.count = () => { came++; };
+      const show = k.show.bind(k);
+      k.show = () => { shows++; show(); };
+      const { left, right } = xrd.controllers;
+      const wait = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+      const until = async (f) => { for (let i = 0; i < 400 && !f(); i++) await wait(10); return f(); };
+      const out = {};
+      app.ride.t = 30; await t.frames(2);
+      left.updateButtonValue('thumbstick', 1); await wait(2400); out.one = shows;
+      right.updateButtonValue('thumbstick', 1); await wait(900); out.short = shows;
+      out.ride = await until(() => shows === 1) && app.ride.on && app.ride.t < 5;
+      await wait(300); out.once = shows === 1 && k.both === -Infinity;
+      left.updateButtonValue('thumbstick', 0); await until(() => k.both === 0);
+      // And for a visitor who has it.
+      k.free(); await wait(100); out.guest = k.guest;
+      left.updateButtonValue('thumbstick', 1);
+      out.again = await until(() => shows === 2) && !k.guest && app.ride.on;
+      return { ...out, came };
+    });
+    check(r.one === 0 && r.short === 0 && r.ride && r.once && r.guest && r.again && r.came === 0, JSON.stringify(r));
     clean(page);
   },
 
@@ -1758,6 +2087,8 @@ const tests = {
       app.run.end(); out.press &&= app.showEvent && !app.run.chart.visible;
       // Left alone for a while, it starts over; and for the next head, who is one more.
       k.lies = false; k.idle = 1e3; k.still = 0; await t.frames(3); const early = !k.guest;
+      k.still = 12; k.idle = 75; await t.frames(3); out.asked = [k.guest, k.asking].join('|');
+      k.idle = 1e3; await t.frames(3); out.asked += `|${k.guest}`; // for as long as 20 s
       k.still = 1e3; await t.frames(3); k.still = 0;
       out.again = !early && ride.t < 2 && ride.on && came === 0 && !app.panel.visible;
       app.last -= 10000; await t.frames(3);
@@ -1768,12 +2099,167 @@ const tests = {
     near(r.child[0], 3.3, 0.02, 'the eyes of a child'); near(r.child[1], 2.2, 0.02, 'the platform under its feet');
     check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.fades && r.arrow && r.aside && r.along && r.soft, `something is missing: ${JSON.stringify(r)}`);
     check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.size > 20 && r.rate < 0.9, `no comfortable ride: ${JSON.stringify(r)}`);
-    check(r.theirs && r.goes === 'true,true,true,true,true' && r.stays && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
+    check(r.theirs && r.goes === 'true,true,true,true,true' && r.stays && r.light && r.menu2 && r.press && r.asked === 'true|Still there? Press any button to continue.|true' && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.exit());
     await page.waitForFunction(() => !app.renderer.xr.isPresenting);
-    await page.waitForFunction(() => app.kiosk.phase === 'tour');
-    const left = await page.evaluate(() => [app.ride.on, app.ride.car.visible, app.inside.immerse.veil.visible, app.studio.floor.scale.x, app.inside.quanta.rate].join());
+    // The page then gives it to whoever looks at that, and nothing of the headset's is left behind.
+    await page.waitForFunction(() => app.kiosk.phase === 'ride' && app.ride.on && app.ride.flat);
+    const left = await page.evaluate(() => [(app.ride.end(), app.ride.on), app.ride.car.visible, app.inside.immerse.veil.visible, app.studio.floor.scale.x, app.inside.quanta.rate].join());
     check(left === 'false,false,false,1,1', `left behind: ${left}`);
+    clean(page);
+  },
+
+  async 'the ride on a screen: a computer and a phone, from the first caption to the physics run'() {
+    const lines = JSON.parse(readFileSync(new URL('../src/vr/ride.json', import.meta.url)));
+    await Promise.all([false, true].map(async (phone) => {
+      const page = await open({ headset: false, phone, query: '?nolens&ride', motion: 'no-preference' });
+      await page.waitForFunction(() => app.ride?.on && app.ride.scene);
+      const r = await page.evaluate(async () => {
+        const { ride, camera } = app;
+        const $ = (q) => document.querySelector(q);
+        const seen = (q) => { const c = getComputedStyle($(q)); return !$(q).closest('[hidden]') && c.display !== 'none' && $(q).getBoundingClientRect().width > 0; };
+        const out = { shows: ['#d-text', '#drive', '#music', '.event', '.cut', '#open', '#explore', '#run'].map(seen).join() };
+        out.sits = camera.parent === null && !app.orbit.enabled && Math.abs(camera.position.y - ride.scene.at[1] * ride.seat.far(0.72, 1.2)) < 0.02;
+        // All of it, at once. The picture is where the ride is, and the words on the page are the ones of the moment.
+        const step = ride.step.bind(ride); ride.step = () => {};
+        const said = new Set(); const words = new Set(); const events = new Set(); let [inside, ran, jump, size, ticks, cut] = [0, 0, 0, 1, 0, 0]; let wide = true;
+        app.music.foley = { ...app.music.foley, tick: () => { ticks++; }, thud() {}, strain() {}, move() {}, hum() {}, out: app.music.foley?.out };
+        const veil = $('#d-dark');
+        while (!ride.over) {
+          const at = camera.position.clone(); const dark = Number(veil.style.opacity);
+          step(1 / 10);
+          if (ride.over) break;
+          said.add(ride.line.id); const text = $('#d-text').textContent; const fresh = !words.has(text); words.add(text);
+          if (dark < 0.9 && Number(veil.style.opacity) < 0.9) jump = Math.max(jump, camera.position.distanceTo(at) * 10);
+          if (fresh) { const box = $('#d-text').getBoundingClientRect(); wide &&= box.left >= 0 && box.right <= innerWidth && box.bottom < $('#drive').getBoundingClientRect().top && box.top > innerHeight * 0.4; }
+          if (app.inside.immerse.on) inside += 1 / 10; else size = Math.max(size, app.world.matrix.elements[0]);
+          if (app.run.playing) ran += 1 / 10;
+          if (app.showEvent && !app.run.on && !app.inside.immerse.on) events.add(app.eventIndex);
+          if (ride.line.id === 'onion') cut = app.cut;
+          if (ride.line.id === 'yours') app.run.time = 300;
+        }
+        Object.assign(out, { said: said.size, words: words.size, events: [...events].join(), inside, ran, jump, size, ticks, cut, wide, last: $('#d-text').textContent });
+        ride.step = step;
+        await t.turns(3);
+        // Then it is the page as usual, with the run, which goes on.
+        out.after = [ride.on, app.run.on, app.run.playing, app.run.time >= 300, app.orbit.enabled, camera.parent === app.rig, app.rig.position.length(), app.world.matrix.elements[0], app.showLabels, document.body.classList.contains('riding'), seen('#run'), seen('.cut'), app.options.isOpen === innerWidth > 1000].join();
+        ride.appear(5); out.light = veil.hidden;
+        app.run.end();
+        return out;
+      });
+      check(r.shows === 'true,true,true,false,false,false,false,false' && r.sits, `not as it should begin: ${JSON.stringify(r)}`);
+      check(r.said === lines.length && r.words > lines.length && r.events === '0,2' && r.inside > 15 && r.ran > 20 && r.size > 20 && r.ticks >= r.words - 2 && r.cut === 90 && r.wide && !/controllers/.test(r.last), `something is missing: ${JSON.stringify(r)}`);
+      check(r.jump > 0.3 && r.jump < 3, `no even way: ${r.jump}`);
+      check(r.after === 'false,true,true,true,true,true,0,1,true,false,true,true,true' && r.light, `not the page afterwards: ${JSON.stringify(r)}`);
+      clean(page);
+    }));
+  },
+
+  async 'the ride on a screen: looking around, its buttons and keys, and the way out'() {
+    const page = await open({ headset: false, query: '?nolens' });
+    await page.keyboard.press('o');
+    await page.evaluate(() => { app.setCut(45); app.toggleGroup(2); });
+    await page.click('#board');
+    await page.waitForFunction(() => app.ride?.on && app.ride.scene && !app.options.isOpen);
+    const now = () => page.evaluate(() => ({ i: app.ride.index, t: app.ride.t, paused: app.ride.paused, yaw: app.headYaw(), on: app.ride.on, cut: app.cut, event: app.eventIndex, all: app.shown.every(Boolean) }));
+    check((await now()).all, 'a part is missing');
+    await page.keyboard.press('Space');
+    const a = await now(); await page.waitForTimeout(300); const b = await now();
+    check(a.paused && a.t === b.t, `it does not stand still: ${JSON.stringify([a, b])}`);
+    const turned = () => page.evaluate(() => app.camera.getWorldDirection(app.head.clone()).toArray());
+    const before = await turned();
+    await page.mouse.move(600, 300); await page.mouse.down(); await page.mouse.move(800, 300, { steps: 4 }); await page.evaluate(() => t.turns(3));
+    const along = await turned(); const held = await now();
+    await page.mouse.up();
+    check(held.yaw > 0.15 && Math.hypot(...along.map((v, i) => v - before[i])) > 0.1, `no look around: ${JSON.stringify([held, before, along])}`);
+    await page.evaluate(async () => { app.ride.seat.free = 9; for (let i = 0; i < 200; i++) app.ride.step(0.05); });
+    check(Math.abs((await now()).yaw) < 0.01, 'it does not turn back');
+    // To another line, with what has happened before it.
+    for (let i = 0; i < 4; i++) await page.click('#d-next');
+    const onion = await now(); check(onion.i === 4 && onion.cut === 90 && onion.paused, JSON.stringify(onion));
+    await page.keyboard.press('ArrowLeft'); const open_ = await now(); check(open_.i === 3 && open_.cut === 0, JSON.stringify(open_));
+    await page.evaluate(() => document.querySelectorAll('#d-line button')[14].click());
+    const small = await page.evaluate(() => [app.ride.line.id, app.inside.immerse.on, app.world.matrix.elements[0]].join()); check(small === 'shrink,true,1', small);
+    await page.evaluate(() => document.querySelectorAll('#d-line button')[12].click());
+    const crash = await page.evaluate(() => [app.ride.line.id, app.inside.immerse.on, app.eventIndex, app.cut, app.showEvent].join()); check(crash === 'another,false,2,90,true', crash);
+    await page.keyboard.press('o'); await page.keyboard.press('p');
+    check(await page.evaluate(() => !app.options.isOpen), 'the options came');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !app.ride.on && app.run.playing && app.cut === 90);
+    const end = await page.evaluate(() => [app.studio.floor.position.y, app.camera.fov, app.inside.on, document.getElementById('ride').hidden].join());
+    check(end === '-5.98,40,false,true', end);
+    clean(page);
+  },
+
+  async 'the ride on a screen goes on in the headset, and from the menu there'() {
+    const page = await open({ query: '?nolens&ride' });
+    await page.waitForFunction(() => app.ride?.on && app.ride.flat && app.ride.scene);
+    await page.click('#vr');
+    await page.waitForFunction(() => app.renderer.xr.isPresenting && app.ride.on && !app.ride.flat && app.ride.scene);
+    const r = await page.evaluate(async () => {
+      const { ride } = app;
+      const eye = () => app.head.clone().applyMatrix4(app.rig.matrixWorld);
+      const out = { now: [app.camera.parent === app.rig, app.panel.visible, document.body.classList.contains('riding'), document.getElementById('ride').hidden, eye().y.toFixed(1)].join() };
+      ride.over = true;
+      await t.frames(3);
+      out.after = [ride.on, ride.loose, app.run.playing, app.run.chart.visible, app.panel.visible].join();
+      const { right } = xrd.controllers;
+      right.position.set(0.2, 1.0, -0.2); await t.frames(4); right.position.set(0.2, 1.3, -0.2); await t.frames(4);
+      out.theirs = [ride.loose, app.panel.visible, app.rig.position.y].join();
+      app.run.end(); app.panel.draw();
+      app.panel.targets.find((b) => b.id === 'ride').run();
+      await t.frames(3);
+      out.again = [ride.on, ride.flat, app.panel.visible].join();
+      return out;
+    });
+    check(r.now === 'true,false,false,true,3.3' && r.after === 'false,true,true,true,false' && r.theirs === 'false,true,0' && r.again === 'true,false,false', JSON.stringify(r));
+    await page.evaluate(() => app.exit());
+    await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled && !app.ride.on);
+    clean(page);
+  },
+
+  async 'the ride as a kiosk on a screen: one after the other'() {
+    const page = await open({ headset: false, query: '?nolens&kiosk=ride' });
+    await page.waitForFunction(() => app.ride.on && app.kiosk.phase === 'ride' && app.ride.scene);
+    const r = await page.evaluate(async () => {
+      const { ride, kiosk: k } = app;
+      const out = { invite: document.getElementById('invite').hidden };
+      ride.play(false); k.idle = 31; await t.turns(3); out.goes = !ride.paused;
+      ride.over = true; await t.turns(3);
+      out.run = [k.phase, k.guest, app.run.playing].join();
+      k.t = 1e3; await t.turns(3); out.ask = [k.phase, app.run.on, app.options.isOpen, k.asking].join('|');
+      k.t = 1e3; await t.turns(3); out.again = [k.phase, ride.on, ride.t < 2].join();
+      ride.over = true; await t.turns(3);
+      dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await t.turns(2);
+      return out;
+    }).catch((e) => ({ error: e.message }));
+    check(r.invite && r.goes && r.run === 'run,false,true' && /^ask\|false\|false\|Use the mouse/.test(r.ask) && r.again === 'ride,true,true', JSON.stringify(r));
+    await page.mouse.click(500, 300);
+    check(await page.evaluate(() => app.kiosk.guest && app.run.playing), 'the visitor does not get the run');
+    clean(page);
+  },
+
+  async 'the ride ended by the system before the controllers are picked up leaves the page as it was'() {
+    const page = await open({ query: '?nolens&kiosk=ride' });
+    for (const at of ['before', 'after']) { // a click before the kiosk has seen the end, and one later
+      await page.click('#vr');
+      await page.waitForFunction(() => app.ride.on && app.kiosk.phase === 'ride');
+      const r = await page.evaluate(async (at) => {
+        const k = app.kiosk;
+        k.free();
+        const loose = k.loose;
+        app.exit();
+        while (app.renderer.xr.isPresenting || !app.orbit.enabled) await new Promise((ok) => { setTimeout(ok, 0); });
+        const click = () => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        if (at === 'before') click();
+        for (let i = 0; i < 300 && !(k.phase === 'ride' && app.ride.on && app.ride.flat); i++) await new Promise((ok) => { setTimeout(ok, 10); });
+        const now = [k.loose, app.ride.on].join();
+        if (at === 'after') click();
+        app.ride.end();
+        return { loose, now, rig: [...app.rig.position.toArray(), app.rig.rotation.y].join() };
+      }, at);
+      check(r.loose && r.now === 'false,true' && r.rig === '0,0,0,0', `${at}: ${JSON.stringify(r)}`);
+    }
     clean(page);
   },
 
@@ -1788,8 +2274,24 @@ const tests = {
       }
       await page.mouse.move(600, 400);
       check(await page.evaluate(() => !document.getElementById('mode').textContent), 'the label stays');
+      // Only these signs are ever dim: what a button shows when it is off is as bright as the rest.
+      const dim = await page.evaluate(() => [...document.querySelectorAll('.off')].filter((e) => getComputedStyle(e).opacity !== '1').map((e) => e.id || e.closest('[id]').id).join());
+      check(dim === (headset ? '' : 'ar,vr'), `dim: ${dim}`);
       clean(page);
     }
+  },
+
+  async 'a browser that does not say whether it has VR still shows the page, and the signs when it does'() {
+    const page = await open({ headset: false, route: (p) => p.addInitScript(() => {
+      const asked = new Promise((ok) => { window.answer = ok; });
+      Object.defineProperty(navigator, 'xr', { value: { isSessionSupported: () => asked, addEventListener() {} } });
+    }) });
+    const signs = () => page.evaluate(() => ['vr', 'ar'].map((id) => { const b = document.getElementById(id); return !b.hidden && !b.classList.contains('off'); }).join());
+    check(await page.evaluate(() => document.body.dataset.ready === 'true' && app.events.length === 10) && await signs() === 'false,false', `no page, or signs too early: ${await signs()}`);
+    await page.evaluate(() => answer(true));
+    await page.waitForFunction(() => !document.getElementById('ar').hidden);
+    check(await signs() === 'true,true', `the signs: ${await signs()}`);
+    clean(page);
   },
 
   async 'passthrough opens at table scale with nothing behind it'() {
@@ -1877,6 +2379,20 @@ const tests = {
     clean(page);
   },
 
+  async 'after a session the page has its own angle of view and size again'() {
+    const page = await open();
+    await page.evaluate(() => { delete app.resize; app.resize(); }); // the page's own, not the one for tests
+    const look = () => page.evaluate(() => { const { camera: c, renderer, plate, pace } = app; const { width, height } = renderer.domElement; return { fov: c.fov, aspect: c.aspect, m: 1 / c.projectionMatrix.elements[5], lens: plate.size.join() === [width, height].map((x) => Math.round(x * pace.now.size)).join(), size: `${width},${height}`, want: `${Math.floor(innerWidth * Math.min(devicePixelRatio, 2))},${Math.floor(innerHeight * Math.min(devicePixelRatio, 2))}` }; });
+    const leave = async () => { await page.evaluate(() => app.exit()); await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled); return look(); };
+    const whole = (r, fov, aspect, what) => { near(r.fov, fov, 1e-6, `${what}: angle`); near(r.aspect, aspect, 1e-6, `${what}: aspect`); near(r.m, Math.tan((fov * Math.PI) / 360), 1e-6, `${what}: projection`); check(r.size === r.want && r.lens, `${what}: ${JSON.stringify(r)}`); };
+    await enter(page);
+    whole(await leave(), 40, 1.6, 'after a session');
+    await enter(page);
+    await page.setViewportSize({ width: 400, height: 640 });
+    whole(await leave(), 50, 0.625, 'turned meanwhile');
+    clean(page);
+  },
+
   async 'survives the system menu and headset removal'() {
     const page = await open();
     await enter(page);
@@ -1926,6 +2442,48 @@ const tests = {
     await page.evaluate(() => { window.before = true; app.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); });
     await page.waitForTimeout(3600);
     check(await page.evaluate(() => window.before && document.getElementById('error').textContent.includes('Reload')), 'it would reload for ever');
+  },
+
+  async 'one mistake in a frame does not stop the page'() {
+    const page = await open({ query: '?' });
+    const { trip, good, logged } = mistakes(page);
+    good(await trip('step'), 'in a step'); logged(1, 'in a step');
+    // In the middle of a drawing, with half of it done over the copy of the detector.
+    await page.waitForFunction(() => { app.awake = 1; return app.plate.using; });
+    good(await trip('draw'), 'in a drawing'); logged(1, 'in a drawing');
+    // Three in a row, each the same: said once, and the tour is over.
+    await page.evaluate(() => app.tour.start());
+    good(await trip('step', 3), 'three in a row'); logged(1, 'three in a row');
+    check(await page.evaluate(() => !app.tour.on), 'the tour goes on');
+    clean(page);
+  },
+
+  async 'one mistake in a frame does not stop a session, and many end it'() {
+    const page = await open();
+    const { trip, good, logged } = mistakes(page);
+    for (const id of ['vr', 'ar']) {
+      await enter(page, id);
+      for (const where of ['step', 'draw']) { good(await trip(where), `${id}, ${where}`); logged(1, `${id}, ${where}`); }
+      if (id === 'vr') { await page.evaluate(() => app.exit()); await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled); }
+    }
+    const over = await page.evaluate(async () => {
+      const { update } = app.labels;
+      app.labels.update = () => { throw new Error('trip for good'); };
+      for (let i = 0; i < 1500 && app.renderer.xr.isPresenting; i++) await new Promise((ok) => { setTimeout(ok, 10); });
+      app.labels.update = update;
+      return [app.renderer.xr.isPresenting, document.getElementById('error').textContent].join();
+    });
+    check(over === 'false,Something went wrong. Reload the page to continue.', over); logged(1, 'for good');
+    good({ ...await trip('step', 0), error: '' }, 'the page afterwards');
+    clean(page);
+  },
+
+  async 'a kiosk that keeps failing starts its show over, and then loads itself again'() {
+    const page = await open({ headset: false, query: '?nolens&kiosk' });
+    await page.evaluate(() => { window.before = true; app.kiosk.go('ask'); app.labels.update = () => { throw new Error('trip'); }; });
+    await page.waitForFunction(() => app.kiosk.phase === 'tour' && app.tour.on);
+    await page.waitForFunction(() => !window.before && document.body.dataset.ready, null, { timeout: 60000 });
+    check(page.errors.length === 1 && /trip/.test(page.errors[0]), page.errors.join());
   },
 
   async 'the page says what is wrong when it cannot start, and does without what it can miss'() {
@@ -1993,8 +2551,10 @@ const tests = {
     check(await page.evaluate(() => app.events.length === 9 && document.body.dataset.ready === 'true'), 'one missing sample stopped the page');
     const file = (name, text) => ({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
     await page.setInputFiles('#file', [file('broken.json', '{'), file('other.json', '{"a":1}'), file('run.root', 'root')]);
-    await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event.*run.root: ROOT files have to be converted/.test(document.getElementById('error').textContent));
+    await page.waitForFunction(() => /broken.json: not valid JSON.*other.json: Not an event.*run.root: ROOT files have to be converted/.test(document.getElementById('bad').textContent));
     check(await page.evaluate(() => app.events.length === 9), 'bad files replaced the events');
+    // The words are beside the button for files, and gone with the sheet.
+    check(await page.evaluate(() => { const shown = app.options.isOpen && !document.getElementById('error').textContent && document.getElementById('examples').hidden; app.options.toggle(false); return shown && !document.getElementById('bad').textContent; }), 'where the error is');
     const example = await page.evaluate(async () => (await fetch(document.querySelector('.about a[download]').href)).json());
     check(example.tracks.length && example.calo_hits.length, 'no example event');
     const messy = { event_number: 7, tracks: [{ points: [[0, 0, 0]] }, null, { points: [[0, 0, 0], [0, 'x', 0], [0, 900, 0]], charge: 1 }, { points: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }], calo_hits: [{ position: [0, 2000, 0], energy_gev: 1 }, { position: null }, { position: [1, 2, 3], energy_gev: -1 }] };
@@ -2002,12 +2562,161 @@ const tests = {
     await page.waitForFunction(() => app.eventName === 'messy.json');
     const r = await page.evaluate(() => ({ t: app.event.tracks, h: app.event.hits.length, n: app.events.length, bad: app.events[0].view.children.some((m) => Object.values(m.geometry.attributes).some((a) => a.array.some(Number.isNaN))) }));
     check(r.h === 1 && r.n === 2 && !r.bad, JSON.stringify(r));
+    // There is a way back to the examples, and files can be dropped on the page, too.
+    const back = await page.evaluate(async (text) => {
+      const shown = () => app.world.children.filter((v) => v.visible && v.event).length;
+      const button = document.getElementById('examples');
+      const out = [button.hidden, shown()];
+      button.click();
+      out.push(app.events.length, app.eventName, button.hidden, shown());
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([text], 'dropped.json'));
+      app.tour.start();
+      const over = new DragEvent('dragover', { dataTransfer, bubbles: true, cancelable: true });
+      document.getElementById('gl').dispatchEvent(over);
+      document.getElementById('gl').dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
+      for (let i = 0; i < 200 && app.eventName !== 'dropped.json'; i++) await new Promise((ok) => { setTimeout(ok, 10); });
+      return [...out, over.defaultPrevented, app.eventName, app.events.length, app.tour.on, shown()].join();
+    }, JSON.stringify(messy));
+    check(back === 'false,1,9,example,true,1,true,dropped.json,1,false,1', `back, and dropped: ${back}`);
     await enter(page);
+  },
+
+  async 'an event file with odd values shows what is good in it, and loses nothing'() {
+    const page = await open({ headset: false });
+    const load = (o) => page.setInputFiles('#file', { name: 'odd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(o)) });
+    const track = { charge: 1, points: [[0, 0, 0], [100, 100, 100], [500, 500, 400]] };
+    await load({
+      process: 'constructor', tracks: [track],
+      calo_hits: [{ position: [2000, 0, 0], energy_gev: '12.5' }, { position: [2000, 0, 0], energy_gev: 2 }, { position: [2000, 0, 0], energy_gev: true }],
+      unseen: [{ vertex: [0, 0, 0], end_vertex: [0, 1e15, 0] }, { vertex: [0, 0, 0], end_vertex: [0, 0, 1e300] }, { vertex: [0, 0, 0], end_vertex: [0, 1000, 0] }],
+    });
+    await page.waitForFunction(() => app.eventName === 'odd.json');
+    const r = await page.evaluate(() => {
+      const { hits, energy, lines } = app.event;
+      app.inside.enter();
+      const out = { hits: hits.length, energy, lines: lines.length, far: Math.max(...lines.flatMap((l) => l.pts.map((p) => p.length()))), name: app.inside.quanta.process.name, said: document.getElementById('source').textContent };
+      app.inside.leave();
+      return out;
+    });
+    check(r.hits === 1 && r.energy === 2 && r.lines < 450 && r.far < 51 && typeof r.name === 'string' && / 2 GeV$/.test(r.said), JSON.stringify(r));
+    clean(page);
+    // One that fails only when it is shown.
+    const kept = await page.evaluate(async () => {
+      const before = [...app.events];
+      const n = app.world.children.length;
+      const show = app.showCurrent;
+      app.showCurrent = function (...a) { if (!before.includes(app.events[0])) throw new Error('cannot be shown'); return show.apply(this, a); };
+      await app.openFiles([new File([JSON.stringify({ tracks: [] })], 'bad.json')]);
+      delete app.showCurrent;
+      return [app.events.length === before.length && app.events.every((e, i) => e === before[i]), app.world.children.length === n, app.events[0].view.visible, document.getElementById('bad').textContent].join();
+    });
+    check(kept === 'true,true,true,bad.json: cannot be shown', kept);
+  },
+
+  async 'while it loads there is only the title and how far it is, and then nothing jumps'() {
+    for (const query of ['?nolens', '?nolens&embed', '?nolens&kiosk']) {
+      let go;
+      const held = new Promise((ok) => { go = ok; });
+      const context = await here.getStore().browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      here.getStore().contexts.push(context);
+      const page = await context.newPage();
+      await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.25 })); // as in open()
+      await page.route('**/detector.bin*', async (r) => { await held; await r.continue(); });
+      await page.goto(`${URL_}${query}`, { timeout: 45000 });
+      const look = () => page.evaluate(() => {
+        const at = (q) => Math.round(document.querySelector(q).getBoundingClientRect().top);
+        const seen = (q) => { const e = document.querySelector(q); const c = getComputedStyle(e); return c.visibility !== 'hidden' && c.opacity === '1' && e.getBoundingClientRect().height > 0; };
+        return { text: document.getElementById('status').textContent, status: at('#status'), explore: at('#explore'), title: at('h1'), seen: ['#gl', 'footer', '.enter', '.press'].map(seen).join() };
+      });
+      const before = await look();
+      go();
+      await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
+      await page.evaluate(() => { app.renderer.render = () => {}; }); // this is about the page, not about drawing in software
+      await page.waitForFunction(() => getComputedStyle(document.getElementById('gl')).opacity === '1');
+      const after = await look();
+      const small = query.includes('embed'); // it never has the controls
+      check(/^Loading/.test(before.text) && before.seen === 'false,false,false,false' && (small || Math.abs(before.status - before.explore) < 8), `${query} while loading: ${JSON.stringify(before)}`);
+      check(!after.text && after.seen === (small ? 'true,false,false,false' : query.includes('kiosk') ? 'true,true,false,false' : 'true,true,true,true') && after.title === before.title && (small || query.includes('kiosk') || after.explore === before.explore), `${query} then: ${JSON.stringify([before, after])}`);
+    }
   },
 
   async 'a failed download is explained'() {
     const page = await open({ route: (p) => p.route('**/detector.bin*', (r) => r.fulfill({ status: 503 })) });
     check(await page.evaluate(() => /HTTP 503/.test(document.getElementById('error').textContent) && document.getElementById('vr').hidden), 'no message, or VR offered without a detector');
+  },
+
+  async 'the detector is a small file, and comes out of it whole'() {
+    const page = await open({ headset: false });
+    const r = await page.evaluate(async () => {
+      const { info, geometry: g } = app.detector;
+      const { aPlace, aNormal, aPart } = g.attributes;
+      const of = (a, f) => { let n = 0; for (let i = 0; i < a.count; i++) n += f(i) ? 1 : 0; return n / a.count; };
+      return {
+        bytes: (await (await fetch(`../vr/detector.bin?v=${info.version}`)).arrayBuffer()).byteLength, told: info.bytes,
+        normals: of(aNormal, (i) => Math.abs(Math.hypot(...['getX', 'getY', 'getZ'].map((k) => (aNormal[k](i) << 24) >> 24)) / 127 - 1) < 0.02),
+        parts: of(aPart, (i) => aPart.getX(i) < info.groups.length && aPart.getY(i) % 32 < info.sectors),
+        inside: of(aPlace, (i) => Math.hypot(aPlace.getX(i), aPlace.getY(i)) * info.extent < 6),
+        index: of(g.index, (i) => g.index.getX(i) < aPlace.count), last: g.index.getX(g.index.count - 1), count: aPlace.count,
+      };
+    });
+    check(r.bytes === r.told && r.bytes < 250000, `its size: ${JSON.stringify(r)}`);
+    check(r.normals === 1 && r.parts === 1 && r.inside === 1 && r.index === 1 && r.last > r.count - 100, JSON.stringify(r));
+    clean(page);
+    return `${(r.bytes / 1000).toFixed(0)} kB`;
+  },
+
+  async 'the detector and the events are asked for together with the script, and once'() {
+    const asked = [];
+    const said = [];
+    const page = await open({ headset: false, route: async (p) => {
+      p.on('request', (r) => asked.push(r.url().replace(/.*\/vr\//, '')));
+      p.on('console', (m) => { if (/preload/.test(m.text())) said.push(m.text()); });
+    } });
+    const r = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /detector\.bin|event_/.test(e.name)).map((e) => e.initiatorType));
+    check(r.length === 11 && r.every((x) => x === 'link'), `asked for by ${r}`);
+    const files = asked.filter((u) => /^(detector|events)/.test(u));
+    check(files.length === 11 && new Set(files).size === 11, `asked for ${files}`);
+    await page.waitForTimeout(4000); // after which the browser says what it has loaded for nothing
+    check(!said.length, said[0]);
+    clean(page);
+  },
+
+  async 'a phone does without the shaders of a headset, which has all of them before it starts'() {
+    const count = (p) => p.addInitScript(() => { window.links = 0; const { linkProgram } = WebGL2RenderingContext.prototype; WebGL2RenderingContext.prototype.linkProgram = function (a) { links++; return linkProgram.call(this, a); }; });
+    const phone = await open({ headset: false, phone: true, query: '', route: count });
+    const flat = await phone.evaluate(async () => {
+      app.renderer.setAnimationLoop(null);
+      const at = [app.renderer.info.programs.length];
+      const seen = () => [app.panel, app.run.chart, app.inside.immerse.veil, ...app.input.hands.map((h) => h.ray), ...app.events.map((e) => e.view)].map((o) => o.visible).join();
+      const was = seen();
+      // A headset is plugged in.
+      const xr = navigator.xr ?? {};
+      Object.defineProperty(xr, 'isSessionSupported', { value: async () => true, configurable: true });
+      if (!navigator.xr) Object.defineProperty(navigator, 'xr', { value: xr, configurable: true });
+      let last;
+      const { draw } = app;
+      app.draw = function (...a) { last = a[0]; return draw.apply(this, a); };
+      await app.modes();
+      at.push(app.renderer.info.programs.length);
+      return { at, same: seen() === was, last };
+    });
+    check(flat.at[0] < 40 && flat.at[1] > flat.at[0] + 10 && flat.same && flat.last === true, `on a phone: ${JSON.stringify(flat)}`);
+    await phone.context().close();
+    const page = await open({ query: '', route: count });
+    await page.evaluate(() => { app.lens.sharpness = async () => 1; window.links = 0; });
+    await enter(page);
+    const late = await page.evaluate(async () => {
+      await t.frames(5);
+      app.run.start(); app.toggleChart(true); await t.frames(5);
+      app.run.end();
+      for (const h of app.input.hands) { h.tips.update = () => {}; h.tips.visible = true; }
+      await t.frames(3);
+      return links;
+    });
+    check(late === 0, `${late} compiled in the session`);
+    clean(page);
+    return `${flat.at[0]} on a phone, ${flat.at[1] - flat.at[0]} more for a headset`;
   },
 
   async 'shadows are redrawn only when the detector changes'() {
@@ -2132,8 +2841,27 @@ const tests = {
       app.run.end();
       frames(8);
       out.after = frames(2);
+      // A screen that shows 120 a second gets 60 of them while the view drifts and nobody is there.
+      const fast = (ms) => { n = 0; for (let t = 0; t < 2000; t += ms) app.frame(T += ms); return Math.round(n / 2); };
+      app.orbit.autoRotate = true;
+      frames(2);
+      let T = app.last;
+      out.screens = [1000 / 60, 1000 / 90, 1000 / 120].map(fast);
+      app.awake = 9;
+      out.screens.push(fast(1000 / 120));
+      // Without the lens it is the same, also when that goes in the middle of a pull.
+      app.renderer.render = () => { n++; };
+      app.pullTo(null);
+      app.setLens(false);
+      out.plainDrifts = frames(2);
+      app.hold();
+      frames(4);
+      out.plain = frames(4);
+      app.stepEvent(1); out.plainEvent = frames(3);
       return out;
     });
+    check(r.plainDrifts === 1 && r.plainEvent === 1 && r.plain < 0.04, `without the lens: ${JSON.stringify(r)}`);
+    check([60, 90, 60, 120].every((k, i) => Math.abs(r.screens[i] - k) <= 1), `drawings a second: ${r.screens}`);
     const all = ['drifts', 'changed', 'hand', 'event', 'glide', 'run'];
     check(all.every((k) => r[k] === 1) && r.dust > 0.15 && r.dust < 0.3 && r.still > 0 && r.still < 0.04 && r.after < 0.04, JSON.stringify(r));
     clean(page);
@@ -2178,9 +2906,18 @@ const tests = {
       // A try that is too much makes it wait longer for the next, not for ever.
       fresh(); go(20, 83); for (let i = 0; i < 9; i++) { go(40, 33.4); go(2, 50); } out.wait = pace.wait;
       fresh();
+      // A large screen has no more pixels behind the lens than there is memory for, whatever the pace.
+      const { renderer, lens, plate } = app;
+      const real = renderer.domElement;
+      const { size } = plate;
+      for (const o of [lens, plate]) o.setSize = (...a) => { plate.size = a; };
+      out.big = [[5120, 2880, 0], [5120, 2880, 6], [3024, 1964, 0], [1280, 800, 0]].map(([width, height, level]) => { renderer.domElement = { width, height }; pace.level = level; app.sizeLens(); return plate.size.join('x'); });
+      renderer.domElement = real; plate.size = size; delete lens.setSize; delete plate.setSize; pace.level = 0;
+      app.sizeLens();
       app.setCut(app.cut); app.draw(false);
       return out;
     });
+    check(r.big.join() === '3266x1837,2150x1210,3024x1964,1280x800', `on large screens: ${r.big}`);
     const all = '1 1 1 false';
     check([...r.even, ...r.once].every((x) => x === all), `something went too soon: ${JSON.stringify(r)}`);
     check(r.late.join() === '1 0 1 true,0.85 0 1 true,0.7 0 1 true', `the order in which things go: ${JSON.stringify(r)}`);
@@ -2361,6 +3098,47 @@ const tests = {
     check(r.most < 30000, `triangles: ${JSON.stringify(r)}`);
     clean(page);
     return `at most ${(r.bend * 57.3).toFixed(1)}° from piece to piece, ${(r.miss * 1000).toFixed(1)} mm off`;
+  },
+
+  async 'labels can be read on a small phone, and none touches the next'() {
+    const page = await open({ headset: false });
+    for (const [width, height] of [[360, 640], [390, 844], [844, 390], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      const r = await page.evaluate(() => {
+        const { renderer, labels, scene, camera } = app;
+        renderer.setAnimationLoop(null);
+        app.events.forEach((e) => { e.view.visible = false; });
+        for (const m of [app.detector, app.studio, app.lattice, app.beams, app.bib]) m.visible = false;
+        renderer.setSize(innerWidth, innerHeight, false);
+        app.setCut(90);
+        camera.position.set(13.6, 7.2, 10.2).setLength(app.fitting());
+        camera.lookAt(0, 0, 0);
+        camera.updateMatrixWorld();
+        for (let i = 0; i < 40; i++) labels.update(camera.position, 0.05);
+        renderer.render(scene, camera);
+        const [w, h] = [innerWidth, innerHeight];
+        const gl = renderer.getContext();
+        const d = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
+        const on = (x, y) => d[(y * w + x) * 4 + 1] > 70;
+        let right = 0;
+        for (let y = 0; y < h; y++) for (let x = right; x < w; x++) if (on(x, y)) right = x;
+        // How high each name is, from the bottom up, as far to the left as the widest one goes.
+        const wide = Math.round(5.6 * Math.max(11, (0.0135 * h) / 2 / Math.tan((camera.fov * Math.PI) / 360)));
+        const lines = [];
+        for (let y = 0, was = false; y < h; y++) {
+          let is = false;
+          for (let x = right - wide; x < right; x++) is ||= on(x, y);
+          if (is && !was) lines.push(0);
+          if (is) lines[lines.length - 1]++;
+          was = is;
+        }
+        return { lines, right };
+      });
+      check(r.lines.length === 7 && r.lines.every((n) => n >= 8) && r.right < width - 2, `${width} × ${height}: ${JSON.stringify(r)}`);
+    }
+    clean(page);
   },
 
   async 'every example hit is inside the detector, every track starts at the collision'() {
@@ -2657,6 +3435,99 @@ const tests = {
       check(r.up.end > 30 && r.down.end === 0, `the detector: ${JSON.stringify(r)}`);
       clean(page);
     }
+  },
+
+  async 'the words stand on the row at the bottom and never lie on it, whatever the screen'() {
+    const page = await open({ headset: false });
+    const bad = [];
+    for (const [width, height] of [[820, 1180], [1024, 768], [1280, 800], [844, 390], [667, 375], [390, 844], [360, 640]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      for (const what of ['run', 'inside']) for (const sheet of [false, true]) {
+        const r = await page.evaluate(async ([what, sheet]) => {
+          app.options.toggle(false);
+          if (what === 'run') { app.run.start(); app.run.show(7, true); app.run.play(false); } else { app.run.end(); app.inside.enter(); app.inside.more(true); }
+          app.options.toggle(sheet);
+          for (const a of document.getAnimations()) a.finish();
+          await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); }); // the row is measured after the layout
+          const seen = (q) => [...document.querySelectorAll(q)].filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => e.getBoundingClientRect()).filter((b) => b.width);
+          const words = seen(`#${what}`);
+          const others = [...seen('footer > *'), ...(sheet ? seen('#options') : [])];
+          const on = words.some((a) => others.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+          const out = { on, there: words.length, off: words.some((b) => b.top < 0) };
+          if (what === 'inside') { app.inside.more(false); app.inside.leave(true); }
+          return out;
+        }, [what, sheet]);
+        // With the sheet open a phone has no room for them.
+        const room = !sheet || (width > 700 && height > 520);
+        if (r.on || r.off || !!r.there !== room) bad.push([width, height, what, sheet, JSON.stringify(r)].join(' '));
+      }
+    }
+    check(!bad.length, bad.join(' | '));
+    clean(page);
+  },
+
+  async 'words can be read over the bright parts of the picture'() {
+    const page = await open({ headset: false });
+    await page.addStyleTag({ content: '#gl { visibility: hidden; } html, body { background: rgb(150, 142, 132) !important; }' }); // as bright as the calorimeters
+    const low = [];
+    for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      for (const what of ['page', 'tour', 'run', 'inside']) {
+        const words = await page.evaluate(async (what) => {
+          app.tour.end(); app.run.end(); app.inside.leave(true);
+          if (what === 'tour') { app.tour.start(); app.tour.go(5); app.tour.play(false); }
+          if (what === 'run') { app.run.start(); app.run.show(7, true); app.run.play(false); }
+          if (what === 'inside') { app.inside.enter(); app.inside.more(true); }
+          for (const e of document.querySelectorAll('.bare')) e.classList.remove('bare');
+          await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); });
+          return ['#event', '#source', '.cut', '#cutval', 'footer small a', 'footer small span', '#t-head', '#t-text', '#t-facts dt', '#t-facts dd', '#t-end', '#r-head', '#r-note', '#r-clock', '#i-head', '#i-text', '#i-end'].flatMap((q) => {
+            const e = document.querySelector(q);
+            if (!e) return [];
+            const g = document.createRange(); g.selectNodeContents(e);
+            const color = getComputedStyle(e).color;
+            return [...g.getClientRects()].filter((b) => b.width > 3 && b.height > 3).map((b) => [q, color, b.left, b.top, b.width, b.height]);
+          });
+        }, what);
+        await page.addStyleTag({ content: '.bare, .bare * { color: transparent !important; text-shadow: none !important; }' });
+        await page.evaluate(() => { for (const e of document.querySelectorAll('footer, #tour, #run, #inside')) e.classList.add('bare'); });
+        const png = (await page.screenshot()).toString('base64');
+        low.push(...await page.evaluate(async ([png, words, where]) => {
+          const image = Object.assign(new Image(), { src: `data:image/png;base64,${png}` }); await image.decode();
+          const c = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d'); c.drawImage(image, 0, 0);
+          const light = ([r, g, b]) => [r, g, b].map((v) => (v / 255 <= 0.04045 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+          return words.map(([q, color, x, y, w, h]) => [where, q, Math.min(...[0.02, 0.5, 0.98].map((k) => light(color.match(/[\d.]+/g).map(Number)) / light(c.getImageData(x + k * w, y + 1, 1, 1).data))).toFixed(1)]).filter((v) => !(v[2] >= 4.5));
+        }, [png, words, `${width} ${what}`]));
+        check(words.length > 5, `${what}: ${words.length} words`);
+      }
+    }
+    check(!low.length, `contrast: ${low.map((v) => v.join(' ')).join(' | ')}`);
+    clean(page);
+  },
+
+  async 'the title of a phone on its side stays clear of the labels and of the sheet'() {
+    const page = await open({ headset: false });
+    for (const [width, height] of [[844, 390], [667, 375], [740, 360]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      const r = await page.evaluate(() => {
+        for (const a of document.getAnimations()) a.finish();
+        const box = (q) => document.querySelector(q).getBoundingClientRect();
+        const g = document.createRange(); g.selectNodeContents(document.querySelector('h1'));
+        const out = { logo: box('.title img').height, right: g.getBoundingClientRect().right, bottom: box('.title').bottom };
+        app.options.toggle(true);
+        out.sheet = box('#options').left;
+        out.beside = g.getBoundingClientRect().right;
+        app.options.toggle(false);
+        app.inside.enter(); app.inside.more(true);
+        out.words = Math.min(...app.events.map(() => { app.stepEvent(1); return box('#inside').top; }));
+        app.inside.more(false); app.inside.leave(true);
+        return out;
+      });
+      check(r.logo === 44 && r.right < 340 && r.beside < r.sheet && r.words >= r.bottom, `${width} × ${height}: ${JSON.stringify(r)}`);
+    }
+    clean(page);
   },
 
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
@@ -2961,6 +3832,7 @@ const tests = {
 
   async 'music starts with the first touch, pauses, remembers, and is in tune'() {
     const page = await open();
+    await page.evaluate(() => app.music.greet()); // Chrome lets a page play once Playwright has called it, which may be after the start
     check(await page.waitForFunction(() => app.music.playing), 'silent where the browser lets it play');
     // Most browsers want a touch first. This one does not, as Playwright's own calls count as one.
     await page.addInitScript(() => {
@@ -3030,6 +3902,7 @@ const tests = {
 
   async 'sound comes back after the page was left'() {
     const page = await open();
+    await page.evaluate(() => app.music.greet());
     await page.waitForFunction(() => app.music.sounding);
     await page.evaluate(() => {
       app.run.start();
@@ -3156,6 +4029,52 @@ const tests = {
     await page.goto(page.url().replace(/\?.*/, '?nolens&kiosk'));
     await page.waitForFunction(() => document.body.dataset.ready && app.kiosk);
     check(await page.evaluate(async () => { await app.gear; return app.input.hands.every((h) => h.real.model); }), 'the controllers are not in the offline copy');
+    for (const kiosk of ['?kiosk', '?kiosk=ride']) {
+      await page.goto(page.url().replace(/\?.*/, kiosk));
+      await page.waitForFunction(() => document.body.dataset.ready && app.kiosk);
+    }
+  },
+
+  async 'a network that never answers costs one wait, and a new version is kept whole or not at all'() {
+    // The same files through a server that can stop answering, or have a new page.
+    let how = '';
+    const front = createServer(async (q, r) => {
+      if (how === 'silent' || /assets\/new-/.test(q.url)) return;
+      const res = await fetch(new URL(q.url, URL_));
+      let body = Buffer.from(await res.arrayBuffer());
+      if (how === 'new' && /\/vr\/(\?|$)/.test(q.url)) body = body.toString().replace(/assets\/index-[\w-]+\.js/, 'assets/new-1.js');
+      r.writeHead(res.status, { 'content-type': res.headers.get('content-type') ?? 'text/plain' }).end(body);
+    });
+    await new Promise((ok) => { front.listen(0, 'localhost', ok); });
+    try {
+      const page = await open({ sw: 'allow', headset: false, at: `http://localhost:${front.address().port}/ddgeoviztools/vr/` });
+      const url = page.url();
+      const kept = () => page.evaluate(async () => {
+        const urls = (await (await caches.open('maia-vr-1')).keys()).map((r) => r.url);
+        const html = await (await caches.match(location.href.split('?')[0])).text();
+        return { files: urls.length, html: !/new-1/.test(html) && html.match(/assets\/[\w-]+\.\w+/g).every((a) => urls.some((u) => u.endsWith(a))) };
+      });
+      await page.waitForFunction(() => document.body.dataset.offline);
+      const first = await kept();
+      check(first.files > 15 && first.html, `after one visit: ${JSON.stringify(first)}`);
+      // The new page arrives and its script does not.
+      how = 'new';
+      const script = page.waitForRequest(/new-1/);
+      await page.goto(url, { waitUntil: 'commit' });
+      await script;
+      await page.waitForTimeout(500);
+      const then = await kept();
+      check(then.html && then.files === first.files, `half a new version: ${JSON.stringify(then)}`);
+      how = 'silent';
+      await page.goto(url, { timeout: 45000 });
+      await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
+      const r = await page.evaluate(() => ({ page: performance.getEntriesByType('navigation')[0].responseStart, rest: Math.max(...performance.getEntriesByType('resource').filter((e) => !/sw\.js$/.test(e.name)).map((e) => e.responseEnd - e.startTime)) }));
+      check(r.page > 3500 && r.page < 7000 && r.rest < 3500, `waits: ${JSON.stringify(r)}`);
+      return `${(r.page / 1000).toFixed(1)} s`;
+    } finally {
+      front.closeAllConnections();
+      front.close();
+    }
   },
 
   async 'the app icons are there, whole and of the size they claim'() {

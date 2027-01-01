@@ -14,7 +14,7 @@ draw twice, 90 times a second.
 
 - **Geometry is rebuilt, not decimated.** `scripts/build-vr-model.mjs` measures
   each solid in the glTF and writes the same solid with as few faces as it
-  needs: 88 k triangles, 1 MB, one draw call. The export holds only the active
+  needs: 88 k triangles, 0.2 MB, one draw call. The export holds only the active
   sheets of the HCal and yoke; the steel between them is filled in.
 - **Layers are drawn by the shader.** Each vertex carries a layer coordinate;
   the fragment shader draws the lines, filtered to the pixel, so 75 HCal

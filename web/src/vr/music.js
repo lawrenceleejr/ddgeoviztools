@@ -240,7 +240,9 @@ export class Music {
   async greet() {
     if (this.ctx || !this.wanted) return;
     const probe = new AudioContext();
-    const may = await Promise.race([probe.resume().then(() => probe.state === 'running', () => false), new Promise((r) => { setTimeout(r, 1000, false); })]);
+    // Where it may not, there is never an answer. Where it may, a busy page can take its time to notice.
+    await Promise.race([probe.resume().catch(() => {}), new Promise((r) => { setTimeout(r, 3000); })]);
+    const may = probe.state === 'running';
     probe.close().catch(() => {});
     if (may) this.sound(true);
   }

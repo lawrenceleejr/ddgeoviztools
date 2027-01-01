@@ -15,6 +15,7 @@ const DEAD = 0.15;
 const UP = new Vector3(0, 1, 0);
 const [REACH, BEHIND] = [0.08, 0.04]; // m before and behind the menu where a fingertip means its buttons
 const [TOUCH, FREE] = [0.007, 0.018]; // m from it, where a fingertip presses, and where it can press again
+const PICKED = 0.1; // m that a controller moves when it is picked up
 const PULL = 4; // how much further than a bare hand the detector goes at life size, as a hand has no stick to walk with
 const CALM = 20; // 1/s, how soon what is held follows a bare hand, which trembles
 
@@ -243,6 +244,17 @@ export class Input {
     this.drag();
   }
 
+  laid = [null, null]; // where the controllers lay when someone was asked to take them
+
+  /** Whether one of them has been picked up since. */
+  picked() {
+    return this.hands.some((h, i) => {
+      if (!h.tracked || !h.source?.gamepad || h.source.hand) return false;
+      this.laid[i] ??= h.pos.clone();
+      return this.laid[i].distanceTo(h.pos) > PICKED;
+    });
+  }
+
   /** On the ride there is nothing to press, but one's own hands are there. */
   bare(frame, space, session) {
     for (const { skin } of this.hands) skin.visible = false;
@@ -257,9 +269,16 @@ export class Input {
   pad(h, { gamepad, handedness }, dt) {
     const { app } = this;
     const [x = 0, y = 0] = gamepad.axes.slice(gamepad.axes.length > 2 ? 2 : 0); // a stick, or a trackpad if there is none
+    // Whoever has only one controller presses its stick to change what it does.
+    const stick = !!gamepad.buttons[3]?.pressed;
+    const pressed = stick && !h.was[3];
+    h.was[3] = stick;
+    if (pressed) app.kiosk?.touch(true);
+    this.alone = !this.hands.some((o) => o !== h && o.tracked && !o.source?.hand);
+    this.swapped = this.alone && !!this.swapped !== pressed;
     if (h.menu) { // the stick brings the menu nearer or sends it away
       if (Math.abs(y) > DEAD) h.menu = Math.min(3, Math.max(0.35, h.menu * (1 - 1.2 * y * dt)));
-    } else if (handedness === 'left') {
+    } else if ((handedness === 'left') !== this.swapped) {
       if (Math.hypot(x, y) > DEAD) app.walk(x, y, dt);
     } else {
       // One or the other, so that a turn does not lift the user off the floor.
@@ -279,6 +298,8 @@ export class Input {
       }
       h.was[i] = down;
     }
+    // A button may have put the user elsewhere, after the hands were placed: the grab starts from where they are now.
+    if (this.grabbing < 0) for (const o of this.hands) o.hold.copy(o.pos).applyMatrix4(this.rig.matrixWorld);
   }
 
   point() {

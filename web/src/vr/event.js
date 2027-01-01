@@ -12,8 +12,11 @@ const SPEED = 6; // m/s of the front that draws the event outward from the colli
 const LEAD = 0.6; // s that the beams take to arrive, from 9 m away
 // Time itself slows down towards the collision, so all that moves stays in step.
 const front = (t) => (t < 0 ? SPEED * t - 15 * t * t : SPEED * t);
+/** The same for the light on the detector, which is past everything after 9 m. */
+export const wave = (t) => (front(t) > 9 ? 1e9 : front(t));
 const BEND = 0.045; // rad, the most that a track turns from one point to the next
 const DASH = 0.24; // m, a dash and its gap
+const FAR = 50; // m, as far as dashes go
 const CUBE_1GEV = 0.055; // edge of a 1 GeV hit, m
 
 const rgb = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
@@ -46,13 +49,13 @@ export function parseEvent(json, bend = BEND) {
     if (!isPoint(p?.vertex) || !isPoint(p?.end_vertex)) continue;
     const [a, b] = [m(p.vertex), m(p.end_vertex)];
     const far = a.distanceTo(b);
-    for (let s = 0.05; s < far; s += DASH) {
+    for (let s = 0.05; s < Math.min(far, FAR); s += DASH) {
       const pts = [s, Math.min(far, s + DASH * 0.45)].map((x) => new Vector3().lerpVectors(a, b, x / far));
       lines.push({ ...smooth(pts), start: s, color: rgb(COLORS.neutral), radius: 0.003 });
     }
   }
   const hits = list('calo_hits')
-    .filter((h) => isPoint(h?.position) && h.energy_gev > 0)
+    .filter((h) => isPoint(h?.position) && Number.isFinite(h.energy_gev) && h.energy_gev > 0)
     .map((h) => ({ p: m(h.position), e: h.energy_gev }));
   return {
     number: json.event_number ?? 0,

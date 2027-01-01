@@ -1,4 +1,5 @@
-// The ride: for children, and for anyone who has never held a game controller (vr/?kiosk=ride).
+// The ride: for children, and for anyone who has never held a game controller. vr/?ride gives it once,
+// vr/?kiosk=ride to one visitor after the other. On a flat screen it is the same ride, seen from a seat (seat.js).
 // Put the headset on, and after a moment in the dark it starts: in front of the detector, into
 // it, two collisions, straight into the middle of the second until all of it is far smaller than an
 // atom, and back. Captions tell all of it, and stay in front of whoever looks around. Nothing has to be pressed,
@@ -10,6 +11,7 @@
 // and comes back in the direction they are looking.
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, Group, LatheGeometry, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, ShaderMaterial, Vector2, Vector3 } from 'three';
 import { light, LIGHT } from './light.js';
+import { Seat } from './seat.js';
 import LINES from './ride.json';
 
 const DARK = 1.5; // s before it starts
@@ -19,6 +21,8 @@ const [GOES, EMPTY] = [0.5, 0.15]; // s in which it fades, and then without any,
 const CUT = 90; // degrees
 const SITS = 1; // s that the headset is upright and still before it begins; ten times that is enough in any case
 const OPENING = 0.35; // s: the pieces go one by one, so fast that it is one movement
+
+const HERE = { stand: [5.0, 0, 3.25], look: [0, 0, 0], up: 3.1 }; // where the ride ends, so that nothing jumps
 
 const SILICON = ['beampipe', 'vertex', 'inner', 'outer'];
 const all = null;
@@ -71,30 +75,32 @@ const captions = (text) => {
   return parts;
 };
 
-/** When everything happens, s from the start. */
-export const PLAN = (() => {
+/** When everything happens, s from the start. On a `screen` some of the words are others. */
+const plan = (screen) => {
   let t = DARK;
-  const words = Object.fromEntries(LINES.map((l) => [l.id, l]));
-  return SCENES.map((scene) => {
+  const words = Object.fromEntries(LINES.map((l) => [l.id, (screen && l.screen) || l.text]));
+  const scenes = SCENES.map((scene) => {
     const from = t;
     const lines = scene.lines.map(([id, o], i) => {
       let read = i ? t : t + 0.5; // when one can see again
-      const parts = captions(words[id].text).map((text) => { const from = read; read += GLANCE + WORD * text.split(' ').length; return { text, from }; });
+      const parts = captions(words[id]).map((text) => { const from = read; read += GLANCE + WORD * text.split(' ').length; return { text, from }; });
       read += o.wait ?? 0;
       const line = { id, parts, ...o, t, read, first: i === 0 };
-      t = read + o.rest;
+      t = line.end = read + o.rest;
       return line;
     });
     // Each goes before the next comes, which is then there at once, with its sound.
     lines.flatMap((l) => l.parts).forEach((p, i, all) => { p.until = all[i + 1] ? all[i + 1].from - EMPTY : Infinity; });
     for (const l of lines) if (l.to) l.there = l.read + 0.9 * l.rest;
     const fade = scene.fade ?? FADE;
-    t += fade;
+    lines.at(-1).end = t += fade;
     const at = (id) => lines.find((l) => l.id === id).t;
     return { ...scene, fade, lines, from, until: t, clock: scene.clock?.map(([id, s, q]) => [at(id) + s, q]) };
   });
-})();
-export const TAKES = PLAN.at(-1).until; // s
+  scenes.lines = scenes.flatMap((scene) => scene.lines);
+  return scenes;
+};
+const PLANS = [plan(false), plan(true)];
 
 export class Ride {
   on = false;
@@ -104,7 +110,11 @@ export class Ride {
   lost = false; // the headset has changed its mind about where the floor is
   dark = 0; // what is left of it after the ride
 
-  takes = TAKES;
+  plan = PLANS[0];
+  flat = false; // on a screen, and not in a headset
+  paused = false;
+  quick = false; // it is on the way to another line, which nobody sees or hears
+  loose = false; // after the ride, before the controllers are picked up
 
   constructor(app) {
     this.app = app;
@@ -114,12 +124,21 @@ export class Ride {
     this.arrow = new Lead();
     app.rig.add(this.arrow);
     for (const it of [this.car, this.arrow]) app.renderer.compile(it, app.camera, app.scene); // nothing may hitch later
+    this.seat = new Seat(this);
   }
+
+  /** s, all of it. */
+  get takes() { return this.plan.at(-1).until; }
+  get lines() { return this.plan.lines; }
+  get index() { return Math.max(0, this.lines.findLastIndex((l) => this.t >= l.t)); }
 
   start() {
     const { app } = this;
     this.end();
+    this.flat = !app.renderer.xr.isPresenting;
+    this.plan = PLANS[this.flat ? 1 : 0];
     this.on = true;
+    this.paused = this.loose = false;
     this.over = this.lost = false;
     this.calmed = this.waited = 0;
     this.t = 0;
@@ -130,11 +149,40 @@ export class Ride {
     app.showLabels = app.showEvent = false;
     app.showCurrent();
     app.togglePanel(false);
+    if (this.flat) this.seat.sit();
     this.veil(1);
+    app.stayOn();
   }
 
-  /** Everything as the rest of the app expects it; `dark`: to come into view by and by. */
-  /** `go`: the physics run of the last scene goes on. */
+  play(on = this.paused) { this.paused = !on; this.app.changed(); }
+
+  /** To the beginning of another line. What has happened in its scene before happens at once. */
+  go(i) {
+    const to = this.lines[i];
+    if (!this.on || this.over || !to) return;
+    const { app } = this;
+    const { paused } = this;
+    const scene = this.plan.find((s) => s.lines.includes(to));
+    this.leave();
+    this.scene = this.line = this.part = this.blink = null;
+    this.t = scene.from;
+    this.paused = false;
+    this.quick = true;
+    while (this.t < to.t) {
+      const dt = Math.min(0.1, to.t - this.t + 1e-6);
+      this.step(dt);
+      if (app.run.on) app.run.step(dt); else app.shot?.update(dt, false);
+      app.inside.immerse.step(dt);
+      if (app.inside.on) app.inside.update(dt);
+    }
+    this.step(1e-3);
+    this.quick = false;
+    this.paused = paused;
+    if (this.flat) this.seat.tell();
+  }
+
+  /** Everything as the rest of the app expects it; `dark`: to come into view by and by.
+   *  `go`: the physics run of the last scene goes on. */
   end(dark = false, go = false) {
     const { app } = this;
     this.dark = dark ? 1 : 0;
@@ -144,9 +192,40 @@ export class Ride {
     this.on = false;
     this.leave(go);
     this.shine(() => 1, 1);
+    if (this.flat) this.seat.rise(go);
+    app.stayOn();
   }
 
-  /** What comes after the ride. */
+  /** The ride is over, and whoever took it has MAIA for themselves. The physics run goes on, with its histogram. */
+  free() {
+    const { app, flat } = this;
+    this.end(true, true);
+    app.afresh(true);
+    if (!flat) { app.standAt(HERE); this.stay(); }
+    app.run.start(); // unless it is on
+    app.run.play(true);
+    app.run.saved = true;
+    if (flat) { if (innerWidth > 1000 && innerHeight > 600) app.options.toggle(true); return; } // it is at the top of them
+    app.togglePanel(false);
+    app.spots[`${app.scenery} chart`] = [-0.84, 1.7, -0.1]; // beside the names, and nearer to the middle than usual
+    app.toggleChart(true);
+    app.input.laid.fill(null);
+    this.loose = true;
+  }
+
+  /** From the platform of the ride down to the floor. */
+  land() {
+    this.loose = this.car.visible = false;
+    if (this.app.renderer.xr.isPresenting) this.app.place('life'); // on the page the camera stands elsewhere
+  }
+
+  /** Once a frame, without a kiosk. */
+  alone(dt) {
+    if (this.on) { this.step(dt); if (this.over) this.free(); return; }
+    this.appear(dt);
+    if (this.loose && (this.app.panel.visible || this.app.input.picked())) { this.land(); this.app.togglePanel(true); }
+  }
+
   /** The platform is still there after the ride, without words. */
   stay() {
     const { car, app } = this;
@@ -161,6 +240,7 @@ export class Ride {
   }
 
   veil(a) {
+    if (this.flat) { this.seat.dark(a); return; }
     const { veil } = this.app.inside.immerse;
     veil.position.copy(this.app.head);
     veil.material.opacity = a;
@@ -170,21 +250,23 @@ export class Ride {
   step(dt) {
     if (!this.on || this.over) return;
     const { app } = this;
-    if (!this.worn(dt)) { this.veil(1); return; }
+    if (this.flat && !this.quick) this.seat.look(dt);
+    if (this.paused) { if (this.flat) { this.seat.place(dt); this.seat.tell(); } return; }
+    if (!this.flat && !this.worn(dt)) { this.veil(1); return; }
     const t = (this.t += dt);
-    const scene = PLAN.find((s) => t >= s.from && t < s.until);
-    if (!scene) { this.over = t >= TAKES; this.veil(1); return; }
+    const scene = this.plan.find((s) => t >= s.from && t < s.until);
+    if (!scene) { this.over = t >= this.takes; this.veil(1); return; }
     if (scene !== this.scene) { this.leave(); this.enter(scene); }
     if (this.lost) this.settle();
     this.lost = false;
-    this.again(dt, t);
+    if (!this.flat) this.again(dt, t);
     app.togglePanel(false);
     const line = scene.lines.findLast((l) => t >= l.t);
     if (line !== this.line) this.say(line);
     this.move();
     const part = line.parts.findLast((p) => t >= p.from) ?? line.parts[0];
     this.car.tell(part, t, line.zoom ? line.read + 0.6 : scene.until - scene.fade);
-    if (part !== this.part && t >= part.from) { this.part = part; app.music.foley?.tick(); } // there is something to read
+    if (part !== this.part && t >= part.from) { this.part = part; if (!this.quick) app.music.foley?.tick(); } // there is something to read
     this.race(line, dt);
     this.arrow.step(dt, app, line.point ? t - line.parts.at(-1).from : -1, line.read - t);
     this.car.follow(app.headYaw(), dt);
@@ -195,6 +277,7 @@ export class Ride {
     this.shine((id) => (!lit ? 1 : lit.includes(id) ? 1.6 : 0.16), 1 - Math.exp(-dt * 4));
     if (scene.clock) this.pace(scene.clock, dt);
     this.veil(Math.max(this.blink ? 1 : 0, 1 - smooth((t - scene.from) / FADE), smooth((t - scene.until + scene.fade) / scene.fade)));
+    if (this.flat && !this.quick) { this.seat.caption(this.car.told, this.car.words.material.opacity); this.seat.place(dt); this.seat.tell(); }
   }
 
   /** The two beams in the handrail. They go around as long as the line about them lasts, and before a
@@ -231,7 +314,7 @@ export class Ride {
 
   raise() {
     const { inside } = this.app;
-    inside.quanta.matrix.elements[13] += 0.16; // there are words under it
+    inside.quanta.matrix.elements[13] += this.flat ? 0.1 : 0.16; // there are words under it
     inside.immerse.aim();
   }
 
@@ -240,10 +323,12 @@ export class Ride {
   settle() {
     const { app, scene } = this;
     const [x, , z] = scene.at;
+    if (this.flat) this.seat.face();
     this.headAt = app.head.clone();
     this.headYaw = app.headYaw();
     this.front = Math.atan2(x - scene.look[0], z - scene.look[2]) - app.headYaw();
     this.car.settle(app.head, app.headYaw(), scene.inside !== undefined);
+    if (this.flat) this.car.sign.visible = false; // the words are on the page
     if (app.inside.immerse.on) { app.inside.immerse.place(); this.raise(); }
   }
 
@@ -292,7 +377,7 @@ export class Ride {
       if (this.blink > 0.3) { this.headAt.copy(app.head); this.car.settle(app.head, this.headYaw, false); this.blink = 0; }
       return;
     }
-    if (scene !== PLAN[0] || (line && line !== scene.lines[0] && line !== scene.lines[1])) return;
+    if (scene !== this.plan[0] || (line && line !== scene.lines[0] && line !== scene.lines[1])) return;
     this.astray = app.head.distanceTo(this.headAt) > 0.3 ? (this.astray ?? 0) + dt : 0;
     if (this.astray > 1) { this.astray = 0; this.blink = 1e-3; }
   }
@@ -330,7 +415,10 @@ export class Ride {
     if (scene.inside !== undefined) return;
     const leg = scene.lines.find((l) => l.to);
     const k = !leg ? 0 : app.calm.matches ? (t >= leg.t ? 1 : 0) : travel(t - leg.t, leg.there - leg.t);
-    this.stand(scene.at.map((v, i) => v + (leg ? leg.to[i] - v : 0) * k));
+    // On a screen one sees less to the sides, and so stays farther back.
+    const { seat, flat } = this;
+    const [from, to] = [flat ? seat.far(0.72, 1.2) : 1, flat ? seat.far(0.5) : 1];
+    this.stand(scene.at.map((v, i) => (leg ? v * from * (1 - k) + leg.to[i] * to * k : v * (scene.cut === 0 ? from : to))));
     // Everything grows around the collision, which to the eye is the same as getting smaller on the way
     // there. At an even pace each second makes it larger by the same factor.
     const zoom = scene.lines.at(-1);

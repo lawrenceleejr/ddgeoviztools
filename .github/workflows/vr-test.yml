@@ -40,6 +40,6 @@ jobs:
       - run: npx playwright install --only-shell chromium
       - run: npm run vr:model
       - name: The committed model matches data/output
-        run: git diff --exit-code -- public/vr
+        run: git diff --exit-code -- public/vr src/vr/detector.json
       - run: npm run build
       - run: npm run vr:test -- --shard ${{ matrix.part }}/10 --workers 2

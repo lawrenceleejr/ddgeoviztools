@@ -74,6 +74,7 @@ export class Options {
     $('views').append(...Object.entries(VIEWS).map(([name, at]) => el('button', { textContent: name, onclick: () => app.view(at) })));
     $('views').append(el('button', { textContent: 'Inside the collision', onclick: () => app.inside.enter() }));
     $('replay').onclick = () => { app.run.end(); app.showCurrent(); };
+    $('examples').onclick = () => app.backToExamples();
     $('r-graph').onclick = () => { this.toggle(true); this.root.querySelector('.scroll').scrollTop = 0; };
 
     const page = new URL('./', location.href).href;
@@ -95,19 +96,19 @@ export class Options {
       if (e.key === 'f') app.fullScreen();
       if (e.key === 'm') app.music.toggle();
       if (e.key === 'r') app.startOver();
-      if (e.key === 'p' && !document.documentElement.classList.contains('embed')) app.savePicture();
+      if (e.key === 'p' && !app.ride?.on && !document.documentElement.classList.contains('embed')) app.savePicture();
     });
   }
 
   isOpen = false;
   beats = { t: 0, n: 0 };
 
-  /** A frame took `ms`, with what `now` of pace.js leaves of the picture. Once a second, how many there are. */
-  beat(ms, now, dozing) {
+  /** A frame took `ms`, with `wide` of the width drawn, or null without the lens. Once a second, how many there are. */
+  beat(ms, wide, dozing) {
     const b = this.beats;
     b.t += ms; b.n++;
     if (b.t < 1000) return;
-    $('fps').textContent = dozing ? 'Nothing is moving, so the picture is only drawn now and then.' : `${Math.round((b.n * 1000) / b.t)} FPS${now?.size < 1 ? ` at ${Math.round(now.size * 100)}% resolution` : ''}${now && !this.app.moving.air && this.app.studio.haze ? ', light and dust off' : ''}`;
+    $('fps').textContent = dozing ? 'Nothing is moving, so the picture is only drawn now and then.' : `${Math.round((b.n * 1000) / b.t)} FPS${wide && wide < 1 ? ` at ${Math.round(wide * 100)}% resolution` : ''}${wide && !this.app.moving.air && this.app.studio.haze ? ', light and dust off' : ''}`;
     b.t = b.n = 0;
   }
 
@@ -151,7 +152,7 @@ export class Options {
   }
 
   toggle(on = !this.isOpen, time = MOVE) {
-    if (on === this.isOpen || (on && this.app.tour.on)) return;
+    if (on === this.isOpen || (on && (this.app.tour.on || this.app.ride?.on))) return;
     this.isOpen = on;
     clearTimeout(this.leaving);
     this.root.inert = !on;
@@ -162,16 +163,18 @@ export class Options {
     if (fresh && !calm.matches) requestAnimationFrame(() => requestAnimationFrame(() => this.move(time))); else this.move(time);
     $('open').setAttribute('aria-expanded', on);
     $('copied').textContent = '';
+    if (!on) $('bad').textContent = '';
     (on ? $('close') : $('open')).focus({ preventScroll: true, focusVisible: false });
   }
 
   /** The sheet, the row at the bottom and the detector go together. */
   move(time) {
     this.root.style.setProperty('--move', `${time}s ${CURVE}`);
-    const row = [...document.querySelector('footer').children];
+    const row = [...document.querySelector('footer').children, $('run'), $('inside')];
     const from = row.map((e) => e.getBoundingClientRect());
     this.root.classList.toggle('up', this.isOpen);
     document.body.classList.toggle('options', this.isOpen);
+    this.app.foot();
     this.app.makeRoom(time);
     if (calm.matches) return;
     for (const a of this.gliding) a.cancel();
@@ -203,6 +206,7 @@ export class Options {
     for (const b of $('cuts').children) b.setAttribute('aria-pressed', Number(b.value) === app.cut);
     if (this.listed !== app.events) {
       this.listed = app.events;
+      $('examples').hidden = app.events === app.examples || !app.examples.length;
       $('events').replaceChildren(...app.events.map((e, i) => el('tr', {},
         el('td', {}, el('button', { textContent: e.view.event.title || e.name, onclick: () => { app.run.end(); app.stepEvent(i - app.eventIndex); } })),
         el('td', { textContent: e.view.event.tracks }),

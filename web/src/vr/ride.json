@@ -1,5 +1,6 @@
 [
-  { "id": "hello", "text": "Hello, and welcome aboard! You don't have to press anything. Just look around, and enjoy the ride." },
+  { "id": "hello", "text": "Hello, and welcome aboard! You don't have to press anything. Just look around, and enjoy the ride.",
+    "screen": "Hello, and welcome aboard! You don't have to do anything. Just sit back, and enjoy the ride." },
   { "id": "big", "text": "This is MAIA. It is a giant camera for tiny particles, and it is as tall as a four-story house. Half of it is under the floor." },
   { "id": "beams", "text": "The particles are called muons. They race around a big ring, almost as fast as light. And right in the middle of MAIA, they crash into each other." },
   { "id": "open", "text": "Let's open it up!" },
@@ -21,5 +22,6 @@
   { "id": "muon", "text": "Why muons? They are like electrons, but 200 times heavier. So a ring can bring them to very high energy, and all of it goes into the crash." },
   { "id": "pairs", "text": "Sometimes, there would even be two Higgs bosons at once. They could help us find out why the Higgs exists, and what happened when the universe was brand new." },
   { "id": "plan", "text": "MAIA has not been built yet. People are still planning it. Maybe one day, you can help!" },
-  { "id": "yours", "text": "Now it's your turn. Look around for as long as you like. And if you have the controllers in your hands, you can explore MAIA yourself." }
+  { "id": "yours", "text": "Now it's your turn. Look around for as long as you like. And if you have the controllers in your hands, you can explore MAIA yourself.",
+    "screen": "Now it's your turn. You can turn MAIA around, come closer, and look for more crashes. Take as long as you like." }
 ]
