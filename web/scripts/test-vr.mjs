@@ -1615,6 +1615,11 @@ const tests = {
       for (let i = 0; i < 90; i++) car.follow(car.rotation.y + 2, 1 / 30);
       out.along = Math.abs(car.sign.rotation.y - 2) < 0.06;
       for (let i = 0; i < 90; i++) car.follow(car.rotation.y, 1 / 30);
+      // They gather speed and come to rest, without a jerk at either end.
+      const way = [0]; const at = car.sign.rotation.y;
+      for (let i = 0; i < 288; i++) { const a = car.sign.rotation.y; car.follow(car.rotation.y + at + 1, 1 / 72); way.push((car.sign.rotation.y - a) * 72); }
+      out.soft = way.every((v, i) => !i || Math.abs(v - way[i - 1]) < 0.15 * Math.max(...way)) && Math.min(...way) > -1e-3 && Math.max(...way) > 0.8 && Math.abs(way.at(-1)) < 0.01;
+      for (let i = 0; i < 300; i++) car.follow(car.rotation.y, 1 / 30);
       const was = app.rig.position.clone();
       // A headset that is put on may move the room. The ride stays, without the menu, and with the eyes where they belong.
       const eye = () => app.head.clone().applyMatrix4(app.rig.matrixWorld);
@@ -1683,7 +1688,7 @@ const tests = {
     });
     check(r.seen === 'false,false,true,true,false,false' && r.alone && r.kept && !r.menu, `it does not go by itself: ${JSON.stringify(r)}`);
     near(r.child[0], 3.3, 0.02, 'the eyes of a child'); near(r.child[1], 2.2, 0.02, 'the platform under its feet');
-    check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.fades && r.arrow && r.aside && r.along, `something is missing: ${JSON.stringify(r)}`);
+    check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.fades && r.arrow && r.aside && r.along && r.soft, `something is missing: ${JSON.stringify(r)}`);
     check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.size > 20 && r.rate < 0.9, `no comfortable ride: ${JSON.stringify(r)}`);
     check(r.theirs && r.stays && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.exit());

@@ -439,6 +439,7 @@ const SIZE = 46; // px, of the type
 const FAR = 2.1; // m, the words from the eyes
 const WIDE = 2; // m
 const ASIDE = 0.45; // rad that one can look away from the words before they come along
+const SPRING = 3.4; // 1/s, how stiff: they are there after about a second and a half
 
 const [GROWS, FLOWS] = [1.5, 0.6]; // s in which the arrow reaches the middle, and in which it then runs into it
 const [NEAR, SHORT] = [1.5, 0.3]; // m from the eyes where it starts, and from the collision point where it ends
@@ -608,20 +609,29 @@ class Car extends Group {
     this.rotation.y = yaw;
     METAL.uniforms.uRail.value = Math.max(0.3, tall - BELOW);
     const a = below ? -0.5 : 0.3;
-    this.sign.rotation.y = 0;
+    this.sign.rotation.y = this.goal = this.speed = 0;
+    this.coming = false;
     this.sign.visible = true;
     this.words.position.set(0, tall + FAR * Math.sin(a), -FAR * Math.cos(a));
     this.words.rotation.x = a;
     this.updateMatrixWorld(true);
   }
 
-  /** The words come along with someone who looks around, slowly, once they are off to the side. */
+  /** The words come along with someone who looks around, once they are off to the side. They move like
+   *  something with weight on a soft spring that does not swing: they gather speed, and come to rest. */
   follow(yaw, dt) {
-    const { sign } = this;
-    const off = Math.atan2(Math.sin(yaw - this.rotation.y - sign.rotation.y), Math.cos(yaw - this.rotation.y - sign.rotation.y));
+    const { rotation } = this.sign;
+    const round = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    const look = yaw - this.rotation.y;
+    const off = round(look - rotation.y);
     if (Math.abs(off) > ASIDE) this.coming = true;
-    if (Math.abs(off) < 0.05) this.coming = false;
-    if (this.coming) sign.rotation.y += off * (1 - Math.exp(-dt * 3));
+    if (this.coming) this.goal = look;
+    if (Math.abs(off) < 0.03 && Math.abs(this.speed) < 0.06) this.coming = false; // the spring still takes them to where that was
+    const x = round(rotation.y - this.goal);
+    const c = this.speed + SPRING * x;
+    const e = Math.exp(-SPRING * dt);
+    rotation.y += (x + c * dt) * e - x;
+    this.speed = (this.speed - SPRING * c * dt) * e;
   }
 
   /** The caption to read at `t`. Each is there at once, with a sound, and fades away; the last is gone at `end`. */
