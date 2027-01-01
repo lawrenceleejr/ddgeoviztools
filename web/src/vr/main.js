@@ -1037,7 +1037,7 @@ class App {
     const e = $('event');
     e.style.fontSize = '';
     if (!e.clientWidth || e.scrollWidth <= e.clientWidth) return;
-    let size = (16 * e.clientWidth) / e.scrollWidth;
+    let size = (16 * e.clientWidth) / e.scrollWidth - 0.3; // without that an iPhone, which rounds otherwise, cuts off the end
     // Type does not shrink quite evenly, so look, and take off a little more if need be.
     do e.style.fontSize = `${Math.max(12, size).toFixed(2)}px`; while (e.scrollWidth > e.clientWidth && (size -= 0.15) > 12);
   }
@@ -1606,7 +1606,8 @@ class App {
     else if (calm.matches && this.colliding && !wait) this.collide(); // otherwise when the beams meet
     const ev = this.event;
     $('event').textContent = ev ? ev.title || this.eventName : 'No event loaded';
-    $('source').replaceChildren(...(ev ? [Object.assign(document.createElement('span'), { className: 'whose', textContent: `${ev.title ? this.eventName : 'event'} ` }), `${this.eventIndex + 1} of ${this.events.length} · ${ev.tracks} tracks`,
+    $('source').replaceChildren(...(ev ? [Object.assign(document.createElement('span'), { className: 'whose', textContent: `${ev.title ? this.eventName : 'event'} ` }), `${this.eventIndex + 1}`,
+      Object.assign(document.createElement('span'), { className: 'of', textContent: ` of ${this.events.length}` }), ` · ${ev.tracks} tracks`,
       Object.assign(document.createElement('span'), { className: 'hits', textContent: ` · ${ev.hits.length} hits` }), ` · ${ev.energy.toFixed(0)} GeV`] : []));
     this.fitName();
     this.changed();

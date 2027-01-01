@@ -71,7 +71,8 @@ button:hover { text-decoration-color: #fff; }
 .key .solid { fill: currentColor; }
 .key .thick { stroke-width: 2.5; }
 #source { font-size: 13px; color: #d9cfc4; }
-#source .hits, #source .whose { display: inline; }
+#source .hits, #source .whose, #source .of { display: inline; }
+@media (min-width: 1201px) { .event p { width: 310px; } } /* so that the buttons stay where they are from one event to the next */
 @media (max-width: 1200px) { #source .hits { display: none; } } /* so that the row at the bottom stays one row */
 .key:active:enabled { background: rgba(245, 238, 230, 0.26); }
 @media (hover: hover) { .key:hover:enabled { border-color: #f5eee6; } }
@@ -185,8 +186,9 @@ textarea {
   .event { flex: 1 1 100%; min-width: 0; gap: 10px; }
   .event p { flex: 1; min-width: 0; }
   #event { line-height: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* fitName() in main.js makes a long one smaller */
-  #source { font-size: 12px; }
+  #source { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #source .hits, #source .whose { display: none; }
+  @media (max-width: 379px) { #source .of { display: none; } }
   footer .cut { flex: 1 1 100%; }
   .cut input { flex: 1; min-width: 0; }
   footer small { order: 0; }
@@ -302,7 +304,7 @@ textarea {
   #r-formula { font-size: 15px; line-height: 1.4; }
   #r-note { font-size: 13px; min-height: 0; }
   #run, #inside { transition: opacity 0.2s, visibility 0.2s; }
-  body.options #run, body.options #inside { opacity: 0; visibility: hidden; } /* beside the sheet there is no room for them */
+  body.options :is(#run, #inside, .press) { opacity: 0; visibility: hidden; } /* beside the sheet there is no room for them */
 }
 @media (max-aspect-ratio: 1/1) and (min-width: 701px) { body.options #run, body.options #inside { right: 408px; } }
 

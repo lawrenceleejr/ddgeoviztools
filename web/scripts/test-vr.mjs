@@ -2413,7 +2413,7 @@ const tests = {
     const page = await open({ phone: true, headset: false });
     // The names of the events stay on one line, whatever the phone, and are whole.
     const { width, height } = page.viewportSize();
-    for (const w of [430, 402, 375, 360]) {
+    for (const w of [430, 402, 393, 375, 360]) {
       await page.setViewportSize({ width: w, height });
       await page.waitForFunction((w) => app.camera.aspect === w / innerHeight, w);
       const bad = await page.evaluate(() => {
@@ -2429,6 +2429,7 @@ const tests = {
         return out;
       });
       check(!bad.length, `names that do not fit in ${w} px: ${bad}`);
+      check(await page.evaluate((of) => { const e = document.getElementById('source'); return e.offsetHeight < 24 && e.scrollWidth <= e.clientWidth && / of 10/.test(e.innerText) === of; }, w >= 380), `the line below the name in ${w} px`);
     }
     await page.setViewportSize({ width, height });
     const cdp = await page.context().newCDPSession(page);
@@ -2785,6 +2786,21 @@ const tests = {
     clean(page);
   },
 
+  async 'on a laptop the buttons stay where they are from one event to the next'() {
+    const page = await open({ headset: false });
+    for (const width of [1210, 1280, 1700]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForFunction((w) => app.camera.aspect === w / 800, width);
+      const r = await page.evaluate(() => app.events.map(() => {
+        app.stepEvent(1);
+        const at = (id) => Math.round(document.getElementById(id).getBoundingClientRect().left);
+        return [at('physics'), at('cut'), at('music'), document.querySelector('.event p').scrollWidth <= 310, document.getElementById('source').offsetHeight < 24, document.querySelector('footer').offsetHeight].join();
+      }));
+      check(new Set(r).size === 1 && r[0].endsWith('true,true,44'), `${width} px: ${r.join(' | ')}`);
+    }
+    clean(page);
+  },
+
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
     const page = await open({ phone: true, query: '?lens' });
     const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far
@@ -2972,6 +2988,10 @@ const tests = {
       const seen = await page.evaluate(() => { const b = document.getElementById('options').getBoundingClientRect(); return { b: [b.left, b.top, b.right, b.bottom], w: innerWidth, h: innerHeight, off: app.camera.view?.enabled, focus: document.activeElement.id }; });
       check(seen.b[0] >= 0 && seen.b[1] >= 0 && seen.b[2] <= seen.w + 0.5 && seen.b[3] <= seen.h + 0.5, `options off the screen: ${JSON.stringify(seen)}`);
       check(seen.off && seen.focus === 'close', 'the detector did not make room, or focus was left behind');
+      const order = await get(() => [[...document.querySelectorAll('#options section:not([hidden])')].map((s) => s.querySelector('th, h3')?.textContent).slice(0, 8).join(), document.querySelectorAll('#options details:not([open])').length].join());
+      check(order === `Event,Look From,Show,Cutaway,Volume,Picture,Put MAIA on Your Own Page,Kiosk Mode,3`, `order: ${order}`);
+      await press('#exhibit summary');
+      check(await get(() => { const b = document.querySelector('#exhibit a.on').getBoundingClientRect(); return b.height > 20 && b.right < innerWidth; }), 'kiosk mode does not unfold');
       await press('#events tr:nth-child(3) button');
       check(await get(() => app.eventIndex === 2 && /Two Photons/.test(document.getElementById('event').textContent)), 'event list');
       await press('#cuts button:nth-child(4)');
