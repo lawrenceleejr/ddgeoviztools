@@ -1890,6 +1890,12 @@ const tests = {
         await page.waitForTimeout(150);
         check(await now() === 'true,false,0,90,false,false,false', `${phone ? 'touch' : 'mouse'}, ${id}: ${await now()}`);
       }
+      if (!phone) { // a mouse that moves answers, too, and the click that comes right after it is part of that
+        await page.evaluate(() => { app.kiosk.idle = 75; });
+        await page.waitForFunction(() => app.kiosk.doubt);
+        await page.evaluate(() => new Promise((ok) => { dispatchEvent(new PointerEvent('pointermove')); const wait = () => (app.kiosk.doubt ? setTimeout(wait, 1) : ok(document.getElementById('next').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), document.getElementById('next').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))); wait(); }));
+        check(await now() === 'true,false,0,90,false,false,false', `a click with the move: ${await now()}`);
+      }
       await press(spots.next); // and the next one does
       await page.waitForFunction(() => app.eventIndex === 1);
       clean(page);
