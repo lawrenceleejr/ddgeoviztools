@@ -90,8 +90,8 @@ export const STOPS = [
   {
     // The numbers are 865 fb and 3.25 fb from arXiv:2508.06239, for 10 inverse attobarns.
     name: 'Why Collide Muons',
-    text: 'A muon is a fundamental particle, so all of its energy goes into the collision, while a proton shares its energy among the quarks and gluons inside it. It is also 207 times heavier than an electron and radiates far less in a ring. So one ring can reach 10 TeV. At that energy W bosons given off by the muons often fuse into a Higgs boson, and sometimes into two. The pairs show how the Higgs boson interacts with itself. That could tell us why there is a Higgs field at all, and how particles got their mass in the early universe.',
-    facts: [['Higgs bosons', 'almost 9 million'], ['Pairs of them', 'about 30,000'], ['Time', 'about 5 years']],
+    text: 'Muons are fundamental particles, so all of their energy goes into the collision. They are 207 times heavier than electrons and lose far less energy in a ring, so one ring could reach 10 TeV. Higgs bosons that come in pairs show how the Higgs interacts with itself, and could help explain why it exists.',
+    facts: [['Higgs bosons', 'almost 9 million'], ['In pairs', 'about 30,000']],
     event: true,
     size: [6.4, 5.4], at: [0, 0, 0], from: [54, 25],
   },
