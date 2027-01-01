@@ -1125,7 +1125,7 @@ class App {
         if (this.pending) {
           if (this.tour.on) { this.tour.jump = true; this.tour.look(); } else this.place(this.pending);
           this.pending = null;
-          if (!this.ride?.on) this.togglePanel(true);
+          if (!this.ride?.on && !this.kiosk?.loose) this.togglePanel(true);
           if (this.arriving && !this.tour.on) this.showCurrent(ARRIVE); // from now, not from the press of the button
           this.arriving = false;
         }
