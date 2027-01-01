@@ -102,11 +102,11 @@ footer input { pointer-events: auto; }
 footer .cut { margin: 0; }
 .volume { display: flex; align-items: center; justify-content: space-between; }
 .volume input { flex: 0 1 200px; }
-#full, #music, #r-play { color: inherit; }
+#full, #music { color: inherit; }
 .icon { min-width: 44px; margin: 0; padding: 0; display: inline-grid; place-items: center; }
 .icon.busy { opacity: 0.35; }
 .icon svg, .key svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-[aria-pressed='true'] .off, [aria-pressed='false'] .on { display: none; }
+[aria-pressed='true'] .off, [aria-pressed='false'] .on, #r-play:not(.paused) .off, #r-play.paused .on { display: none; }
 small { font-size: 9px; color: #a89f96; white-space: nowrap; }
 small a { color: inherit; pointer-events: auto; padding: 8px 0; text-underline-offset: 3px; text-decoration-color: rgba(255, 255, 255, 0.35); }
 footer small { flex: 1 1 105px; order: 9; text-align: right; line-height: 1.5; font-size: 11px; color: #d9cfc4; container-type: inline-size; }

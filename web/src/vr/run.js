@@ -136,7 +136,7 @@ export class Run {
     this.playing = on;
     if (on) { this.since = this.clock; this.until = 1e9; } else { this.until = this.clock; this.keep(); this.app.relax(); }
     const b = $('r-play');
-    b.setAttribute('aria-pressed', on);
+    b.classList.toggle('paused', !on);
     b.setAttribute('aria-label', on ? 'Pause the run' : 'Resume the run');
     b.title = on ? 'Pause (space)' : 'Resume (space)';
     this.offer();

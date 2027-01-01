@@ -746,8 +746,15 @@ const tests = {
       const box = (q) => document.querySelector(q).getBoundingClientRect();
       const [w, h, svg, all] = [box('#r-chart button:nth-of-type(8)'), box('#r-chart button:nth-of-type(9)'), box('#r-chart .maybe svg'), box('#r-chart .maybe')];
       out.under = svg.top >= w.bottom - 1 && svg.left >= w.left - 1 && svg.right <= h.right + 1 && svg.width > 0.7 * (h.right - w.left) && all.bottom - svg.bottom >= 13;
+      // For a screen reader: a name in words and the count, and a button whose name tells what it does.
+      app.run.counts[5] = 12345; go(0.1);
+      out.bars = [...document.querySelectorAll('#r-chart button')].map((b) => b.getAttribute('aria-label'));
+      const play = document.getElementById('r-play');
+      const icon = () => [play.getAttribute('aria-label'), play.hasAttribute('aria-pressed'), ...[...play.querySelectorAll('path')].map((p) => getComputedStyle(p).display !== 'none')].join();
+      out.play = [icon()];
       app.options.toggle(false);
       app.run.play(); go(1); out.again = app.bib.visible;
+      out.play.push(icon());
       dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       go(6);
       out.over = [app.run.on, lit(), app.bib.visible, app.events.filter((e) => e.view.visible).length, document.getElementById('run').hidden, document.getElementById('r-counts').hidden, document.body.className].join();
@@ -761,6 +768,9 @@ const tests = {
     check(r.most >= 1 && r.most < 9, `${r.most} events at once`);
     check(r.fizzle === 'true,true' && r.paused === 'false,false,false,1,true', `paused: ${r.fizzle} then ${r.paused}`);
     check(r.wimp === '1,true,true,true,true,true' && r.axis === 'Hypothetical' && r.under, `a WIMP: ${r.wimp} ${r.axis} ${r.under}`);
+    check(r.bars.length === 9 && r.bars.every((b) => /^[A-Z][\w -]+: \d+\. Show one$/.test(b)) && r.bars[5] === 'Top Quark Pair: 12345. Show one', `names of the bars: ${r.bars}`);
+    check(r.play.join() === 'Resume the run,false,false,true,Pause the run,false,true,false', `the button to pause: ${r.play}`);
+    check(await page.evaluate(() => document.getElementById('event').closest('[role=status]').textContent.includes('tracks')), 'the event is not announced');
     check(r.again && r.over === 'false,0,false,1,true,true,', `the end: ${JSON.stringify(r)}`);
     clean(page);
     return r.counts.join(' ');
