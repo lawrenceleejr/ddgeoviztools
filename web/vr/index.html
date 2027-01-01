@@ -39,6 +39,11 @@
     <div id="veil" aria-hidden="true"></div>
     <div id="press" aria-hidden="true"><svg width="92" height="92" viewBox="0 0 92 92"><circle cx="46" cy="46" r="43" /><circle class="done" cx="46" cy="46" r="43" pathLength="1" /></svg><p><span>Keep pushing in</span></p></div>
     <div id="focus" aria-hidden="true" hidden><i></i></div>
+    <section id="ride" aria-label="Ride" hidden>
+      <div id="d-dark"></div>
+      <p id="d-text" aria-live="polite"></p>
+      <div id="d-line"></div>
+    </section>
     <header>
       <div class="title">
         <a href="https://www.muoncollider.us/" target="_blank" rel="noopener"><img src="/vr/usmcc.png" width="52" height="64" alt="US Muon Collider Collaboration" /></a>
@@ -85,6 +90,7 @@
       <p class="row"><button id="i-more" aria-expanded="false" aria-controls="i-text">More info</button><button id="i-end">Back to the detector</button></p>
     </section>
     <footer>
+      <p class="row" id="drive" hidden><button id="d-back" class="key" aria-label="Back" title="Back (←)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5" /></svg></button><button id="d-play" class="key" aria-label="Pause the ride" aria-pressed="true" title="Pause (space)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path class="on thick" d="M9 6v12M15 6v12" /><path class="off solid" d="M8 5.5v13l11-6.5z" /></svg></button><button id="d-next" class="key" aria-label="Next" title="Next (→)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5" /></svg></button><button id="d-end" title="End ride (Esc)">End ride</button></p>
       <div class="event">
         <button id="prev" class="key" aria-label="Previous event" title="Previous event (←)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5" /></svg></button>
         <button id="next" class="key" aria-label="Next event" title="Next event (→)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5" /></svg></button>
@@ -150,11 +156,16 @@
         <textarea id="snippet" readonly rows="6" spellcheck="false" aria-label="HTML to paste into your page"></textarea>
         <p class="row"><button id="copy">Copy</button><span id="copied" class="dim" role="status"></span></p>
       </section>
+      <section id="rides">
+        <h3>The Ride</h3>
+        <p class="dim">Four minutes for children, and for anyone new to this. It goes by itself, into the detector and into a collision, and explains everything in short captions. To take it in VR, start it and then press the headset icon.</p>
+        <p class="row"><button id="board">Start the ride</button></p>
+      </section>
       <section id="exhibit">
         <h3>Kiosk Mode</h3>
         <p class="dim">For a stand or a museum. The page gives the tour and a physics run by itself, on a screen or in a headset, invites people to take over, and starts again when they have left.</p>
-        <p class="dim">The ride is for children, and for anyone new to VR. It starts by itself when the headset is put on, explains everything in short captions, takes about four minutes and needs no controllers. Afterwards people can explore by themselves.</p>
-        <p class="row"><a class="on" href="?kiosk">Start kiosk mode</a><a class="on" href="?kiosk=ride">Start the ride</a><a class="off" href="./">Leave kiosk mode</a></p>
+        <p class="dim">The ride can be the show, too. In a headset it starts by itself when someone puts it on, and needs no controllers. Afterwards people can explore by themselves.</p>
+        <p class="row"><a class="on" href="?kiosk">Start kiosk mode</a><a class="on" href="?kiosk=ride">Start the ride as a kiosk</a><a class="off" href="./">Leave kiosk mode</a></p>
       </section>
       <section>
         <p class="row"><a href="https://arxiv.org/abs/2502.00181" target="_blank" rel="noopener">The MAIA paper</a></p>

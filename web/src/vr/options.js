@@ -96,7 +96,7 @@ export class Options {
       if (e.key === 'f') app.fullScreen();
       if (e.key === 'm') app.music.toggle();
       if (e.key === 'r') app.startOver();
-      if (e.key === 'p' && !document.documentElement.classList.contains('embed')) app.savePicture();
+      if (e.key === 'p' && !app.ride?.on && !document.documentElement.classList.contains('embed')) app.savePicture();
     });
   }
 
@@ -152,7 +152,7 @@ export class Options {
   }
 
   toggle(on = !this.isOpen, time = MOVE) {
-    if (on === this.isOpen || (on && this.app.tour.on)) return;
+    if (on === this.isOpen || (on && (this.app.tour.on || this.app.ride?.on))) return;
     this.isOpen = on;
     clearTimeout(this.leaving);
     this.root.inert = !on;

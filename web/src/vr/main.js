@@ -33,6 +33,8 @@ import { Options } from './options.js';
 import { Tour, STOPS, UNDER } from './tour.js';
 import { countVisit, countVisitor } from './count.js';
 import { Kiosk } from './kiosk.js';
+import { Ride } from './ride.js';
+import { FLAT_FLOOR } from './seat.js';
 
 // Apple Vision Pro: with hand tracking it asks for one more permission, and tells of the same pinch twice.
 const SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.test(navigator.userAgent);
@@ -59,7 +61,6 @@ const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
 const RISE = 1.5;
-const FLAT_FLOOR = -5.98; // the page shows the whole detector; in VR the floor is where you stand
 const query = new URLSearchParams(location.search);
 const embedded = query.has('embed'); // a small view inside someone else's page
 const $ = (id) => document.getElementById(id);
@@ -259,6 +260,7 @@ class App {
     countVisit();
     this.music.greet();
     if (query.has('kiosk') && !embedded) { this.kiosk = new Kiosk(this, { ...Object.fromEntries(query.get('kiosk').split(',').map((k) => [k, true])), eyes: SAFARI, count: () => countVisitor(BASE) }); this.resize(); }
+    else if (query.has('ride') && !embedded) this.startRide();
     else if (query.has('tour') && !embedded) this.tour.start(); else this.open();
   }
 
@@ -275,6 +277,7 @@ class App {
     $('file').onchange = (e) => this.openFiles([...e.target.files]).finally(() => { e.target.value = ''; });
     this.dropping();
     $('explore').onclick = () => this.tour.start();
+    $('board').onclick = () => this.startRide();
     $('i-end').onclick = () => this.inside.leave();
     $('i-more').onclick = () => this.inside.more();
     $('t-back').onclick = () => this.tour.go(this.tour.i - 1);
@@ -302,6 +305,7 @@ class App {
       }
       if (e.key === 'Escape' && this.inside.on && !this.options.isOpen && !document.fullscreenElement) this.inside.leave();
       if (e.target.matches?.('input[type=range], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (this.ride?.on) return; // it has keys of its own (seat.js)
       const way = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key]; // the pages are what a presenter's remote sends
       if (way && !(this.options.isOpen && e.key.startsWith('Page'))) {
         if (e.key.startsWith('Page')) e.preventDefault();
@@ -411,7 +415,7 @@ class App {
 
   /** The screen stays on, where the browser can do that, while something goes on by itself. */
   async stayOn() {
-    const on = !document.hidden && !!(this.kiosk || (this.tour?.on && this.tour.playing) || (this.run?.on && this.run.playing));
+    const on = !document.hidden && !!(this.kiosk || this.ride?.on || (this.tour?.on && this.tour.playing) || (this.run?.on && this.run.playing));
     if (on === !!this.lock) return;
     if (!on) { const { lock } = this; this.lock = null; lock.release?.().catch(() => {}); return; }
     this.lock = {}; // it is asked for
@@ -647,7 +651,7 @@ class App {
 
   /** Like the autofocus of a camera: with nothing sharp for two seconds, back to the collision. */
   async autofocus(dt) {
-    const busy = this.pull < 1 || this.glide || this.tour.on || this.inside.on || this.opening;
+    const busy = this.ride?.on || this.pull < 1 || this.glide || this.tour.on || this.inside.on || this.opening;
     this.blind = !busy && this.sharp < 0.003 ? this.blind + dt : 0;
     if (busy) { this.sharp = 1; return; }
     if (this.blind > BLIND) {
@@ -708,7 +712,37 @@ class App {
 
   /** Back to where the camera began, or to the view of this stop of the tour. */
   /** The button and the key: the camera, or in kiosk mode the whole show. */
-  startOver() { if (this.kiosk) this.kiosk.show(); else this.resetCamera(); }
+  startOver() { if (this.kiosk) this.kiosk.show(); else if (this.ride?.on) this.ride.start(); else this.resetCamera(); }
+
+  /** The ride, once, for whoever is here. */
+  startRide() {
+    this.ride ??= new Ride(this);
+    if (this.opening) this.setCut(90);
+    this.ride.end();
+    this.afresh();
+    this.ride.start();
+  }
+
+  /** Everything there is, as one finds it. `go`: with the physics run that is on. */
+  afresh(go = false) {
+    const xr = this.renderer.xr.isPresenting;
+    this.options.toggle(false);
+    this.tour.end();
+    if (!go) this.run.end();
+    this.inside.leave(true);
+    this.leaveAxis();
+    this.backToExamples();
+    this.choose(this.groups.map(() => true));
+    this.showLabels = this.showEvent = true;
+    if (!this.showLattice) this.toggleLattice(true);
+    this.lattice.visible = !this.roomy;
+    this.setCut(this.usualCut);
+    this.eventIndex = 0;
+    this.spots = {};
+    if (xr) this.place(this.roomy ? 'table' : 'life'); else this.resetCamera();
+    this.showCurrent();
+  }
+
 
   resetCamera() {
     if (this.tour.on) { this.tour.look(); return; }
@@ -1046,7 +1080,7 @@ class App {
       addEventListener(type, (e) => {
         if (!e.dataTransfer?.types.includes('Files')) return;
         e.preventDefault();
-        const takes = !this.kiosk && !this.renderer.xr.isPresenting && !document.documentElement.classList.contains('embed');
+        const takes = !this.kiosk && !this.ride?.on && !this.renderer.xr.isPresenting && !document.documentElement.classList.contains('embed');
         e.dataTransfer.dropEffect = takes ? 'copy' : 'none';
         if (type === 'dragover' || !takes || !e.dataTransfer.files.length) return;
         this.tour.end();
@@ -1099,14 +1133,15 @@ class App {
       this.sizeLens();
     }
     this.camera.aspect = innerWidth / innerHeight;
-    this.camera.fov = innerWidth < innerHeight ? 50 : 40;
+    const seat = this.riding ? this.ride.seat : null;
+    this.camera.fov = seat?.fov ?? (innerWidth < innerHeight ? 50 : 40);
     this.labels.uniforms.uLeast.value = (22 * Math.tan((this.camera.fov * Math.PI) / 360)) / innerHeight;
     if (this.shift[0] || this.shift[1]) this.camera.setViewOffset(innerWidth, innerHeight, ...this.shift, innerWidth, innerHeight);
     this.makeRoom();
     if (this.tour.on) this.tour.look();
     // Open with the whole detector in view on a narrow screen; once someone has
     // moved the camera, turning the phone leaves it where they put it.
-    if ((coarse.matches || embedded) && !this.held && !this.tour.on) this.camera.position.setLength(this.fitting());
+    if ((coarse.matches || embedded) && !this.held && !this.tour.on && !seat) this.camera.position.setLength(this.fitting());
     this.camera.updateProjectionMatrix();
   }
 
@@ -1121,9 +1156,9 @@ class App {
 
   /** Keep the detector in the middle of what the words leave free. */
   makeRoom(time = MOVE) {
-    const [right, below, above] = this.options.covered;
+    const [right, below, above] = this.riding ? [0, this.ride.seat.covered, 0] : this.options.covered;
     const room = [right / 2, (below - above) / 2];
-    if (this.inside.on) this.inside.limits();
+    if (this.inside.on && !this.inside.immerse.on) this.inside.limits();
     if (room.join() === this.room.join()) return;
     this.room = room;
     this.moved = [...this.shift, 0, time];
@@ -1150,6 +1185,8 @@ class App {
     if (this.starting || this.renderer.xr.isPresenting) return;
     this.starting = true;
     $('error').textContent = '';
+    const again = this.ride?.on && mode === 'immersive-vr'; // who is on the ride gets it in the headset, too
+    this.ride?.end();
     this.options.toggle(false);
     this.tour.end();
     this.run.end();
@@ -1179,6 +1216,7 @@ class App {
       this.cutBefore = this.cut;
       if (ar) this.setCut(PLACES.room.cut);
       this.arriving = true;
+      this.boarding = again && !this.kiosk; // a kiosk sees to that by itself
       this.showCurrent(ARRIVE);
       await this.renderer.xr.setSession(session);
       this.renderer.xr.getReferenceSpace().addEventListener('reset', () => { if (this.ride?.on) this.ride.lost = true; else this.pending = this.scaleName; });
@@ -1197,6 +1235,7 @@ class App {
   ended() {
     this.failed = 0; // the page may still do
     this.ride?.end();
+    if (this.ride) this.ride.loose = false;
     this.inside.leave(true);
     const kept = this.roomy && (this.tour.on ? this.tour.saved.cut : this.cut) === PLACES.room.cut; // not one the user chose there
     this.roomy = false;
@@ -1248,7 +1287,7 @@ class App {
     this.ring = 0;
     try {
       if (session || !this.doze(dt)) this.draw(!session && this.lensOn, dt);
-      if (dt) this.sounds(dt, !!session);
+      if (dt) this.sounds(dt, !!session || this.riding);
     } catch (e) { whole = this.mend(e, target); }
     this.swept = 0;
     if (whole) this.failed = 0; else this.recover(++this.failed);
@@ -1300,7 +1339,9 @@ class App {
         if (this.pending) {
           if (this.tour.on) { this.tour.jump = true; this.tour.look(); } else this.place(this.pending);
           this.pending = null;
-          if (!this.ride?.on && !this.kiosk?.loose) this.togglePanel(true);
+          if (this.boarding) this.startRide();
+          this.boarding = false;
+          if (!this.ride?.on && !this.ride?.loose) this.togglePanel(true);
           if (this.arriving && !this.tour.on) this.showCurrent(ARRIVE); // from now, not from the press of the button
           this.arriving = false;
         }
@@ -1311,6 +1352,10 @@ class App {
         if (session.visibilityState === 'visible') this.input.update(dt, frame, space, session);
       }
       if (this.stats.tick(time, session, this.renderer, (this.bake.busy && !this.inside.on) || (this.run.on && this.run.todo.length > 0)) && this.panel.visible) this.panel.setFps(this.stats.fps);
+    } else if (this.riding) {
+      this.stepRoom(dt);
+      this.inside.immerse.step(this.ride.paused ? 0 : dt);
+      this.watch(time);
     } else if (this.orbit.enabled) {
       this.tour.step(dt);
       if (this.opening) this.stepOpening(dt);
@@ -1329,7 +1374,11 @@ class App {
     }
     // A headset that is taken off may go on asking for frames that nobody sees.
     if (session && session.visibilityState !== 'visible') this.unseen += passed;
-    else { this.kiosk?.step(passed + this.unseen, !!session); this.unseen = 0; }
+    else {
+      if (this.kiosk) this.kiosk.step(passed + this.unseen, !!session); else this.ride?.alone(dt);
+      this.unseen = 0;
+    }
+    if (this.ride?.on && this.ride.paused) dt = 0; // all of it stands still
     if (session) _v.copy(this.head).applyMatrix4(this.rig.matrixWorld); else _v.copy(this.camera.position);
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     light.uNear.value = Math.min(1, _v.length() / 16);
@@ -1371,7 +1420,7 @@ class App {
   doze(dt) {
     this.awake = Math.max(0, this.awake - dt);
     const { studio, labels, guide, orbit, camera, focus } = this;
-    const still = this.awake === 0 && this.plate.rested > 0.5 && !this.run.on && !this.tour.on && !this.opening && !this.glide
+    const still = this.awake === 0 && this.plate.rested > 0.5 && !this.run.on && !this.ride?.on && !this.tour.on && !this.opening && !this.glide
       && !(this.colliding && light.uFront.value < 1e8) && !this.beams.visible && !this.bib.visible && !this.soft.visible
       && !guide.visible && !(guide.wait > 0)
       && (studio.clear === 0 || studio.clear === 1) && (labels.uniforms.uFade.value === 1 || !labels.visible)
@@ -1449,7 +1498,7 @@ class App {
     } else if (this.subject) this.focus = want;
     else this.focus = this.focus && !calm.matches ? this.focus + (want - this.focus) * Math.min(1, dt * 1.6) : want;
     camera.layers.set(0);
-    this.aperture += ((this.tour.on && !this.subject ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
+    this.aperture += (((this.tour.on || this.riding) && !this.subject ? 0.25 : 1) - this.aperture) * (dt ? Math.min(1, dt * 2) : 1); // sharp where words point
     this.lens.render(renderer, scene, camera, this.focus, this.aperture * (1 - this.apart), this.inside.on || !this.last ? null : this.plate); // a drawing is sharp all over
     if (this.tap) this.focusOn(this.tap); else this.autofocus(dt);
     this.markAt();
@@ -1597,7 +1646,8 @@ class App {
   spinning = 0;
   swept = 0; // rad/s, how fast the detector was turned in this frame
 
-  ride = null; // ride.js, in a kiosk that gives it
+  ride = null; // ride.js, once someone has asked for it
+  get riding() { return !!this.ride?.on && this.ride.flat; } // on the page
   roomy = false; // the user's own room is around the detector
   spots = {}; // where the user has put the menu, for each scenery: [to the left, m from the head, up]
 
@@ -1724,6 +1774,7 @@ class App {
 
   /** The moment of the collision, heard and felt. */
   collide() {
+    if (this.ride?.quick) return;
     if (this.music.playing) this.music.foley?.thud();
     if (this.music.knocks && !embedded) knock(this.renderer.xr.getSession());
   }

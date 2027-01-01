@@ -15,6 +15,7 @@ const DEAD = 0.15;
 const UP = new Vector3(0, 1, 0);
 const [REACH, BEHIND] = [0.08, 0.04]; // m before and behind the menu where a fingertip means its buttons
 const [TOUCH, FREE] = [0.007, 0.018]; // m from it, where a fingertip presses, and where it can press again
+const PICKED = 0.1; // m that a controller moves when it is picked up
 const PULL = 4; // how much further than a bare hand the detector goes at life size, as a hand has no stick to walk with
 const CALM = 20; // 1/s, how soon what is held follows a bare hand, which trembles
 
@@ -241,6 +242,17 @@ export class Input {
     this.point();
     for (const h of this.hands) if (h.menu && h.tracked) app.carryPanel(h.origin, h.dir, h.menu, h.at, h.what);
     this.drag();
+  }
+
+  laid = [null, null]; // where the controllers lay when someone was asked to take them
+
+  /** Whether one of them has been picked up since. */
+  picked() {
+    return this.hands.some((h, i) => {
+      if (!h.tracked || !h.source?.gamepad || h.source.hand) return false;
+      this.laid[i] ??= h.pos.clone();
+      return this.laid[i].distanceTo(h.pos) > PICKED;
+    });
   }
 
   /** On the ride there is nothing to press, but one's own hands are there. */

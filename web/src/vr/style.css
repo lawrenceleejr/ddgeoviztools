@@ -238,6 +238,30 @@ textarea {
   #t-facts { display: none; }
 }
 
+/* The ride on a screen (seat.js): the picture, its captions, and the buttons of a film, which go when nobody uses them. */
+#ride { position: fixed; inset: 0; touch-action: none; cursor: grab; }
+#ride:active { cursor: grabbing; }
+#d-dark { position: absolute; inset: 0; background: #000; }
+#d-text {
+  position: absolute; left: 0; right: 0; bottom: calc(var(--foot, 48px) + 52px); width: min(30em, 100% - 40px); margin: 0 auto; pointer-events: none;
+  text-align: center; text-wrap: balance; font-weight: 500; font-size: clamp(22px, 1.1vw + 1.4vh, 52px); line-height: 1.32; text-shadow: 0 0 3px rgba(0, 0, 0, 0.9), 0 0 14px rgba(0, 0, 0, 0.85), 0 0 30px rgba(0, 0, 0, 0.6);
+}
+#d-line { position: absolute; left: max(24px, env(safe-area-inset-left)); right: 24px; bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--foot, 48px)); display: flex; gap: 2px; }
+#d-line button { flex: 1 1 0; min-width: 0; min-height: 28px; margin: 0; padding: 0; }
+#d-line button::before { content: ''; display: block; height: 1px; background: rgba(255, 255, 255, 0.3); }
+#d-line i { display: block; height: 2px; margin-top: -1px; background: #f5eee6; transform: scaleX(0); transform-origin: left; }
+#drive .key { flex: none; width: 44px; min-width: 0; margin: 0; padding: 0; display: grid; place-items: center; }
+#drive .key:disabled { opacity: 0.4; }
+#d-play { color: inherit; }
+#d-end { margin: 0 0 0 8px; }
+.riding footer { justify-content: space-between; }
+.riding :is(.event, .cut, #open, #reset, #save, .press, #run, #inside, #explore, #ar, #session), .riding .modes .off { display: none; }
+.riding .enter, .kiosk .riding .enter { display: flex; }
+footer, #d-line { transition: opacity 0.4s, visibility 0.4s; }
+.watching :is(#drive, .icons, #d-line) { opacity: 0; }
+#drive, .icons { transition: opacity 0.4s; }
+.watching, .watching #ride { cursor: none; }
+
 /* Pushing on where the zoom ends, and what is behind it. */
 #veil { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, #d9c6ab, #6f6257 45%, #1d1917 100%); }
 #press { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s; --p: 0; }
@@ -328,7 +352,7 @@ textarea {
 .kiosk .touring .enter, .kiosk .running .enter { display: flex; }
 .ride #ar { display: none; }
 .kiosk .touring #explore, .kiosk .running #explore { display: none; }
-.kiosk header, .kiosk footer, .kiosk #tour, .kiosk #run, .kiosk #inside, .kiosk #options { zoom: var(--big, 1); }
+.kiosk header, .kiosk footer, .kiosk #ride, .kiosk #tour, .kiosk #run, .kiosk #inside, .kiosk #options { zoom: var(--big, 1); }
 #invite { text-wrap: balance; font-size: 17px; color: #d9cfc4; margin-top: 10px; }
 .asking #explore { display: none; }
 .asking #invite {
