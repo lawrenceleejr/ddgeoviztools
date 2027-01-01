@@ -139,6 +139,7 @@ export class Run {
     b.setAttribute('aria-pressed', on);
     b.setAttribute('aria-label', on ? 'Pause the run' : 'Resume the run');
     b.title = on ? 'Pause (space)' : 'Resume (space)';
+    this.offer();
     this.app.changed();
   }
 
@@ -268,7 +269,11 @@ export class Run {
     $('r-head').textContent = process ? process.name : 'The Beams Collide';
     $('r-formula').innerHTML = process ? formula(process.formula) : '';
     $('r-note').textContent = seen ? `${often(seen, process.name)} ${seen.note ?? ''}` : 'Most crossings leave nothing but background.';
+    this.offer();
     this.said = null;
     this.tick();
   }
+
+  /** A pause is the time to look at the collision itself. */
+  offer() { $('r-inside').hidden = this.playing || !this.view; }
 }

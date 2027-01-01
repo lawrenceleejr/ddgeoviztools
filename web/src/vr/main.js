@@ -282,6 +282,8 @@ class App {
     $('t-play').onclick = () => this.tour.play();
     $('t-next').onclick = () => this.tour.go(this.tour.i + 1);
     $('t-end').onclick = () => this.tour.end();
+    $('t-inside').onclick = () => { this.tour.end(); this.inside.enter(); };
+    $('r-inside').onclick = () => this.inside.enter();
     $('t-line').append(...STOPS.map((s, i) => {
       const b = document.createElement('button');
       b.title = s.name;
@@ -432,6 +434,7 @@ class App {
     $('t-play').textContent = playing ? 'Pause' : 'Play';
     $('t-back').disabled = i === 0;
     $('t-next').disabled = i === STOPS.length - 1; // from there, End tour
+    $('t-inside').hidden = i < STOPS.length - 1 || !this.events.length;
     if (this.told === i) return;
     this.told = i;
     $('t-head').textContent = stop.name;

@@ -2801,6 +2801,29 @@ const tests = {
     clean(page);
   },
 
+  async 'the end of the tour and a pause of a run lead into the collision'() {
+    const page = await open({ headset: false });
+    for (const [width, height] of [[360, 640], [390, 844], [667, 375], [740, 360], [844, 390], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      for (const what of ['tour', 'run']) {
+        const r = await page.evaluate((what) => {
+          const [b, box] = [document.getElementById(`${what[0]}-inside`), (q) => document.querySelector(q).getBoundingClientRect()];
+          const out = [];
+          if (what === 'tour') { app.tour.start(); out.push(b.hidden); app.tour.go(99); app.tour.start(); app.tour.go(document.getElementById('t-line').children.length - 1); } else { app.run.start(); app.run.show(1, true); out.push(b.hidden); app.run.play(false); }
+          const at = b.getBoundingClientRect();
+          out.push(at.height >= 32, box(`#${what}`).top >= box('.title').bottom - 1, box('footer').height < 140);
+          b.click();
+          out.push(app.inside.on, app.tour.on, document.getElementById('i-head').textContent.length > 3);
+          app.inside.leave(true); app.run.end();
+          return out.join();
+        }, what);
+        check(r === 'true,true,true,true,true,false,true', `${width} × ${height} ${what}: ${r}`);
+      }
+    }
+    clean(page);
+  },
+
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
     const page = await open({ phone: true, query: '?lens' });
     const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far
