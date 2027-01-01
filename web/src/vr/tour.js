@@ -194,6 +194,7 @@ export class Tour {
     const { app, world: w } = this;
     const { size, at, from } = this.stop;
     if (!app.renderer.xr.isPresenting) { app.fly(size, at, from, this.calm ? 0 : 2.4, this.stop.event ? app.fitting() : 0); return; }
+    app.input.grabbing = -1;
     if (this.stop.event && app.scaleName === 'life') { // now at its real size
       w.t = 1;
       this.jump = true;

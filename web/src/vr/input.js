@@ -233,6 +233,8 @@ export class Input {
       }
       h.was[i] = down;
     }
+    // A button may have put the user elsewhere, after the hands were placed: the grab starts from where they are now.
+    if (this.grabbing < 0) for (const o of this.hands) o.hold.copy(o.pos).applyMatrix4(this.rig.matrixWorld);
   }
 
   point() {

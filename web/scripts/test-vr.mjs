@@ -1066,6 +1066,62 @@ const tests = {
     clean(page);
   },
 
+  async 'what a hand holds does not jump when the scene changes'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      t.slowClock();
+      const { left, right } = xrd.controllers;
+      const { quanta, immerse } = app.inside;
+      const of = (m) => { const e = m.elements; return [e[12], e[13], e[14], Math.hypot(e[0], e[1], e[2])]; };
+      const gap = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
+      const out = {};
+      t.point(right, { x: 0.3, y: 1.2, z: -0.3 }, { x: 0.3, y: 1.2, z: -9 }); await t.frames();
+      right.updateButtonValue('squeeze', 1); await t.frames();
+      const hall = of(app.world.matrix);
+      // Into the collision, the grip held: the diagram is in front, and then follows the hand.
+      await t.tap('left', 'x-button');
+      const there = of(quanta.matrix);
+      immerse.place(); out.into = gap(there, of(quanta.matrix)); await t.frames();
+      const a = of(quanta.matrix);
+      right.position.set(0.3, 1.5, -0.3); await t.frames();
+      out.lift = of(quanta.matrix)[1] - a[1];
+      // A walk there, and back: the detector is where it was, and then follows, too.
+      left.updateAxes('thumbstick', 0, -1); await t.frames(6); left.updateAxes('thumbstick', 0, 0); await t.frames();
+      await t.tap('left', 'x-button');
+      out.back = gap(hall, of(app.world.matrix));
+      right.position.set(0.3, 1.3, -0.3); await t.frames();
+      out.lower = of(app.world.matrix)[1] - hall[1];
+      // The same with the hand that presses X.
+      right.updateButtonValue('squeeze', 0); await t.frames(); const low = of(app.world.matrix);
+      left.updateButtonValue('squeeze', 1); await t.frames();
+      await t.tap('left', 'x-button');
+      left.updateAxes('thumbstick', 0, -1); await t.frames(6); left.updateAxes('thumbstick', 0, 0); await t.frames();
+      await t.tap('left', 'x-button'); await t.frames();
+      out.own = gap(low, of(app.world.matrix));
+      left.updateButtonValue('squeeze', 0); await t.frames();
+      right.updateButtonValue('squeeze', 1); await t.frames();
+      // Another scale, with the other hand.
+      t.aim('left', 'table'); await t.frames(); await t.tap('left', 'trigger');
+      out.table = [app.scaleName, ...of(app.world.matrix)];
+      right.position.set(0.3, 1.5, -0.3); await t.frames();
+      out.table2 = of(app.world.matrix);
+      right.updateButtonValue('squeeze', 0); await t.frames();
+      // And the tour, which sets the user down beside a model.
+      right.updateButtonValue('squeeze', 1); await t.frames();
+      app.tour.start(); await t.frames();
+      const w = app.tour.world;
+      out.tour = gap(of(app.world.matrix), [...w.p[1].toArray(), w.s[1].x]);
+      return out;
+    });
+    check(r.into < 1e-3 && r.back < 1e-3 && r.own < 1e-3 && r.tour < 1e-3, `it jumped: ${JSON.stringify(r)}`);
+    near(r.lift, 0.3, 0.01, 'the diagram with the hand'); near(r.lower, -0.2, 0.01, 'the detector with the hand');
+    check(r.table[0] === 'table', `${r.table}`);
+    for (const [i, x] of [0, 1, 0, 0.1].entries()) near(r.table[i + 1], x, 1e-3, `table-top, ${i}`);
+    near(r.table2[1], 1.2, 0.01, 'the model with the hand'); near(r.table2[3], 0.1, 1e-3, 'its size');
+    clean(page);
+  },
+
   async 'a held trigger drags; it neither jumps nor opens the panel'() {
     const page = await open();
     await enter(page);
@@ -1738,7 +1794,7 @@ const tests = {
         const loose = k.loose;
         app.exit();
         while (app.renderer.xr.isPresenting || !app.orbit.enabled) await new Promise((ok) => { setTimeout(ok, 0); });
-        const click = () => document.getElementById('gl').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        const click = () => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
         if (at === 'before') click();
         for (let i = 0; i < 300 && !(k.phase === 'tour' && app.tour.on); i++) await new Promise((ok) => { setTimeout(ok, 10); });
         const now = [k.loose, app.tour.on].join();

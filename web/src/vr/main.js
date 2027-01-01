@@ -1437,6 +1437,7 @@ class App {
 
   /** Set the detector down at a scale and stand the user in front of it. */
   place(name) {
+    this.input.grabbing = -1; // a hand that holds the detector takes hold of it anew
     if (this.inside.immerse.on) { this.inside.immerse.place(); if (this.panel.visible) this.placePanel(); return; }
     if (this.roomy) name = 'table';
     this.setWorld(name);
