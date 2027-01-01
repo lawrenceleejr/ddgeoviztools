@@ -118,6 +118,7 @@ export class Inside {
     app.stood = undefined;
     orbit.autoRotate = !app.calm.matches;
     app.changed();
+    app.refocus('i-head');
   }
 
   depart() {
@@ -137,6 +138,7 @@ export class Inside {
     app.resize();
     app.glideTo(new Spherical().setFromVector3(at.multiplyScalar(2.6)), new Vector3(), 1.3);
     app.showCurrent();
+    app.refocus('open');
   }
 
   /** How far away all of it fits beside the words. */

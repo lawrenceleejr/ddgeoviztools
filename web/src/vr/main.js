@@ -57,6 +57,7 @@ const THUMB = 150; // px that one finger moves to come 2.7 times closer
 const AWAKE = 1; // s for which it goes on drawing after anything has happened
 const DOZE = [0.08, 1]; // s from one drawing to the next when only the dust moves, and when nothing does
 const MOST = 6e6; // pixels behind the lens. On a 5K screen all of them would take 1.2 GB, and nobody can tell
+const STEP = (5 * Math.PI) / 180; // rad that an arrow key turns the view
 const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
@@ -216,8 +217,10 @@ class App {
     this.tapping(canvas);
     this.inside.listen(canvas);
     this.pinching(canvas);
+    this.steering(canvas);
     addEventListener('pointerdown', () => { this.touched = true; }, { capture: true, once: true });
     for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'input']) addEventListener(type, () => { this.awake = AWAKE; }, { capture: true, passive: true });
+    for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { this.keyed = type === 'keydown'; document.body.classList.toggle('pointing', !this.keyed); }, { capture: true, passive: true });
     this.options = new Options(this);
     this.setCut(90);
     this.setWorld('life');
@@ -284,6 +287,8 @@ class App {
     $('t-play').onclick = () => this.tour.play();
     $('t-next').onclick = () => this.tour.go(this.tour.i + 1);
     $('t-end').onclick = () => this.tour.end();
+    $('t-inside').onclick = () => { this.tour.end(); this.inside.enter(); };
+    $('r-inside').onclick = () => this.inside.enter();
     $('t-line').append(...STOPS.map((s, i) => {
       const b = document.createElement('button');
       b.title = s.name;
@@ -295,6 +300,7 @@ class App {
     }));
     document.addEventListener('visibilitychange', () => this.stayOn());
     addEventListener('keydown', (e) => {
+      if (this.ride?.on) return; // it has keys of its own (seat.js)
       if (this.tour.on && !this.renderer.xr.isPresenting) {
         if (e.key === 'Escape' && !document.fullscreenElement) this.tour.end();
         if (e.key === ' ' && !e.target.matches?.('button')) { e.preventDefault(); this.tour.play(); }
@@ -305,7 +311,6 @@ class App {
       }
       if (e.key === 'Escape' && this.inside.on && !this.options.isOpen && !document.fullscreenElement) this.inside.leave();
       if (e.target.matches?.('input[type=range], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (this.ride?.on) return; // it has keys of its own (seat.js)
       const way = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key]; // the pages are what a presenter's remote sends
       if (way && !(this.options.isOpen && e.key.startsWith('Page'))) {
         if (e.key.startsWith('Page')) e.preventDefault();
@@ -352,15 +357,14 @@ class App {
   }
 
   /** A headset draws everything without the lens, which takes other shaders, and has things that the page
-   *  does not. One drawing of it all gets them ready. It is never shown. */
+   *  does not. Drawing it all once gets them ready. It is never shown. */
   warm() {
     const { inside, input, events } = this;
     const all = [this.panel, this.run.chart, this.beams, this.bib, this.soft, inside.immerse.veil, ...input.hands.flatMap((h) => [h.ray, h.tips]), ...events.map((e) => e.view)];
     const was = all.map((o) => o.visible);
     const { on } = inside;
-    inside.on = false;
     for (const o of all) o.visible = true;
-    this.draw(false);
+    for (inside.on of [false, true]) this.draw(false); // and the collision, which one goes into
     all.forEach((o, i) => { o.visible = was[i]; });
     inside.on = on;
     if (document.body.dataset.ready) this.draw(this.lensOn);
@@ -437,6 +441,14 @@ class App {
     fill($('volume'));
   }
 
+  keyed = false; // the last thing touched was a key
+
+  /** Where the keyboard goes on when what it was on has gone. */
+  refocus(id) {
+    const { activeElement: on } = document;
+    if (on !== document.body && !on?.getClientRects().length) $(id).focus({ preventScroll: true, focusVisible: this.keyed });
+  }
+
   /** A physics run begins or ends. */
   running(on) {
     document.body.classList.toggle('running', on);
@@ -444,6 +456,7 @@ class App {
     if (on && this.renderer.xr.isPresenting) this.togglePanel(true);
     this.resize();
     this.changed();
+    this.refocus(on ? 'r-head' : 'physics');
   }
 
   // ── tour ─────────────────────────────────────────────────────────────────
@@ -455,6 +468,7 @@ class App {
     $('t-play').textContent = playing ? 'Pause' : 'Play';
     $('t-back').disabled = i === 0;
     $('t-next').disabled = i === STOPS.length - 1; // from there, End tour
+    $('t-inside').hidden = i < STOPS.length - 1 || !this.events.length;
     if (this.told === i) return;
     this.told = i;
     $('t-head').textContent = stop.name;
@@ -490,6 +504,7 @@ class App {
     }
     this.resize();
     this.changed();
+    this.refocus(on ? 't-head' : 'explore');
   }
 
   /** The surroundings: the magnets come and go, and the floor makes room for the pieces. */
@@ -530,6 +545,27 @@ class App {
   asked = 0; // how often
   arrive = 1; // the share of that time until it is there, before it makes sure
   hunt = 0; // how much it does so, 0..1
+
+  /** The view by keyboard, for whoever has come to it with Tab. After a click on it the arrows still change the event. */
+  steering(canvas) {
+    canvas.addEventListener('focus', () => canvas.classList.toggle('steer', this.keyed));
+    canvas.addEventListener('blur', () => canvas.classList.remove('steer'));
+    canvas.addEventListener('keydown', (e) => {
+      if (!canvas.classList.contains('steer') || this.ride?.on || e.metaKey || e.ctrlKey || e.altKey || this.renderer.xr.isPresenting) return;
+      const turn = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      const closer = { '+': 1, '=': 1, '-': -1, _: -1 }[e.key];
+      if (!turn && !closer) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.hold();
+      if (closer) { this.zoom(0.15 * closer); return; }
+      const { orbit, camera } = this;
+      _s.setFromVector3(_v.copy(camera.position).sub(orbit.target));
+      _s.theta += turn[0] * STEP;
+      _s.phi = Math.min(orbit.maxPolarAngle, Math.max(orbit.minPolarAngle, _s.phi + turn[1] * STEP));
+      camera.position.setFromSpherical(_s.makeSafe()).add(orbit.target);
+    });
+  }
 
   /** Two fingers move the camera wherever they come down, on a button too. */
   pinching(canvas) {
@@ -1110,7 +1146,7 @@ class App {
     const e = $('event');
     e.style.fontSize = '';
     if (!e.clientWidth || e.scrollWidth <= e.clientWidth) return;
-    let size = (16 * e.clientWidth) / e.scrollWidth;
+    let size = (16 * e.clientWidth) / e.scrollWidth - 0.3; // without that an iPhone, which rounds otherwise, cuts off the end
     // Type does not shrink quite evenly, so look, and take off a little more if need be.
     do e.style.fontSize = `${Math.max(12, size).toFixed(2)}px`; while (e.scrollWidth > e.clientWidth && (size -= 0.15) > 12);
   }
@@ -1307,6 +1343,7 @@ class App {
   mend(e, target) {
     this.report(e);
     const { renderer, camera } = this;
+    renderer.xr.enabled = true; // off while the shadows and the baked light are drawn
     renderer.setRenderTarget(target);
     renderer.autoClear = true;
     this.scene.background = this.roomy ? null : VOID;
@@ -1676,8 +1713,8 @@ class App {
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
     const { x, z } = _w.copy(this.panel.position).sub(head);
     const off = Math.atan2(-x, -z) - this.rig.rotation.y - this.headYaw();
-    // In some places it comes farther to the side than that by itself.
-    return Math.hypot(x, z) > BEHIND[0] || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > Math.max(BEHIND[1], this.usual(head)[0] + 0.17);
+    // In some places it comes farther to the side than that by itself, and a hand can put it farther away.
+    return Math.hypot(x, z) > Math.max(BEHIND[0], (this.spots[this.scenery]?.[1] ?? 0) + 0.3) || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > Math.max(BEHIND[1], this.usual(head)[0] + 0.17);
   }
 
   /** The histogram beside the detector, on the other side than the menu, facing the user. */
@@ -1766,7 +1803,8 @@ class App {
     else if (calm.matches && this.colliding && !wait) this.collide(); // otherwise when the beams meet
     const ev = this.event;
     $('event').textContent = ev ? ev.title || this.eventName : 'No event loaded';
-    $('source').replaceChildren(...(ev ? [Object.assign(document.createElement('span'), { className: 'whose', textContent: `${ev.title ? this.eventName : 'event'} ` }), `${this.eventIndex + 1} of ${this.events.length} · ${ev.tracks} tracks`,
+    $('source').replaceChildren(...(ev ? [Object.assign(document.createElement('span'), { className: 'whose', textContent: `${ev.title ? this.eventName : 'event'} ` }), `${this.eventIndex + 1}`,
+      Object.assign(document.createElement('span'), { className: 'of', textContent: ` of ${this.events.length}` }), ` · ${ev.tracks} tracks`,
       Object.assign(document.createElement('span'), { className: 'hits', textContent: ` · ${ev.hits.length} hits` }), ` · ${ev.energy.toFixed(0)} GeV`] : []));
     this.fitName();
     this.changed();

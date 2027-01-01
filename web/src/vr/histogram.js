@@ -54,7 +54,7 @@ export class Columns {
     this.lines = ticks.map((words, i) => ({ power: i, e: make('span', { className: 'tick', textContent: words }) }));
     this.bars = kinds.map(({ name, symbol }, i) => {
       const [bar, number] = [make('i', {}), make('b', {})];
-      const e = make('button', { title: `${name}${kinds[i].hypothetical ? ' (Hypothetical)' : ''}: show one`, onclick: () => show(i) }, make('span', { className: 'plot' }, bar, number), make('span', { className: 'name', innerHTML: formula(symbol) }));
+      const e = make('button', { title: `${name}${kinds[i].hypothetical ? ' (Hypothetical)' : ''}: show one`, ariaLabel: `${name}: 0. Show one`, onclick: () => show(i) }, make('span', { className: 'plot' }, bar, number), make('span', { className: 'name', innerHTML: formula(symbol) }));
       return { e, bar, number, name };
     });
     this.root = root;
@@ -80,7 +80,9 @@ export class Columns {
       bar.style.height = `${high.toFixed(1)}px`;
       number.style.transform = `translateY(${(-high).toFixed(1)}px)`;
       const words = counts[i] ? short(counts[i]) : '';
-      if (number.textContent !== words) { number.textContent = words; e.setAttribute('aria-label', `${name}: ${counts[i]}. Show one`); }
+      if (number.textContent !== words) number.textContent = words;
+      const said = `${name}: ${counts[i]}. Show one`;
+      if (e.ariaLabel !== said) e.ariaLabel = said;
       e.classList.toggle('now', i === now);
     });
   }

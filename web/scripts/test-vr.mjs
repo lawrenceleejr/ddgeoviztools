@@ -798,8 +798,15 @@ const tests = {
       const box = (q) => document.querySelector(q).getBoundingClientRect();
       const [w, h, svg, all] = [box('#r-chart button:nth-of-type(8)'), box('#r-chart button:nth-of-type(9)'), box('#r-chart .maybe svg'), box('#r-chart .maybe')];
       out.under = svg.top >= w.bottom - 1 && svg.left >= w.left - 1 && svg.right <= h.right + 1 && svg.width > 0.7 * (h.right - w.left) && all.bottom - svg.bottom >= 13;
+      // For a screen reader: a name in words and the count, and a button whose name tells what it does.
+      app.run.counts[5] = 12345; go(0.1);
+      out.bars = [...document.querySelectorAll('#r-chart button')].map((b) => b.getAttribute('aria-label'));
+      const play = document.getElementById('r-play');
+      const icon = () => [play.getAttribute('aria-label'), play.hasAttribute('aria-pressed'), ...[...play.querySelectorAll('path')].map((p) => getComputedStyle(p).display !== 'none')].join();
+      out.play = [icon()];
       app.options.toggle(false);
       app.run.play(); go(1); out.again = app.bib.visible;
+      out.play.push(icon());
       dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       go(6);
       out.over = [app.run.on, lit(), app.bib.visible, app.events.filter((e) => e.view.visible).length, document.getElementById('run').hidden, document.getElementById('r-counts').hidden, document.body.className].join();
@@ -813,6 +820,9 @@ const tests = {
     check(r.most >= 1 && r.most < 9, `${r.most} events at once`);
     check(r.fizzle === 'true,true' && r.paused === 'false,false,false,1,true', `paused: ${r.fizzle} then ${r.paused}`);
     check(r.wimp === '1,true,true,true,true,true' && r.axis === 'Hypothetical' && r.under, `a WIMP: ${r.wimp} ${r.axis} ${r.under}`);
+    check(r.bars.length === 9 && r.bars.every((b) => /^[A-Z][\w -]+: \d+\. Show one$/.test(b)) && r.bars[5] === 'Top Quark Pair: 12345. Show one', `names of the bars: ${r.bars}`);
+    check(r.play.join() === 'Resume the run,false,false,true,Pause the run,false,true,false', `the button to pause: ${r.play}`);
+    check(await page.evaluate(() => document.getElementById('event').closest('[role=status]').textContent.includes('tracks')), 'the event is not announced');
     check(r.again && r.over === 'false,0,false,1,true,true,', `the end: ${JSON.stringify(r)}`);
     clean(page);
     return r.counts.join(' ');
@@ -1418,6 +1428,8 @@ const tests = {
       // Put somewhere within reach it stays there.
       app.spots[app.scenery] = [0.3, 1.2, 0]; app.placePanel(); await t.frames();
       out.put = await tap(); out.kept = !!app.spots[app.scenery];
+      app.spots[app.scenery] = [0.3, 2.4, 0]; app.placePanel(); await t.frames();
+      out.away = await tap(); const a = at(); app.run.start(); await t.frames(); out.run = gap(a, at()); app.run.end();
       app.rig.position.x += 3; await t.frames();
       out.walked = await tap(); out.far = far(); out.gone = !app.spots[app.scenery];
       // In the collision it comes farther to the side by itself.
@@ -1425,7 +1437,7 @@ const tests = {
       look(0.05); await t.frames(); out.inside = await tap();
       return out;
     });
-    for (const k of ['near', 'glance', 'again', 'put', 'inside']) check(r[k] < 1e-6, `${k}: it moved: ${JSON.stringify(r)}`);
+    for (const k of ['near', 'glance', 'again', 'put', 'away', 'run', 'inside']) check(r[k] < 1e-6, `${k}: it moved: ${JSON.stringify(r)}`);
     check(r.turned > 0.5 && r.kept && r.walked > 2 && r.gone, JSON.stringify(r));
     near(r.far, 0.95, 0.01, 'how far it is then');
     clean(page);
@@ -1864,6 +1876,26 @@ const tests = {
     clean(page);
   },
 
+  async 'kiosk: a touch that answers the question presses nothing that was there'() {
+    for (const phone of [true, false]) {
+      const page = await open({ headset: false, phone, query: '?nolens&kiosk' });
+      await page.evaluate(() => app.kiosk.take(false));
+      const spots = await page.evaluate(() => Object.fromEntries(['next', 'physics', 'open', 'explore', 'cut'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [id, [r.x + r.width * 0.8, r.y + r.height / 2]]; })));
+      const press = (at) => (phone ? page.touchscreen.tap(...at) : page.mouse.click(...at));
+      const now = () => page.evaluate(() => [app.kiosk.guest, app.kiosk.doubt, app.eventIndex, app.cut, app.tour.on, app.run.on, app.options.isOpen].join());
+      for (const [id, at] of Object.entries(spots)) {
+        await page.evaluate(() => { app.kiosk.idle = 75; });
+        await page.waitForFunction(() => app.kiosk.doubt);
+        await press(at);
+        await page.waitForTimeout(150);
+        check(await now() === 'true,false,0,90,false,false,false', `${phone ? 'touch' : 'mouse'}, ${id}: ${await now()}`);
+      }
+      await press(spots.next); // and the next one does
+      await page.waitForFunction(() => app.eventIndex === 1);
+      clean(page);
+    }
+  },
+
   async 'kiosk in a headset: the show, the controllers picked up, and the next head'() {
     const page = await open({ query: '?nolens&kiosk' });
     check(await page.evaluate(() => app.kiosk.way === 'enter'), 'the page does not ask to enter VR');
@@ -1960,6 +1992,16 @@ const tests = {
     });
     check(r.drew, 'the emulator drew nothing meanwhile');
     check(r.short === '0,true' && r.long === '1,false', JSON.stringify(r));
+    // Whoever had only one controller leaves its stick as it was.
+    const sticks = await page.evaluate(async () => {
+      const { left, right } = xrd.controllers;
+      left.connected = false; await t.frames(4);
+      right.updateButtonValue('thumbstick', 1); await t.frames(); right.updateButtonValue('thumbstick', 0); await t.frames();
+      const was = app.input.swapped;
+      app.kiosk.show(); await t.frames();
+      return [was, app.input.swapped].join();
+    });
+    check(sticks === 'true,false', `the stick: ${sticks}`);
     clean(page);
   },
 
@@ -2118,6 +2160,7 @@ const tests = {
         const { ride, camera } = app;
         const $ = (q) => document.querySelector(q);
         const seen = (q) => { const c = getComputedStyle($(q)); return !$(q).closest('[hidden]') && c.display !== 'none' && $(q).getBoundingClientRect().width > 0; };
+        const phone_ = innerWidth < innerHeight;
         const out = { shows: ['#d-text', '#drive', '#music', '.event', '.cut', '#open', '#explore', '#run'].map(seen).join() };
         out.sits = camera.parent === null && !app.orbit.enabled && Math.abs(camera.position.y - ride.scene.at[1] * ride.seat.far(0.72, 1.2)) < 0.02;
         // All of it, at once. The picture is where the ride is, and the words on the page are the ones of the moment.
@@ -2136,6 +2179,11 @@ const tests = {
           if (app.run.playing) ran += 1 / 10;
           if (app.showEvent && !app.run.on && !app.inside.immerse.on) events.add(app.eventIndex);
           if (ride.line.id === 'onion') cut = app.cut;
+          // At the collision there is nothing in front of it, the detector is dark, and it is in the middle of what is free.
+          if (ride.line.id === 'watch' && ride.t > ride.line.read + 1 && !out.crash) {
+            const at = camera.position.clone().set(0, 0, 0).project(camera);
+            out.crash = [$('#d-text').style.opacity, Math.max(...ride.lit) < 0.2, Math.abs(at.x) < 0.02, Math.abs((0.5 - at.y / 2) - (phone_ ? 0.56 : 0.47)) < 0.04].join();
+          }
           if (ride.line.id === 'yours') app.run.time = 300;
         }
         Object.assign(out, { said: said.size, words: words.size, events: [...events].join(), inside, ran, jump, size, ticks, cut, wide, last: $('#d-text').textContent });
@@ -2149,6 +2197,7 @@ const tests = {
       });
       check(r.shows === 'true,true,true,false,false,false,false,false' && r.sits, `not as it should begin: ${JSON.stringify(r)}`);
       check(r.said === lines.length && r.words > lines.length && r.events === '0,2' && r.inside > 15 && r.ran > 20 && r.size > 20 && r.ticks >= r.words - 2 && r.cut === 90 && r.wide && !/controllers/.test(r.last), `something is missing: ${JSON.stringify(r)}`);
+      check(r.crash === '0,true,true,true', `the collision is not to be seen: ${r.crash}`);
       check(r.jump > 0.3 && r.jump < 3, `no even way: ${r.jump}`);
       check(r.after === 'false,true,true,true,true,true,0,1,true,false,true,true,true' && r.light, `not the page afterwards: ${JSON.stringify(r)}`);
       clean(page);
@@ -2184,6 +2233,11 @@ const tests = {
     const crash = await page.evaluate(() => [app.ride.line.id, app.inside.immerse.on, app.eventIndex, app.cut, app.showEvent].join()); check(crash === 'another,false,2,90,true', crash);
     await page.keyboard.press('o'); await page.keyboard.press('p');
     check(await page.evaluate(() => !app.options.isOpen), 'the options came');
+    // The physics run that it shows has the same key. It must not stop with the ride, or it would stay stopped.
+    await page.evaluate(() => [...document.querySelectorAll('#d-line button')].at(-3).click()); await page.evaluate(() => document.activeElement.blur());
+    const run = () => page.evaluate(() => [app.run.on, app.run.playing, app.ride.paused].join());
+    const one = await run(); await page.keyboard.press('Space'); const two = await run();
+    check(one === 'true,true,true' && two === 'true,true,false', `Space: ${one} ${two}`);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !app.ride.on && app.run.playing && app.cut === 90);
     const end = await page.evaluate(() => [app.studio.floor.position.y, app.camera.fov, app.inside.on, document.getElementById('ride').hidden].join());
@@ -2464,6 +2518,18 @@ const tests = {
     for (const id of ['vr', 'ar']) {
       await enter(page, id);
       for (const where of ['step', 'draw']) { good(await trip(where), `${id}, ${where}`); logged(1, `${id}, ${where}`); }
+      // While the shadows are drawn, for which the headset's own way of drawing is off.
+      const shadow = await page.evaluate(async () => {
+        const { renderer, shadow } = app; const { render } = renderer;
+        const { update } = shadow;
+        delete shadow.update;
+        let left = 1;
+        renderer.render = function (...a) { if (a[0] === shadow.scene && left-- > 0) throw new Error(`trip ${Math.random()}`); return render.apply(this, a); };
+        shadow.stale = true; await t.frames(5);
+        renderer.render = render; shadow.update = update;
+        return [left, renderer.xr.enabled, app.failed].join();
+      });
+      check(shadow === '0,true,0', `${id}, shadows: ${shadow}`); logged(1, `${id}, shadows`);
       if (id === 'vr') { await page.evaluate(() => app.exit()); await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled); }
     }
     const over = await page.evaluate(async () => {
@@ -2712,6 +2778,8 @@ const tests = {
       app.run.end();
       for (const h of app.input.hands) { h.tips.update = () => {}; h.tips.visible = true; }
       await t.frames(3);
+      app.inside.immerse.toggle(true); await t.frames(5);
+      if (!app.inside.immerse.on) throw new Error('not in the collision');
       return links;
     });
     check(late === 0, `${late} compiled in the session`);
@@ -3158,7 +3226,7 @@ const tests = {
     const page = await open({ phone: true, headset: false });
     // The names of the events stay on one line, whatever the phone, and are whole.
     const { width, height } = page.viewportSize();
-    for (const w of [430, 402, 375, 360]) {
+    for (const w of [430, 402, 393, 375, 360]) {
       await page.setViewportSize({ width: w, height });
       await page.waitForFunction((w) => app.camera.aspect === w / innerHeight, w);
       const bad = await page.evaluate(() => {
@@ -3174,6 +3242,7 @@ const tests = {
         return out;
       });
       check(!bad.length, `names that do not fit in ${w} px: ${bad}`);
+      check(await page.evaluate((of) => { const e = document.getElementById('source'); return e.offsetHeight < 24 && e.scrollWidth <= e.clientWidth && / of 10/.test(e.innerText) === of; }, w >= 380), `the line below the name in ${w} px`);
     }
     await page.setViewportSize({ width, height });
     const cdp = await page.context().newCDPSession(page);
@@ -3530,6 +3599,119 @@ const tests = {
     clean(page);
   },
 
+  async 'on a laptop the buttons stay where they are from one event to the next'() {
+    const page = await open({ headset: false });
+    for (const width of [1210, 1280, 1700]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForFunction((w) => app.camera.aspect === w / 800, width);
+      const r = await page.evaluate(() => app.events.map(() => {
+        app.stepEvent(1);
+        const at = (id) => Math.round(document.getElementById(id).getBoundingClientRect().left);
+        return [at('physics'), at('cut'), at('music'), document.querySelector('.event p').scrollWidth <= 310, document.getElementById('source').offsetHeight < 24, document.querySelector('footer').offsetHeight].join();
+      }));
+      check(new Set(r).size === 1 && r[0].endsWith('true,true,44'), `${width} px: ${r.join(' | ')}`);
+    }
+    clean(page);
+  },
+
+  async 'the end of the tour and a pause of a run lead into the collision'() {
+    const page = await open({ headset: false });
+    for (const [width, height] of [[360, 640], [390, 844], [667, 375], [740, 360], [844, 390], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      for (const what of ['tour', 'run']) {
+        const r = await page.evaluate((what) => {
+          const [b, box] = [document.getElementById(`${what[0]}-inside`), (q) => document.querySelector(q).getBoundingClientRect()];
+          const out = [];
+          if (what === 'tour') { app.tour.start(); out.push(b.hidden); app.tour.go(99); app.tour.start(); app.tour.go(document.getElementById('t-line').children.length - 1); } else { app.run.start(); app.run.show(1, true); out.push(b.hidden); app.run.play(false); }
+          const at = b.getBoundingClientRect();
+          out.push(at.height >= 32, box(`#${what}`).top >= box('.title').bottom - 1, box('footer').height < 140);
+          b.click();
+          out.push(app.inside.on, app.tour.on, document.getElementById('i-head').textContent.length > 3);
+          app.inside.leave(true); app.run.end();
+          return out.join();
+        }, what);
+        check(r === 'true,true,true,true,true,false,true', `${width} × ${height} ${what}: ${r}`);
+      }
+    }
+    clean(page);
+  },
+
+  async 'the keyboard goes on where the page does'() {
+    const page = await open({ headset: false });
+    const on = () => page.evaluate(() => document.activeElement.id);
+    const press = async (id, then) => {
+      await page.focus(`#${id}`);
+      await page.keyboard.press('Enter');
+      await page.waitForFunction((then) => document.activeElement.id === then, then, { timeout: 5000 }).catch(() => {});
+      check(await on() === then, `after ${id} the focus is on "${await on()}", not ${then}`);
+    };
+    await press('explore', 't-head');
+    await press('t-end', 'explore');
+    await press('physics', 'r-head');
+    await page.evaluate(() => { app.run.show(1, true); app.run.play(false); });
+    await press('r-inside', 'i-head');
+    await press('i-end', 'open');
+    await press('r-end', 'physics');
+    // Someone with a mouse sees no frame around the cross, and someone with keys does.
+    const framed = () => page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle === 'solid');
+    await press('open', 'close');
+    check(await framed(), 'no frame for the keyboard');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('options').hidden);
+    await page.click('#open');
+    check(await on() === 'close' && !await framed(), `a frame for the mouse: ${await on()} ${await framed()} ${await page.evaluate(() => [app.keyed, app.options.isOpen].join())}`);
+    await page.click('#close');
+    // What was not on something that went stays where it is.
+    await page.focus('#music');
+    await page.evaluate(() => app.tour.start());
+    check(await on() === 'music', `moved to ${await on()}`);
+    clean(page);
+  },
+
+  async 'the letters on the keyboard can be turned off, and stay off'() {
+    const page = await open({ headset: false });
+    const keys = async () => {
+      const was = await page.evaluate(() => app.eventIndex);
+      await page.keyboard.press('o');
+      await page.keyboard.press('ArrowRight'); // not a letter
+      return page.evaluate((was) => { const open = app.options.isOpen; app.options.toggle(false); return [open, app.eventIndex !== was, document.querySelector('#keys input').checked].join(); }, was);
+    };
+    const press = () => page.evaluate(() => { app.renderer.render = () => {}; document.querySelector('#keys input').click(); });
+    check(await keys() === 'true,true,true', 'on to begin with');
+    await press();
+    check(await keys() === 'false,true,false', 'off');
+    await again(page);
+    check(await keys() === 'false,true,false', 'off after a reload');
+    await press();
+    check(await keys() === 'true,true,true', 'on again');
+    clean(page);
+  },
+
+  async 'the view turns and zooms with the keyboard, for whoever comes to it with Tab'() {
+    const page = await open({ headset: false });
+    const state = () => page.evaluate(() => (app.orbit.update(0), { turn: (app.orbit.getAzimuthalAngle() * 180) / Math.PI, tilt: (app.orbit.getPolarAngle() * 180) / Math.PI, d: app.orbit.getDistance(), event: app.eventIndex, on: document.activeElement.id, frame: getComputedStyle(document.getElementById('gl')).outlineStyle }));
+    const press = async (...keys) => { const was = await state(); for (const k of keys) await page.keyboard.press(k); const is = await state(); return { turn: is.turn - was.turn, tilt: is.tilt - was.tilt, zoom: was.d / is.d, event: is.event - was.event }; };
+    await page.evaluate(() => { app.hold(); app.orbit.enableDamping = false; });
+    await page.keyboard.press('Tab');
+    const there = await state();
+    check(there.on === 'gl' && there.frame === 'solid', `Tab: ${JSON.stringify(there)}`);
+    const [right, up, closer, back] = [await press('ArrowRight', 'ArrowRight'), await press('ArrowUp'), await press('+', '='), await press('-', 'ArrowLeft', 'ArrowDown')];
+    near(right.turn, 10, 0.01, 'to the right'); near(up.tilt, -5, 0.01, 'up');
+    near(closer.zoom, Math.exp(0.3), 0.001, 'closer'); near(back.zoom, Math.exp(-0.15), 0.001, 'back'); near(back.turn, -5, 0.01, 'to the left'); near(back.tilt, 5, 0.01, 'down');
+    check([right, up, closer, back].every((r) => r.event === 0), 'an arrow changed the event, too');
+    check((await press('PageDown')).event === 1, 'the key of a remote');
+    // It stops at the top.
+    await press(...Array(40).fill('ArrowUp')); const top = await state();
+    check(top.tilt >= 0 && top.tilt < 0.1, `over the top: ${top.tilt}`);
+    // With the mouse nothing is framed, and the arrows are for the events.
+    await page.evaluate(() => document.activeElement.blur());
+    await page.mouse.click(400, 150);
+    const clicked = await press('ArrowRight');
+    check(clicked.event === 1 && Math.abs(clicked.turn) < 0.01 && (await state()).frame === 'none', `after a click: ${JSON.stringify(clicked)}`);
+    clean(page);
+  },
+
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
     const page = await open({ phone: true, query: '?lens' });
     const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far
@@ -3717,6 +3899,10 @@ const tests = {
       const seen = await page.evaluate(() => { const b = document.getElementById('options').getBoundingClientRect(); return { b: [b.left, b.top, b.right, b.bottom], w: innerWidth, h: innerHeight, off: app.camera.view?.enabled, focus: document.activeElement.id }; });
       check(seen.b[0] >= 0 && seen.b[1] >= 0 && seen.b[2] <= seen.w + 0.5 && seen.b[3] <= seen.h + 0.5, `options off the screen: ${JSON.stringify(seen)}`);
       check(seen.off && seen.focus === 'close', 'the detector did not make room, or focus was left behind');
+      const order = await get(() => [[...document.querySelectorAll('#options section:not([hidden])')].map((s) => s.querySelector('th, h3')?.textContent).slice(0, 10).join(), document.querySelectorAll('#options details:not([open])').length].join());
+      check(order === `Event,The Ride,Look From,Show,Cutaway,Volume,Picture,Keyboard,Put MAIA on Your Own Page,Kiosk Mode,3`, `order: ${order}`);
+      await press('#exhibit summary');
+      check(await get(() => { const b = document.querySelector('#exhibit a.on').getBoundingClientRect(); return b.height > 20 && b.right < innerWidth; }), 'kiosk mode does not unfold');
       await press('#events tr:nth-child(3) button');
       check(await get(() => app.eventIndex === 2 && /Two Photons/.test(document.getElementById('event').textContent)), 'event list');
       await press('#cuts button:nth-child(4)');
@@ -4038,11 +4224,12 @@ const tests = {
   async 'a network that never answers costs one wait, and a new version is kept whole or not at all'() {
     // The same files through a server that can stop answering, or have a new page.
     let how = '';
+    let old;
     const front = createServer(async (q, r) => {
       if (how === 'silent' || /assets\/new-/.test(q.url)) return;
-      const res = await fetch(new URL(q.url, URL_));
+      const res = await fetch(new URL(q.url.replace('assets/next-1.js', old), URL_));
       let body = Buffer.from(await res.arrayBuffer());
-      if (how === 'new' && /\/vr\/(\?|$)/.test(q.url)) body = body.toString().replace(/assets\/index-[\w-]+\.js/, 'assets/new-1.js');
+      if (how && /\/vr\/(\?|$)/.test(q.url)) body = body.toString().replace(/assets\/index-[\w-]+\.js/, (a) => { old = a; return `assets/${how}-1.js`; });
       r.writeHead(res.status, { 'content-type': res.headers.get('content-type') ?? 'text/plain' }).end(body);
     });
     await new Promise((ok) => { front.listen(0, 'localhost', ok); });
@@ -4052,7 +4239,7 @@ const tests = {
       const kept = () => page.evaluate(async () => {
         const urls = (await (await caches.open('maia-vr-1')).keys()).map((r) => r.url);
         const html = await (await caches.match(location.href.split('?')[0])).text();
-        return { files: urls.length, html: !/new-1/.test(html) && html.match(/assets\/[\w-]+\.\w+/g).every((a) => urls.some((u) => u.endsWith(a))) };
+        return { files: urls.length, old: urls.some((u) => /\/index-[\w-]+\.js$/.test(u)), next: /next-1/.test(html), html: !/new-1/.test(html) && html.match(/assets\/[\w-]+\.\w+/g).every((a) => urls.some((u) => u.endsWith(a))) };
       });
       await page.waitForFunction(() => document.body.dataset.offline);
       const first = await kept();
@@ -4065,6 +4252,12 @@ const tests = {
       await page.waitForTimeout(500);
       const then = await kept();
       check(then.html && then.files === first.files, `half a new version: ${JSON.stringify(then)}`);
+      // This one arrives, and takes the place of the other.
+      how = 'next';
+      await page.goto(url, { timeout: 45000 });
+      await page.waitForFunction(() => document.body.dataset.offline, null, { timeout: 45000 });
+      const next = await kept();
+      check(next.next && next.html && !next.old && next.files === first.files, `a new version: ${JSON.stringify(next)}`);
       how = 'silent';
       await page.goto(url, { timeout: 45000 });
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });

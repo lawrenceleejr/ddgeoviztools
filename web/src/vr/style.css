@@ -9,7 +9,8 @@ html, body { height: 100%; overflow: hidden; touch-action: none; overscroll-beha
 /* Opened from the home screen of an iPhone, 100% is short by the height of the status bar and leaves a black band below. */
 @media (display-mode: standalone), (display-mode: fullscreen) { html:not(.embed), html:not(.embed) body { height: 100vh; } }
 body { color: #f5eee6; font: 400 16px/1.5 Inter, sans-serif; }
-#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+#gl.steer { outline: 2px solid #f5eee6; outline-offset: -3px; }
 /* Where a tap has put the focus: a camera's square, for as long as the focus moves. */
 #focus { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 #focus i {
@@ -17,7 +18,7 @@ body { color: #f5eee6; font: 400 16px/1.5 Inter, sans-serif; }
   --tick: linear-gradient(#f5eee6, #f5eee6) no-repeat; background: var(--tick) 50% 0 / 1.5px 6px, var(--tick) 50% 100% / 1.5px 6px, var(--tick) 0 50% / 6px 1.5px, var(--tick) 100% 50% / 6px 1.5px;
 }
 header, footer { position: fixed; z-index: 1; left: max(24px, env(safe-area-inset-left)); right: 24px; pointer-events: none; }
-header { top: max(24px, env(safe-area-inset-top)); }
+header { z-index: 2; top: max(24px, env(safe-area-inset-top)); }
 footer { bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; column-gap: 28px; }
 header, footer { text-shadow: 0 0 10px rgba(10, 8, 6, 0.55); } /* close to the collision it is bright behind them */
 /* A little shade behind the words, which the picture can be too bright for. It has no edge: it comes and goes as
@@ -71,11 +72,15 @@ button:hover { text-decoration-color: #fff; }
 .key .solid { fill: currentColor; }
 .key .thick { stroke-width: 2.5; }
 #source { font-size: 13px; color: #d9cfc4; }
-#source .hits, #source .whose { display: inline; }
+#source .hits, #source .whose, #source .of { display: inline; }
+@media (min-width: 1201px) { .event p { width: 310px; } } /* so that the buttons stay where they are from one event to the next */
 @media (max-width: 1200px) { #source .hits { display: none; } } /* so that the row at the bottom stays one row */
 .key:active:enabled { background: rgba(245, 238, 230, 0.26); }
 @media (hover: hover) { .key:hover:enabled { border-color: #f5eee6; } }
+h2:focus { outline: none; }
 :focus-visible, .file:focus-within { outline: 2px solid #f5eee6; outline-offset: 4px; }
+/* Older browsers keep the frame when the focus is moved on after a click. */
+.pointing :focus-visible, .pointing .file:focus-within { outline: none; }
 .enter button { font-size: 24px; }
 .enter { display: flex; flex-wrap: wrap; align-items: center; }
 .modes { position: relative; display: flex; align-items: center; margin-left: -8px; }
@@ -99,14 +104,14 @@ footer input { pointer-events: auto; }
 footer .cut { margin: 0; }
 .volume { display: flex; align-items: center; justify-content: space-between; }
 .volume input { flex: 0 1 200px; }
-#full, #music, #r-play { color: inherit; }
+#full, #music { color: inherit; }
 .icon { min-width: 44px; margin: 0; padding: 0; display: inline-grid; place-items: center; }
 .icon.busy { opacity: 0.35; }
 .icon svg, .key svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-[aria-pressed='true'] .off, [aria-pressed='false'] .on { display: none; }
+[aria-pressed='true'] .off, [aria-pressed='false'] .on, #r-play:not(.paused) .off, #r-play.paused .on { display: none; }
 small { font-size: 9px; color: #a89f96; white-space: nowrap; }
 small a { color: inherit; pointer-events: auto; padding: 8px 0; text-underline-offset: 3px; text-decoration-color: rgba(255, 255, 255, 0.35); }
-footer small { flex: 1 1 110px; order: 9; text-align: right; line-height: 1.5; font-size: 11px; color: #d9cfc4; container-type: inline-size; }
+footer small { flex: 1 1 105px; order: 9; text-align: right; line-height: 1.5; font-size: 11px; color: #d9cfc4; container-type: inline-size; }
 footer small i { font-style: normal; }
 @container (max-width: 225px) { footer small i { display: none; } footer small a, footer small span { display: block; padding: 0; } } /* on two lines, without the dot */
 /* The whole 44 px of height takes hold of the slider (slider.js). */
@@ -151,6 +156,10 @@ h2 { font: 300 28px/1.1 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02e
 h3, th { font: 400 15px/1.5 Inter, sans-serif; color: #a89f96; text-align: left; }
 #options section { padding: 12px 0 8px; }
 #options section + section { border-top: 1px solid rgba(255, 255, 255, 0.16); }
+#options section[hidden] + section { border-top: 0; }
+summary { padding: 6px 0; cursor: pointer; color: #c9c0b7; }
+summary h3 { display: inline; margin-left: 2px; }
+@media (pointer: coarse) { summary { padding: 11px 0; } }
 #options button, #options .row a { font-size: 15px; margin-right: 12px; padding: 10px 0; }
 #options .dim, #options .dim a { font-size: 13px; }
 #options .dim, #options .dim a, #options h3, #options th, #options td + td, #options [aria-pressed='false'] { color: #c9c0b7; }
@@ -181,8 +190,9 @@ textarea {
   .event { flex: 1 1 100%; min-width: 0; gap: 10px; }
   .event p { flex: 1; min-width: 0; }
   #event { line-height: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* fitName() in main.js makes a long one smaller */
-  #source { font-size: 12px; }
+  #source { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #source .hits, #source .whose { display: none; }
+  @media (max-width: 379px) { footer { column-gap: 6px; } #source .of { display: none; } }
   footer .cut { flex: 1 1 100%; }
   .cut input { flex: 1; min-width: 0; }
   footer small { order: 0; }
@@ -203,6 +213,7 @@ textarea {
 #t-facts { display: grid; grid-template-columns: max-content 1fr; column-gap: 20px; margin-top: 14px; }
 #t-facts dt { color: #d9cfc4; font-size: 15px; }
 #t-facts dd { margin: 0; font: 400 14px/1.7 'IBM Plex Mono', monospace; }
+#t-inside, #r-inside { display: block; margin: 4px 0 -6px; }
 #t-line { display: flex; gap: 4px; margin-top: 12px; }
 #t-line button { flex: 1 1 0; min-width: 0; min-height: 32px; margin: 0; padding: 0; }
 #t-line button::before { content: ''; display: block; height: 1px; background: rgba(255, 255, 255, 0.3); }
@@ -231,11 +242,14 @@ textarea {
   footer { column-gap: 14px; }
   #source .hits { display: none; }
   .cut input { width: 110px; }
-  #tour { bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--foot, 44px) + 4px); width: 44vw; }
+  #tour { bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--foot, 44px) + 4px); width: max(44vw, 350px); }
   .touring footer { bottom: max(8px, env(safe-area-inset-bottom)); }
   #tour h2 { font-size: 20px; margin: 0 0 4px; }
-  #t-text { font-size: 13px; }
+  #t-text { font-size: 13px; line-height: 1.4; }
+  #tour #t-line, #tour .row { margin-top: 0; }
+  #t-line button { min-height: 24px; }
   #t-facts { display: none; }
+  #t-inside, #r-inside { min-height: 32px; margin: 0; padding: 4px 0; }
 }
 
 /* The ride on a screen (seat.js): the picture, its captions, and the buttons of a film, which go when nobody uses them. */
@@ -280,10 +294,11 @@ textarea {
   #inside { right: 24px; width: auto; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
-  #inside { bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--foot, 44px) + 4px); width: max(36vw, 300px); }
-  #inside h2 { font-size: 19px; margin: 0 0 2px; }
+  #inside { bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--foot, 44px) + 4px); width: 36vw; }
+  #inside h2 { width: max(36vw, 300px); font-size: 19px; margin: 0 0 2px; }
   #i-formula { font-size: 15px; margin-bottom: 2px; line-height: 1.4; }
-  #i-text { font-size: 12px; line-height: 1.4; }
+  #inside .row { flex-wrap: nowrap; white-space: nowrap; }
+  #i-text { width: max(36vw, 300px); font-size: 12px; line-height: 1.4; }
 }
 .embed #inside, .embed #run { display: none; }
 
@@ -322,7 +337,7 @@ textarea {
   #r-formula { font-size: 15px; line-height: 1.4; }
   #r-note { font-size: 13px; min-height: 0; }
   #run, #inside { transition: opacity 0.2s, visibility 0.2s; }
-  body.options #run, body.options #inside { opacity: 0; visibility: hidden; } /* beside the sheet there is no room for them */
+  body.options :is(#run, #inside, .press) { opacity: 0; visibility: hidden; } /* beside the sheet there is no room for them */
 }
 @media (max-aspect-ratio: 1/1) and (min-width: 701px) { body.options #run, body.options #inside { right: 408px; } }
 
@@ -348,7 +363,7 @@ textarea {
 /* ── at an exhibit ─────────────────────────────────────────────────────── */
 /* No way off the page, and nothing that is only of use at home. */
 .kiosk a[href]:not(.off) { text-decoration: none; cursor: default; }
-.kiosk .file, .kiosk .modes .off, .kiosk .about, .kiosk section:has(> #snippet), .kiosk #save, .kiosk .press { display: none; }
+.kiosk .file, .kiosk .modes .off, .kiosk .about, .kiosk section:has(#snippet), .kiosk #save, .kiosk .press { display: none; }
 .kiosk .touring .enter, .kiosk .running .enter { display: flex; }
 .ride #ar { display: none; }
 .kiosk .touring #explore, .kiosk .running #explore { display: none; }
@@ -360,4 +375,5 @@ textarea {
   text-align: center; text-wrap: balance; font-size: clamp(28px, 4.4vw, 60px); line-height: 1.15; color: #f5eee6;
 }
 /* Nobody may be there: the question stands alone, and a touch anywhere only answers it. */
-.wondering :is(footer, #tour, #run, #inside, #options) { opacity: 0; pointer-events: none; }
+.wondering :is(footer, #tour, #run, #inside, #options) { opacity: 0; }
+.wondering :is(footer, #tour, #run, #inside, #options), .wondering :is(footer, #tour, #run, #inside, #options) * { pointer-events: none !important; }

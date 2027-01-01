@@ -17,6 +17,7 @@ import LINES from './ride.json';
 const DARK = 1.5; // s before it starts
 const FADE = 0.8; // s to go dark, and again to see
 const [GLANCE, WORD] = [1.2, 0.36]; // s to find a caption, and for each word of it: the pace of a child
+const STAYS = 0.8; // s that one stays after it has been read, if there is a pause: then there is only something to see
 const [GOES, EMPTY] = [0.5, 0.15]; // s in which it fades, and then without any, so that the next one is seen to come
 const CUT = 90; // degrees
 const SITS = 1; // s that the headset is upright and still before it begins; ten times that is enough in any case
@@ -26,6 +27,7 @@ const HERE = { stand: [5.0, 0, 3.25], look: [0, 0, 0], up: 3.1 }; // where the r
 
 const SILICON = ['beampipe', 'vertex', 'inner', 'outer'];
 const all = null;
+const NONE = []; // dark, so that the light is the collision's own
 
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
@@ -34,16 +36,17 @@ const ZOOM = 6.5; // s, into the middle of a collision that has happened
 const DEEP = 24; // times larger everything is at the end of it: 5.6 m from the middle become 23 cm
 
 // Where the eyes are, m, and where they look; then line by line: `rest` s of quiet after it, `to`
-// where they get to, `lit` the parts it is about, `event` the collision at its end, `wait` s
+// where they get to, `lit` the parts it is about, or none,
+// `from` which caption of it, `slow` s in which that light comes, `event` the collision at its end, `wait` s
 // after it is read, `point` at the middle until then, `zoom` into it after the line, `shows` one of this kind (run.js).
 const SCENES = [
   {
     at: [9.8, 3.3, 6.4], look: [0, 0, 0], cut: 0, fade: 0.5,
     lines: [
-      ['hello', { rest: 1 }], ['big', { rest: 0.9 }], ['beams', { rest: 0.9, beam: true }], ['open', { rest: OPENING + 1.3, opens: true, beam: false }], ['onion', { rest: 0.5 }],
+      ['hello', { rest: 1, lit: NONE }], ['big', { rest: 0.9, lit: all, slow: 2.5 }], ['beams', { rest: 0.9, beam: true }], ['open', { rest: OPENING + 2.6, opens: true, beam: false }], ['onion', { rest: 0.5 }],
       ['tracker', { rest: 0.8, lit: SILICON }], ['magnet', { rest: 0.8, lit: ['solenoid'] }], ['catch', { rest: 0.8, lit: ['ecal', 'hcal'] }], ['muons', { rest: 0.9, lit: ['yoke'] }],
       ['float', { rest: 7.5, lit: all, to: [4.1, 2.7, 2.68] }],
-      ['watch', { rest: 3.2, event: 0, point: true, wait: 1 }], ['crash', { rest: 1 }], ['another', { rest: 4, event: 2 }], ['zoom', { rest: ZOOM, zoom: true }],
+      ['watch', { rest: 4, event: 0, point: true, wait: 1, lit: NONE, slow: 2 }], ['crash', { rest: 1, lit: all, from: 1, slow: 1.5 }], ['another', { rest: 4, event: 2, lit: NONE, slow: 1.5 }], ['zoom', { rest: ZOOM, zoom: true, lit: all, slow: 1.5 }],
     ],
   },
   {
@@ -83,14 +86,15 @@ const plan = (screen) => {
     const from = t;
     const lines = scene.lines.map(([id, o], i) => {
       let read = i ? t : t + 0.5; // when one can see again
-      const parts = captions(words[id]).map((text) => { const from = read; read += GLANCE + WORD * text.split(' ').length; return { text, from }; });
+      const parts = captions(words[id]).map((text) => { const from = read; read += GLANCE + WORD * text.split(' ').length; return { text, from, until: read + STAYS }; });
       read += o.wait ?? 0;
       const line = { id, parts, ...o, t, read, first: i === 0 };
       t = line.end = read + o.rest;
       return line;
     });
     // Each goes before the next comes, which is then there at once, with its sound.
-    lines.flatMap((l) => l.parts).forEach((p, i, all) => { p.until = all[i + 1] ? all[i + 1].from - EMPTY : Infinity; });
+    lines.flatMap((l) => l.parts).forEach((p, i, all) => { if (all[i + 1]) p.until = Math.min(p.until, all[i + 1].from - EMPTY); });
+    for (const l of lines) if (l.event !== undefined) l.parts.at(-1).until = Math.min(l.parts.at(-1).until, l.read); // nothing in front of a collision
     for (const l of lines) if (l.to) l.there = l.read + 0.9 * l.rest;
     const fade = scene.fade ?? FADE;
     lines.at(-1).end = t += fade;
@@ -113,6 +117,7 @@ export class Ride {
   plan = PLANS[0];
   flat = false; // on a screen, and not in a headset
   paused = false;
+  near = 0; // how far inside the detector one is, of 1
   quick = false; // it is on the way to another line, which nobody sees or hears
   loose = false; // after the ride, before the controllers are picked up
 
@@ -273,12 +278,15 @@ export class Ride {
     if (this.due && t >= this.due) this.opening();
     if (this.shows && t >= this.shows.at) { app.run.show(this.shows.kind, true); this.shows = null; }
     // The parts that a line is about are bright, and the others are not.
-    const { lit } = scene.lines.findLast((l) => t >= l.t && l.lit !== undefined) ?? {};
-    this.shine((id) => (!lit ? 1 : lit.includes(id) ? 1.6 : 0.16), 1 - Math.exp(-dt * 4));
+    const { lit, slow = 0.75 } = this.lamp(scene, t);
+    this.shine((id) => (!lit ? 1 : lit.includes(id) ? 1.6 : 0.16), 1 - Math.exp(-dt * (3 / slow)));
     if (scene.clock) this.pace(scene.clock, dt);
     this.veil(Math.max(this.blink ? 1 : 0, 1 - smooth((t - scene.from) / FADE), smooth((t - scene.until + scene.fade) / scene.fade)));
     if (this.flat && !this.quick) { this.seat.caption(this.car.told, this.car.words.material.opacity); this.seat.place(dt); this.seat.tell(); }
   }
+
+  /** The line that has last said which parts are bright. */
+  lamp(scene, t) { return scene.lines.findLast((l) => l.lit !== undefined && t >= (l.from ? l.parts[l.from].from : l.t)) ?? {}; }
 
   /** The two beams in the handrail. They go around as long as the line about them lasts, and before a
    *  collision they come from behind, one on each side, and meet in front when it happens. */
@@ -297,6 +305,7 @@ export class Ride {
     const { app } = this;
     this.scene = scene;
     this.line = null;
+    if (scene.lines[0].lit) this.shine(() => 0.16, 1);
     this.settle();
     this.move();
     if (scene.cut !== undefined) app.cutTo(scene.cut);
@@ -314,7 +323,7 @@ export class Ride {
 
   raise() {
     const { inside } = this.app;
-    inside.quanta.matrix.elements[13] += this.flat ? 0.1 : 0.16; // there are words under it
+    inside.quanta.matrix.elements[13] += this.flat ? 0 : 0.16; // there are words under it
     inside.immerse.aim();
   }
 
@@ -412,9 +421,11 @@ export class Ride {
   /** Where the platform is now. */
   move() {
     const { app, scene, t } = this;
+    this.near = scene.run ? 1 : 0;
     if (scene.inside !== undefined) return;
     const leg = scene.lines.find((l) => l.to);
     const k = !leg ? 0 : app.calm.matches ? (t >= leg.t ? 1 : 0) : travel(t - leg.t, leg.there - leg.t);
+    if (leg) this.near = k;
     // On a screen one sees less to the sides, and so stays farther back.
     const { seat, flat } = this;
     const [from, to] = [flat ? seat.far(0.72, 1.2) : 1, flat ? seat.far(0.5) : 1];

@@ -67,6 +67,7 @@ export class Input {
     this.hands = ['left', 'right'].map((side) => new Hand(new Controller(side, `${base}controllers/`, ready), new HandModel(side, `${base}hands/`, ready)));
     this.handy = false; // without controllers
     for (const h of this.hands) rig.add(h.ray, h.real, h.skin, h.tips);
+    this.alone = this.swapped = false; // there is one controller, and its stick does what that of the other would
     this.grabbing = 0;
     this.grab = { p: new Vector3(), yaw: 0, d: 1, world: new Matrix4() };
     this.now = { p: new Vector3(), yaw: 0, d: 1 };
@@ -275,7 +276,7 @@ export class Input {
     h.was[3] = stick;
     if (pressed) app.kiosk?.touch(true);
     this.alone = !this.hands.some((o) => o !== h && o.tracked && !o.source?.hand);
-    this.swapped = this.alone && !!this.swapped !== pressed;
+    this.swapped = this.alone && this.swapped !== pressed;
     if (h.menu) { // the stick brings the menu nearer or sends it away
       if (Math.abs(y) > DEAD) h.menu = Math.min(3, Math.max(0.35, h.menu * (1 - 1.2 * y * dt)));
     } else if ((handedness === 'left') !== this.swapped) {
