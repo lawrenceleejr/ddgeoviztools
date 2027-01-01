@@ -132,6 +132,7 @@ export class Ride {
   ar = false; // in one's own room
   paused = false;
   beat = 0; // rad, of what swells by itself
+  saved = null;
   near = 0; // how far inside the detector one is, of 1
   quick = false; // it is on the way to another line, which nobody sees or hears
   loose = false; // after the ride, before the controllers are picked up
@@ -225,6 +226,21 @@ export class Ride {
     app.stayOn();
   }
 
+  /** What the ride changes, to put it back when it ends early. */
+  save() {
+    const { app } = this;
+    if (!this.on && !this.loose) this.saved = { cut: app.cut, labels: app.showLabels, event: app.run.on ? app.run.saved : app.showEvent };
+  }
+
+  undo() {
+    const { app, saved } = this;
+    if (!saved) return;
+    this.saved = null;
+    app.setCut(saved.cut);
+    [app.showLabels, app.showEvent] = [saved.labels, saved.event];
+    app.showCurrent();
+  }
+
   /** The ride is over, and whoever took it has MAIA for themselves. The physics run goes on, with its histogram. */
   free() {
     const { app, flat, ar } = this;
@@ -235,6 +251,7 @@ export class Ride {
     app.run.start(); // unless it is on
     app.run.play(true);
     app.run.saved = true;
+    if (flat) this.saved = null;
     if (flat) { if (innerWidth > 1000 && innerHeight > 600) app.options.toggle(true); return; } // it is at the top of them
     app.togglePanel(false);
     app.spots[`${app.scenery} chart`] = [-0.84, 1.7, -0.1]; // beside the names, and nearer to the middle than usual
@@ -245,6 +262,8 @@ export class Ride {
 
   /** From the platform of the ride down to the floor. */
   land() {
+    this.saved = null;
+    this.app.inside.leave(true); // or it would not be put down
     this.loose = this.car.visible = false;
     if (this.ar && this.app.roomy) { this.dim(0, 1); this.app.setCut(this.app.usualCut); this.app.place('table'); return; }
     if (this.app.renderer.xr.isPresenting) this.app.place('life'); // on the page the camera stands elsewhere
@@ -254,7 +273,7 @@ export class Ride {
   alone(dt) {
     if (this.on) { this.step(dt); if (this.over) this.free(); return; }
     this.appear(dt);
-    if (this.loose && (this.app.panel.visible || this.app.input.picked())) { this.land(); this.app.togglePanel(true); }
+    if (this.loose && (this.app.panel.visible || this.app.input.grabbing > 0 || this.app.input.picked())) { this.land(); this.app.togglePanel(true); }
   }
 
   /** In the room it stays as large as it was, and where it was. */
@@ -355,7 +374,7 @@ export class Ride {
       const q = inside.quanta.t;
       if (q < FUSED) { pulse.x = Math.PI * (0.55 + (0.45 * q) / FUSED); want = 1; }
       const held = q >= FUSED && q < DECAYS;
-      level = held ? (still ? 0.7 : 0.7 + 0.2 * Math.cos(this.beat * 5) + 0.9 * Math.exp(-(q - FUSED) * 12)) : 0.12;
+      level = still ? 0.5 : held ? 0.7 + 0.2 * Math.cos(this.beat * 5) + 0.9 * Math.exp(-(q - FUSED) * 12) : 0.12;
       if (q >= DECAYS) { gone = Math.PI * Math.min(1, (q - DECAYS) / 1.6) ** 1.5; strong = 1.2 * clamp((4.6 - q) / 0.9); since = 0; }
     } else if (run.on && run.playing) {
       if (still) level = 0.5;
@@ -494,7 +513,7 @@ export class Ride {
   grow(size) {
     const { app } = this;
     app.moveWorld(_m.makeScale(size, size, size));
-    app.studio.floor.scale.setScalar(size);
+    if (!this.ar) app.studio.floor.scale.setScalar(size); // there is none in the room
   }
 
   /** The detector is cut open. */
