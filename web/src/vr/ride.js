@@ -42,7 +42,7 @@ const PIECE = { goes: 0.18, comes: 0.45 }; // s from one part of the detector to
 
 // Where the eyes are, m, and where they look; then line by line: `rest` s of quiet after it, `to`
 // where they get to, `lit` the parts it is about, or none,
-// `from` which caption of it, `slow` s in which that light comes, `event` the collision at its end, `wait` s
+// `from` which caption of it, `bright` how much so, `slow` s in which that light comes, `event` the collision at its end, `wait` s
 // after it is read, `point` at the middle until then, `zoom` into it after the line, `past` a collision that has happened,
 // `run` the physics run starts, `shows` one of this kind (run.js) with caption `with`, `gone` and `back`: the detector,
 // `music` how loud it is from here on. The story: a Higgs boson is gone at once, so how can it be found? By what it
@@ -62,13 +62,13 @@ const SCENES = [
   {
     at: [0, 1.6, 0], look: [0, 0, -1], inside: 2, // a Higgs boson to two photons
     // The clock of the diagram: [line, s into it, where the diagram is then]
-    clock: [['shrink', 0, 0], ['close', 0, 0.6], ['higgs', 0, FUSED], ['light', 0, DECAYS], ['light', 2.4, 4.1], ['light', 6, 6]],
+    clock: [['shrink', 0, 0], ['close', 0, 0.6], ['higgs', 0, FUSED], ['higgs', 1.5, 2.4], ['light', 0, DECAYS], ['light', 2.4, 4.1], ['light', 6, 6]],
     lines: [['shrink', { rest: 0.4 }], ['close', { rest: 0.3 }], ['higgs', { rest: 2, music: 0.8 }], ['mass', { rest: 0.6 }], ['light', { rest: 2 }]],
   },
   {
     at: [5.0, 3.1, 3.25], look: [0, 0, 0], within: true, cut: CUT,
     lines: [
-      ['home', { rest: 0.6, past: 2, lit: NONE, music: 0.5 }], ['caught', { rest: 1.4, lit: ['ecal'], slow: 1.5, music: 0.9 }],
+      ['home', { rest: 0.6, past: 2, lit: NONE, music: 0.5 }], ['caught', { rest: 1.4, lit: ['ecal'], bright: 0.75, slow: 1.5, music: 0.9 }],
       ['many', { rest: 1, run: true, lit: all, slow: 1.5, music: 0.7, shows: 1, with: 2 }], ['muon', { rest: 1 }], ['pairs', { rest: 1, shows: 6, with: 0 }],
       ['plan', { rest: 2.4, gone: 1, music: 0.3 }], ['help', { rest: 4.2, back: 1.2, music: 1 }], ['yours', { rest: 0.6, music: 0.9 }],
     ],
@@ -361,9 +361,9 @@ export class Ride {
     if (this.due && t >= this.due) this.opening();
     if (this.shows && t >= this.shows.at) { app.run.show(this.shows.kind, true); this.shows = null; }
     // The parts that a line is about are bright, and the others are not.
-    const { lit, slow = 0.75 } = this.lamp(scene, t);
+    const { lit, bright = 1.6, slow = 0.75 } = this.lamp(scene, t);
     const there = this.pieces(line, t);
-    if (there === null) this.shine((id) => (!lit ? 1 : lit.includes(id) ? 1.6 : 0.16), 1 - Math.exp(-dt * (3 / slow)));
+    if (there === null) this.shine((id) => (!lit ? 1 : lit.includes(id) ? bright : 0.16), 1 - Math.exp(-dt * (3 / slow)));
     else this.shine((_, i) => clamp(there - i), 1 - Math.exp(-dt * (app.calm.matches ? 3 : 16)));
     this.load(line, t);
     if (scene.clock) this.pace(scene.clock, dt);
