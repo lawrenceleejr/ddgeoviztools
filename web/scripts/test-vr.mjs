@@ -3190,11 +3190,12 @@ const tests = {
   async 'a network that never answers costs one wait, and a new version is kept whole or not at all'() {
     // The same files through a server that can stop answering, or have a new page.
     let how = '';
+    let old;
     const front = createServer(async (q, r) => {
       if (how === 'silent' || /assets\/new-/.test(q.url)) return;
-      const res = await fetch(new URL(q.url, URL_));
+      const res = await fetch(new URL(q.url.replace('assets/next-1.js', old), URL_));
       let body = Buffer.from(await res.arrayBuffer());
-      if (how === 'new' && /\/vr\/(\?|$)/.test(q.url)) body = body.toString().replace(/assets\/index-[\w-]+\.js/, 'assets/new-1.js');
+      if (how && /\/vr\/(\?|$)/.test(q.url)) body = body.toString().replace(/assets\/index-[\w-]+\.js/, (a) => { old = a; return `assets/${how}-1.js`; });
       r.writeHead(res.status, { 'content-type': res.headers.get('content-type') ?? 'text/plain' }).end(body);
     });
     await new Promise((ok) => { front.listen(0, 'localhost', ok); });
@@ -3204,7 +3205,7 @@ const tests = {
       const kept = () => page.evaluate(async () => {
         const urls = (await (await caches.open('maia-vr-1')).keys()).map((r) => r.url);
         const html = await (await caches.match(location.href.split('?')[0])).text();
-        return { files: urls.length, html: !/new-1/.test(html) && html.match(/assets\/[\w-]+\.\w+/g).every((a) => urls.some((u) => u.endsWith(a))) };
+        return { files: urls.length, old: urls.some((u) => /\/index-[\w-]+\.js$/.test(u)), next: /next-1/.test(html), html: !/new-1/.test(html) && html.match(/assets\/[\w-]+\.\w+/g).every((a) => urls.some((u) => u.endsWith(a))) };
       });
       await page.waitForFunction(() => document.body.dataset.offline);
       const first = await kept();
@@ -3217,6 +3218,12 @@ const tests = {
       await page.waitForTimeout(500);
       const then = await kept();
       check(then.html && then.files === first.files, `half a new version: ${JSON.stringify(then)}`);
+      // This one arrives, and takes the place of the other.
+      how = 'next';
+      await page.goto(url, { timeout: 45000 });
+      await page.waitForFunction(() => document.body.dataset.offline, null, { timeout: 45000 });
+      const next = await kept();
+      check(next.next && next.html && !next.old && next.files === first.files, `a new version: ${JSON.stringify(next)}`);
       how = 'silent';
       await page.goto(url, { timeout: 45000 });
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
