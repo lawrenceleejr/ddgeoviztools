@@ -309,17 +309,17 @@ export class Ride {
     this.beat = (this.beat + dt) % (2 * Math.PI);
     if (inside.immerse.on) {
       const q = inside.quanta.t;
-      if (q < FUSED) { pulse.x = Math.PI * (0.3 + (0.7 * q) / FUSED); want = 1; }
+      if (q < FUSED) { pulse.x = Math.PI * (0.55 + (0.45 * q) / FUSED); want = 1; }
       const held = q >= FUSED && q < DECAYS;
       level = held ? (still ? 0.7 : 0.7 + 0.2 * Math.cos(this.beat * 5) + 0.9 * Math.exp(-(q - FUSED) * 12)) : 0.12;
-      if (q >= DECAYS) { gone = Math.PI * Math.min(1, (q - DECAYS) / 1.6); strong = 1.2 * clamp((4.6 - q) / 0.9); since = 0; }
+      if (q >= DECAYS) { gone = Math.PI * Math.min(1, (q - DECAYS) / 1.6) ** 1.5; strong = 1.2 * clamp((4.6 - q) / 0.9); since = 0; }
       if (this.flat) uRail.value = this.car.tall - RING * this.seat.under;
     } else if (run.on && run.playing) {
       if (still) level = 0.5;
       else {
         pulse.x = (pulse.x + dt * LAP) % (2 * Math.PI);
         want = 0.8;
-        level = 0.3 + 0.6 * Math.exp((-1.5 * ((pulse.x + Math.PI) % (2 * Math.PI))) / LAP); // since they met in front
+        level = 0.18 + 0.72 * Math.exp((-1.5 * ((pulse.x + Math.PI) % (2 * Math.PI))) / LAP); // since they met in front
         since = run.flash;
       }
     } else if (line?.event !== undefined) {
