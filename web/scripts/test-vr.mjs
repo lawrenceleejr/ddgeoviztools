@@ -2856,6 +2856,25 @@ const tests = {
     clean(page);
   },
 
+  async 'the letters on the keyboard can be turned off, and stay off'() {
+    const page = await open({ headset: false });
+    const keys = async () => {
+      const was = await page.evaluate(() => app.eventIndex);
+      await page.keyboard.press('o');
+      await page.keyboard.press('ArrowRight'); // not a letter
+      return page.evaluate((was) => { const open = app.options.isOpen; app.options.toggle(false); return [open, app.eventIndex !== was, document.querySelector('#keys input').checked].join(); }, was);
+    };
+    const press = () => page.evaluate(() => { app.renderer.render = () => {}; document.querySelector('#keys input').click(); });
+    check(await keys() === 'true,true,true', 'on to begin with');
+    await press();
+    check(await keys() === 'false,true,false', 'off');
+    await again(page);
+    check(await keys() === 'false,true,false', 'off after a reload');
+    await press();
+    check(await keys() === 'true,true,true', 'on again');
+    clean(page);
+  },
+
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
     const page = await open({ phone: true, query: '?lens' });
     const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far
@@ -3043,8 +3062,8 @@ const tests = {
       const seen = await page.evaluate(() => { const b = document.getElementById('options').getBoundingClientRect(); return { b: [b.left, b.top, b.right, b.bottom], w: innerWidth, h: innerHeight, off: app.camera.view?.enabled, focus: document.activeElement.id }; });
       check(seen.b[0] >= 0 && seen.b[1] >= 0 && seen.b[2] <= seen.w + 0.5 && seen.b[3] <= seen.h + 0.5, `options off the screen: ${JSON.stringify(seen)}`);
       check(seen.off && seen.focus === 'close', 'the detector did not make room, or focus was left behind');
-      const order = await get(() => [[...document.querySelectorAll('#options section:not([hidden])')].map((s) => s.querySelector('th, h3')?.textContent).slice(0, 8).join(), document.querySelectorAll('#options details:not([open])').length].join());
-      check(order === `Event,Look From,Show,Cutaway,Volume,Picture,Put MAIA on Your Own Page,Kiosk Mode,3`, `order: ${order}`);
+      const order = await get(() => [[...document.querySelectorAll('#options section:not([hidden])')].map((s) => s.querySelector('th, h3')?.textContent).slice(0, 9).join(), document.querySelectorAll('#options details:not([open])').length].join());
+      check(order === `Event,Look From,Show,Cutaway,Volume,Picture,Keyboard,Put MAIA on Your Own Page,Kiosk Mode,3`, `order: ${order}`);
       await press('#exhibit summary');
       check(await get(() => { const b = document.querySelector('#exhibit a.on').getBoundingClientRect(); return b.height > 20 && b.right < innerWidth; }), 'kiosk mode does not unfold');
       await press('#events tr:nth-child(3) button');
