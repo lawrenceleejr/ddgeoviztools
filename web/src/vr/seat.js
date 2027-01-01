@@ -157,9 +157,6 @@ export class Seat {
   /** What the words take away at the bottom, px. */
   get covered() { return innerHeight * (innerWidth < innerHeight || innerHeight < 520 ? 0.3 : 0.16); }
 
-  /** How far below the eyes the handrail has to be for its front to lie just above the words, m from the eyes at 1 m. */
-  get under() { return (0.88 - this.covered / innerHeight) * Math.tan(rad(this.fov)); }
-
   caption(text, ink) {
     const el = $('d-text');
     if (el.textContent !== text) el.textContent = text;

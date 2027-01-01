@@ -2103,6 +2103,14 @@ const tests = {
         said.add(ride.line?.id); words.add(ride.car.told);  read[ride.car.told] = (read[ride.car.told] ?? 0) + dt;
         const d = app.rig.position.distanceTo(at);
         if (app.panel.visible) out.menu = true;
+        if (app.run.on) app.run.step(dt); else if (app.inside.on) app.inside.update(dt);
+      // The lights in the handrail go along with the collision, the diagram and the physics run.
+      const { uWave, uSwell } = ride.car.body.material.uniforms;
+      const rail = app.inside.immerse.on ? (app.inside.quanta.t > 2.55 ? 'light' : app.inside.quanta.t > 1.95 ? 'higgs' : 'muons') : app.run.playing ? 'run' : ride.line.event === 0 && ride.t > ride.line.read ? 'crash' : '';
+      if (rail) {
+        const l = ((out.rail ??= {})[rail] ??= { low: 9, high: 0, wave: 0 });
+        l.low = Math.min(l.low, uSwell.value); l.high = Math.max(l.high, uSwell.value); l.wave = Math.max(l.wave, uWave.value.y);
+      }
         const now = app.inside.immerse.on ? size : app.world.matrix.elements[0];
         if (now > size) { rate = Math.max(rate, Math.log(now / size) / dt); size = now; still = app.events[app.eventIndex].view; }
         if (dark < 0.9 && veil.material.opacity < 0.9) { fast = Math.max(fast, d / dt); turned += Math.abs(app.rig.rotation.y - yaw); } else if (d > 0.1) jumps++;
@@ -2141,6 +2149,8 @@ const tests = {
     near(r.child[0], 3.3, 0.02, 'the eyes of a child'); near(r.child[1], 2.2, 0.02, 'the platform under its feet');
     check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.fades && r.arrow && r.aside && r.along && r.soft, `something is missing: ${JSON.stringify(r)}`);
     check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.size > 20 && r.rate < 0.9, `no comfortable ride: ${JSON.stringify(r)}`);
+    const { muons, higgs, light, run: going, crash } = r.rail;
+    check(crash.wave > 0.8 && light.wave > 0.8 && muons.wave === 0 && muons.high < 0.7 && higgs.high > 0.8 && going.high > 0.7 && going.low < 0.45 && going.wave > 0.8, `the lights in the rail: ${JSON.stringify(r.rail)}`);
     check(r.theirs && r.goes === 'true,true,true,true,true' && r.stays && r.light && r.menu2 && r.press && r.asked === 'true|Still there? Press any button to continue.|true' && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.exit());
     await page.waitForFunction(() => !app.renderer.xr.isPresenting);
@@ -2172,7 +2182,7 @@ const tests = {
           const at = camera.position.clone(); const dark = Number(veil.style.opacity);
           step(1 / 10);
           if (ride.over) break;
-          if (app.run.on) app.run.step(1 / 10); else if (app.inside.on) app.inside.update(1 / 10);
+          if (ride.car.visible) out.platform = true;
           said.add(ride.line.id); const text = $('#d-text').textContent; const fresh = !words.has(text); words.add(text);
           if (dark < 0.9 && Number(veil.style.opacity) < 0.9) jump = Math.max(jump, camera.position.distanceTo(at) * 10);
           if (fresh) { const box = $('#d-text').getBoundingClientRect(); wide &&= box.left >= 0 && box.right <= innerWidth && box.bottom < $('#drive').getBoundingClientRect().top && box.top > innerHeight * 0.4; }
@@ -2184,13 +2194,6 @@ const tests = {
           if (ride.line.id === 'watch' && ride.t > ride.line.read + 1 && !out.crash) {
             const at = camera.position.clone().set(0, 0, 0).project(camera);
             out.crash = [$('#d-text').style.opacity, Math.max(...ride.lit) < 0.2, Math.abs(at.x) < 0.02, Math.abs((0.5 - at.y / 2) - (phone_ ? 0.56 : 0.47)) < 0.04].join();
-          }
-          // The lights in the handrail go along with the collision, the diagram and the physics run.
-          const { uWave, uSwell } = ride.car.body.material.uniforms;
-          const rail = app.inside.immerse.on ? (app.inside.quanta.t > 2.55 ? 'light' : app.inside.quanta.t > 1.95 ? 'higgs' : 'muons') : app.run.playing ? 'run' : ride.line.event === 0 && ride.t > ride.line.read ? 'crash' : '';
-          if (rail) {
-            const l = ((out.rail ??= {})[rail] ??= { low: 9, high: 0, wave: 0 });
-            l.low = Math.min(l.low, uSwell.value); l.high = Math.max(l.high, uSwell.value); l.wave = Math.max(l.wave, uWave.value.y);
           }
           if (ride.line.id === 'yours') app.run.time = 300;
         }
@@ -2204,9 +2207,7 @@ const tests = {
         return out;
       });
       check(r.shows === 'true,true,true,false,false,false,false,false' && r.sits, `not as it should begin: ${JSON.stringify(r)}`);
-      check(r.said === lines.length && r.words > lines.length && r.events === '0,2' && r.inside > 15 && r.ran > 20 && r.size > 20 && r.ticks >= r.words - 2 && r.cut === 90 && r.wide && !/controllers/.test(r.last), `something is missing: ${JSON.stringify(r)}`);
-      const { muons, higgs, light, run: going, crash } = r.rail;
-      check(crash.wave > 0.8 && light.wave > 0.8 && muons.wave === 0 && muons.high < 0.7 && higgs.high > 0.8 && going.high > 0.7 && going.low < 0.45 && going.wave > 0.8, `the lights in the rail: ${JSON.stringify(r.rail)}`);
+      check(r.said === lines.length && r.words > lines.length && r.events === '0,2' && r.inside > 15 && r.ran > 20 && r.size > 20 && r.ticks >= r.words - 2 && r.cut === 90 && r.wide && !r.platform && !/controllers/.test(r.last), `something is missing: ${JSON.stringify(r)}`);
       check(r.crash === '0,true,true,true', `the collision is not to be seen: ${r.crash}`);
       check(r.jump > 0.3 && r.jump < 3, `no even way: ${r.jump}`);
       check(r.after === 'false,true,true,true,true,true,0,1,true,false,true,true,true' && r.light, `not the page afterwards: ${JSON.stringify(r)}`);

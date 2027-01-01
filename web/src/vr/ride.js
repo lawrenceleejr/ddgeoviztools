@@ -277,7 +277,7 @@ export class Ride {
     const part = line.parts.findLast((p) => t >= p.from) ?? line.parts[0];
     this.car.tell(part, t, line.zoom ? line.read + 0.6 : scene.until - scene.fade);
     if (part !== this.part && t >= part.from) { this.part = part; if (!this.quick) app.music.foley?.tick(); } // there is something to read
-    this.lights(dt);
+    if (this.car.visible) this.lights(dt);
     this.arrow.step(dt, app, line.point ? t - line.parts.at(-1).from : -1, line.read - t);
     this.car.follow(app.headYaw(), dt);
     if (this.due && t >= this.due) this.opening();
@@ -302,7 +302,7 @@ export class Ride {
     const { app, t } = this;
     const { run, inside } = app;
     const line = this.on ? this.line : null;
-    const { uPulse, uWave, uSwell, uRail } = METAL.uniforms;
+    const { uPulse, uWave, uSwell } = METAL.uniforms;
     const pulse = uPulse.value;
     const still = app.calm.matches;
     let [want, level, since, gone, strong] = [0, 0, Infinity, 0, 1]; // `gone`: how far the wave is, rad from the front
@@ -313,7 +313,6 @@ export class Ride {
       const held = q >= FUSED && q < DECAYS;
       level = held ? (still ? 0.7 : 0.7 + 0.2 * Math.cos(this.beat * 5) + 0.9 * Math.exp(-(q - FUSED) * 12)) : 0.12;
       if (q >= DECAYS) { gone = Math.PI * Math.min(1, (q - DECAYS) / 1.6) ** 1.5; strong = 1.2 * clamp((4.6 - q) / 0.9); since = 0; }
-      if (this.flat) uRail.value = this.car.tall - RING * this.seat.under;
     } else if (run.on && run.playing) {
       if (still) level = 0.5;
       else {
@@ -374,7 +373,7 @@ export class Ride {
     this.headYaw = app.headYaw();
     this.front = Math.atan2(x - scene.look[0], z - scene.look[2]) - app.headYaw();
     this.car.settle(app.head, app.headYaw(), scene.inside !== undefined);
-    if (this.flat) this.car.sign.visible = false; // the words are on the page
+    if (this.flat) this.car.visible = false; // one sits in front of a screen, and the words are on the page
     if (app.inside.immerse.on) { app.inside.immerse.place(); this.raise(); }
   }
 
@@ -747,7 +746,7 @@ class Car extends Group {
   settle(head, yaw, below) {
     this.visible = true;
     // Where the headset says that the floor is, unless nobody can be that tall, or that small.
-    const tall = this.tall = Math.min(2, Math.max(0.9, head.y));
+    const tall = Math.min(2, Math.max(0.9, head.y));
     this.position.set(head.x, head.y - tall, head.z);
     this.rotation.y = yaw;
     METAL.uniforms.uRail.value = Math.max(0.3, tall - BELOW);
