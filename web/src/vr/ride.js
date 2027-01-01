@@ -38,29 +38,40 @@ const DECAYS = 2.55; // s in the time of the diagram, when the Higgs boson turns
 const LAP = 3.4; // rad/s, the two beams in the handrail: they meet in front every 1.8 s
 const DEEP = 24; // times larger everything is at the end of it: 5.6 m from the middle become 23 cm
 
+const PIECE = { goes: 0.18, comes: 0.45 }; // s from one part of the detector to the next, when it disappears and when it is built again
+
 // Where the eyes are, m, and where they look; then line by line: `rest` s of quiet after it, `to`
 // where they get to, `lit` the parts it is about, or none,
 // `from` which caption of it, `slow` s in which that light comes, `event` the collision at its end, `wait` s
-// after it is read, `point` at the middle until then, `zoom` into it after the line, `shows` one of this kind (run.js).
+// after it is read, `point` at the middle until then, `zoom` into it after the line, `past` a collision that has happened,
+// `run` the physics run starts, `shows` one of this kind (run.js) with caption `with`, `gone` and `back`: the detector,
+// `music` how loud it is from here on. The story: a Higgs boson is gone at once, so how can it be found? By what it
+// turns into, which one sees again back at full size.
 const SCENES = [
   {
     at: [9.8, 3.3, 6.4], look: [0, 0, 0], cut: 0, fade: 0.5,
     lines: [
-      ['hello', { rest: 1, lit: NONE }], ['big', { rest: 0.9, lit: all, slow: 2.5 }], ['beams', { rest: 0.9, beam: true }], ['open', { rest: OPENING + 2.6, opens: true, beam: false }], ['onion', { rest: 0.5 }],
-      ['tracker', { rest: 0.8, lit: SILICON }], ['magnet', { rest: 0.8, lit: ['solenoid'] }], ['catch', { rest: 0.8, lit: ['ecal', 'hcal'] }], ['muons', { rest: 0.9, lit: ['yoke'] }],
-      ['float', { rest: 7.5, lit: all, to: [4.1, 2.7, 2.68] }],
-      ['watch', { rest: 4, event: 0, point: true, wait: 1, lit: NONE, slow: 2 }], ['crash', { rest: 1, lit: all, from: 1, slow: 1.5 }], ['another', { rest: 4, event: 2, lit: NONE, slow: 1.5 }], ['zoom', { rest: ZOOM, zoom: true, lit: all, slow: 1.5 }],
+      ['hello', { rest: 1, lit: NONE, music: 0.6 }], ['big', { rest: 0.9, lit: all, slow: 2.5, music: 0.9 }], ['beams', { rest: 0.9, beam: true }], ['quest', { rest: 1.2, beam: false, music: 0.5 }],
+      ['open', { rest: OPENING + 3.2, opens: true, wait: 0.8, music: 0.9 }], ['onion', { rest: 0.5 }],
+      ['tracker', { rest: 0.6, lit: SILICON }], ['magnet', { rest: 0.6, lit: ['solenoid'] }], ['catch', { rest: 0.6, lit: ['ecal', 'hcal'] }], ['muons', { rest: 0.8, lit: ['yoke'] }],
+      ['float', { rest: 7.5, lit: all, to: [4.1, 2.7, 2.68], music: 1 }],
+      ['watch', { rest: 4, event: 0, point: true, wait: 1, lit: NONE, slow: 2, music: 0.5 }], ['crash', { rest: 1, lit: all, from: 1, slow: 1.5, music: 0.8 }],
+      ['another', { rest: 4, event: 2, lit: NONE, slow: 1.5, music: 0.5 }], ['zoom', { rest: ZOOM, zoom: true, lit: all, from: 1, slow: 1.5, music: 0.3 }],
     ],
   },
   {
     at: [0, 1.6, 0], look: [0, 0, -1], inside: 2, // a Higgs boson to two photons
     // The clock of the diagram: [line, s into it, where the diagram is then]
-    clock: [['shrink', 0, 0], ['higgs', 0, 0.6], ['higgs', GLANCE + 2.9, 1.95], ['light', 0, 2.55], ['light', 2.4, 4.1], ['light', 6, 6]],
-    lines: [['shrink', { rest: 0.4 }], ['higgs', { rest: 0.4 }], ['light', { rest: 2 }]],
+    clock: [['shrink', 0, 0], ['close', 0, 0.6], ['higgs', 0, FUSED], ['light', 0, DECAYS], ['light', 2.4, 4.1], ['light', 6, 6]],
+    lines: [['shrink', { rest: 0.4 }], ['close', { rest: 0.3 }], ['higgs', { rest: 2, music: 0.8 }], ['mass', { rest: 0.6 }], ['light', { rest: 2 }]],
   },
   {
-    at: [5.0, 3.1, 3.25], look: [0, 0, 0], run: true, cut: CUT,
-    lines: [['many', { rest: 1.2 }], ['search', { rest: 1, shows: 1 }], ['muon', { rest: 1 }], ['pairs', { rest: 1, shows: 6 }], ['plan', { rest: 1.2 }], ['yours', { rest: 0.6 }]],
+    at: [5.0, 3.1, 3.25], look: [0, 0, 0], within: true, cut: CUT,
+    lines: [
+      ['home', { rest: 0.6, past: 2, lit: NONE, music: 0.5 }], ['caught', { rest: 1.4, lit: ['ecal'], slow: 1.5, music: 0.9 }],
+      ['many', { rest: 1, run: true, lit: all, slow: 1.5, music: 0.7, shows: 1, with: 2 }], ['muon', { rest: 1 }], ['pairs', { rest: 1, shows: 6, with: 0 }],
+      ['plan', { rest: 2.4, gone: 1, music: 0.3 }], ['help', { rest: 4.2, back: 1.2, music: 1 }], ['yours', { rest: 0.6, music: 0.9 }],
+    ],
   },
 ];
 
@@ -107,7 +118,7 @@ const plan = (where) => {
     });
     // Each goes before the next comes, which is then there at once, with its sound.
     lines.flatMap((l) => l.parts).forEach((p, i, all) => { if (all[i + 1]) p.until = Math.min(p.until, all[i + 1].from - EMPTY); });
-    for (const l of lines) if (l.event !== undefined) l.parts.at(-1).until = Math.min(l.parts.at(-1).until, l.read); // nothing in front of a collision
+    for (const l of lines) if (l.event !== undefined || l.opens) l.parts.at(-1).until = Math.min(l.parts.at(-1).until, l.read); // nothing in front of a collision, or of the opening
     for (const l of lines) if (l.to) l.there = l.read + 0.9 * l.rest;
     const fade = scene.fade ?? FADE;
     lines.at(-1).end = t += fade;
@@ -133,6 +144,8 @@ export class Ride {
   paused = false;
   beat = 0; // rad, of what swells by itself
   saved = null;
+  cracked = false; // it is opening
+  sink = null; // how many parts of the detector are there, while it disappears or comes back
   near = 0; // how far inside the detector one is, of 1
   quick = false; // it is on the way to another line, which nobody sees or hears
   loose = false; // after the ride, before the controllers are picked up
@@ -182,7 +195,7 @@ export class Ride {
     app.stayOn();
   }
 
-  play(on = this.paused) { this.paused = !on; this.app.changed(); }
+  play(on = this.paused) { this.paused = !on; if (!on) this.app.music.foley?.strain(0); this.app.changed(); }
 
   /** To the beginning of another line. What has happened in its scene before happens at once. */
   go(i) {
@@ -219,6 +232,7 @@ export class Ride {
     if (!go) this.dim(0, 1);
     if (!this.on) return;
     this.on = false;
+    app.music.swell();
     this.leave(go);
     this.shine(() => 1, 1);
     if (!go && this.ar && app.roomy) app.place('table');
@@ -338,6 +352,7 @@ export class Ride {
     if (line !== this.line) this.say(line);
     this.move();
     const part = line.parts.findLast((p) => t >= p.from) ?? line.parts[0];
+    this.car.high = scene.inside !== undefined ? -0.5 : this.near > 0.5 ? 0.04 : 0.3; // rad; inside the detector what there is to see is lower
     this.car.tell(part, t, line.zoom ? line.read + 0.6 : scene.until - scene.fade);
     if (part !== this.part && t >= part.from) { this.part = part; if (!this.quick) app.music.foley?.tick(); } // there is something to read
     if (this.car.visible) this.lights(dt);
@@ -347,11 +362,43 @@ export class Ride {
     if (this.shows && t >= this.shows.at) { app.run.show(this.shows.kind, true); this.shows = null; }
     // The parts that a line is about are bright, and the others are not.
     const { lit, slow = 0.75 } = this.lamp(scene, t);
-    this.shine((id) => (!lit ? 1 : lit.includes(id) ? 1.6 : 0.16), 1 - Math.exp(-dt * (3 / slow)));
+    const there = this.pieces(line, t);
+    if (there === null) this.shine((id) => (!lit ? 1 : lit.includes(id) ? 1.6 : 0.16), 1 - Math.exp(-dt * (3 / slow)));
+    else this.shine((_, i) => clamp(there - i), 1 - Math.exp(-dt * (app.calm.matches ? 3 : 16)));
+    this.load(line, t);
     if (scene.clock) this.pace(scene.clock, dt);
-    if (this.ar) this.dim(ROOM.dim[scene.clock ? 'micro' : scene.run ? 'run' : lit === NONE ? 'dark' : 'usual'], 1 - Math.exp(-dt * 1.6));
+    if (this.ar) this.dim(ROOM.dim[scene.clock ? 'micro' : lit === NONE ? 'dark' : app.run.playing ? 'run' : 'usual'], 1 - Math.exp(-dt * 1.6));
     this.veil(Math.max(this.blink ? 1 : 0, 1 - smooth((t - scene.from) / FADE), smooth((t - scene.until + scene.fade) / scene.fade)));
     if (this.flat && !this.quick) { this.seat.caption(this.car.told, this.car.words.material.opacity); this.seat.place(dt); this.seat.tell(); }
+  }
+
+  /** How many parts of the detector are there, from the inside out, or null if it is not about that. The physics run
+   *  stops while they are not, and goes on with the last one. */
+  pieces(line, t) {
+    const { app } = this;
+    const all = app.groups.length;
+    const { run } = app;
+    const since = t - line.t - (line.gone ?? line.back ?? 0);
+    let n = null;
+    if (line.gone) n = all - clamp(since / (PIECE.goes * all)) * all;
+    if (line.back) n = clamp(since / (PIECE.comes * all)) * all;
+    if (n !== null && app.calm.matches) n = line.gone ? (since > 0 ? 0 : all) : since > 0 ? all : 0; // all of it at once, as light that fades
+    if (line.gone && run.playing) { run.play(false); for (const e of run.seen) e.going ||= 1e-3; }
+    if (line.back && n === all && !run.playing) { run.play(true); run.show(1, true); }
+    const whole = n === null ? null : line.gone ? Math.ceil(n) : Math.floor(n);
+    if (whole !== null && this.sink !== null && whole !== this.sink && !this.quick) app.music.foley?.place(whole > this.sink);
+    this.sink = whole;
+    return n;
+  }
+
+  /** Something is about to give: before the detector opens, before the first collision, and on the way into the second. */
+  load(line, t) {
+    const last = line.read - t;
+    let p = 0;
+    if (line.opens) p = last > 0 ? 0.8 * clamp(1 - last / 1.4) : 0;
+    else if (line.event === 0) p = last > 0 ? clamp(1 - last / 3) : 0;
+    else if (line.zoom && last < 0) p = 0.9 * clamp(-last / ZOOM) * clamp((line.end - t) / 0.5);
+    this.app.music.foley?.strain(this.quick ? 0 : p);
   }
 
   /** The line that has last said which parts are bright. */
@@ -392,6 +439,7 @@ export class Ride {
       if (last <= 0) since = -last;
     } else if (line?.beam) { pulse.x = (pulse.x + dt * LAP) % (2 * Math.PI); want = 1; }
     else if (line?.opens && t >= line.read) since = t - line.read;
+    else if (line?.back) { level = (0.5 * (this.sink ?? 0)) / app.groups.length; } // part by part
     else if (line?.zoom && t > line.read) level = 0.9 * clamp((t - line.read) / ZOOM) ** 2; // closer and closer
     if (still) want = 0;
     const k = 1 - Math.exp(-dt * (want ? 8 : 5));
@@ -410,7 +458,6 @@ export class Ride {
     this.settle();
     this.move();
     if (scene.cut !== undefined) app.cutTo(scene.cut);
-    if (scene.run) { app.run.start(); app.togglePanel(false); app.run.chart.visible = false; }
     if (scene.inside !== undefined) this.micro();
   }
 
@@ -466,6 +513,8 @@ export class Ride {
       app.showCurrent();
     }
     this.beam = this.arrow.visible = false;
+    this.sink = null;
+    app.music.foley?.strain(0);
     if (!this.ar) this.grow(1);
     this.due = 0;
     this.shows = null;
@@ -500,9 +549,17 @@ export class Ride {
   say(line) {
     const { app } = this;
     this.line = line;
+    app.music.swell(this.lines.findLast((l) => l.t <= line.t && l.music)?.music);
+    if (line.run) { app.run.start(); app.togglePanel(false); app.run.chart.visible = false; }
+    if (line.past !== undefined) {
+      app.eventIndex = line.past;
+      app.showEvent = true;
+      app.showCurrent(1); // without a sound, as it has happened
+      app.shot?.update(30);
+    }
     if (line.beam !== undefined) this.beam = line.beam;
     if (line.opens) this.due = line.read;
-    if (line.shows) this.shows = { kind: line.shows, at: (line.parts[1] ?? line.parts[0]).from }; // with the words that name it
+    if (line.shows) this.shows = { kind: line.shows, at: line.parts[line.with].from }; // with the words that name it
     if (line.event !== undefined) {
       app.eventIndex = line.event;
       app.showEvent = true;
@@ -520,6 +577,8 @@ export class Ride {
   /** The detector is cut open. */
   opening() {
     const k = this.app.calm.matches ? 1 : (this.t - this.due) / OPENING;
+    if (!this.cracked && !this.quick && this.app.music.playing) this.app.music.foley?.thud();
+    this.cracked = k < 1;
     this.app.cutTo(CUT * clamp(k) ** 2.4);
     if (k >= 1) this.due = 0;
   }
@@ -527,7 +586,7 @@ export class Ride {
   /** Where the platform is now. */
   move() {
     const { app, scene, t } = this;
-    this.near = scene.run ? 1 : 0;
+    this.near = scene.within ? 1 : 0;
     if (scene.inside !== undefined) return;
     const leg = scene.lines.find((l) => l.to);
     const k = !leg ? 0 : app.calm.matches ? (t >= leg.t ? 1 : 0) : travel(t - leg.t, leg.there - leg.t);
@@ -553,9 +612,11 @@ export class Ride {
     const { app } = this;
     const { detector, groups } = app;
     groups.forEach(({ id }, i) => {
-      const to = want(id);
-      this.lit[i] += (to - this.lit[i]) * k;
-      if (Math.abs(to - this.lit[i]) < 0.004) this.lit[i] = to;
+      const to = want(id, i);
+      const was = this.lit[i];
+      this.lit[i] += (to - was) * k;
+      if (Math.abs(to - this.lit[i]) < (to ? 0.004 : 0.1)) this.lit[i] = to; // one that goes is not there as a shadow for long
+      if (!was !== !this.lit[i]) app.shadow.stale = true;
       detector.setPart(i, 0, app.sees(i) ? this.lit[i] : 0);
     });
   }
@@ -833,9 +894,16 @@ class Car extends Group {
     this.sign.rotation.y = this.goal = this.speed = 0;
     this.coming = false;
     this.sign.visible = true;
-    this.words.position.set(0, tall + FAR * Math.sin(a), -FAR * Math.cos(a));
-    this.words.rotation.x = a;
+    this.tall = tall;
+    this.hang(a);
     this.updateMatrixWorld(true);
+  }
+
+  /** The words this far above the eyes, rad. */
+  hang(a) {
+    this.high = a;
+    this.words.position.set(0, this.tall + FAR * Math.sin(a), -FAR * Math.cos(a));
+    this.words.rotation.x = a;
   }
 
   /** The words come along with someone who looks around, once they are off to the side. They move like
@@ -857,7 +925,7 @@ class Car extends Group {
 
   /** The caption to read at `t`. Each is there at once, with a sound, and fades away; the last is gone at `end`. */
   tell({ text, from, until }, t, end) {
-    if (text !== this.told) { this.told = text; this.write(text); }
+    if (text !== this.told) { this.told = text; this.write(text); this.hang(this.high); }
     this.words.material.opacity = t < from ? 0 : clamp((Math.min(end, until) - t) / GOES);
   }
 

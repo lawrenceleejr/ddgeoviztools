@@ -43,7 +43,8 @@ class Band {
     // leave room instead, 3 dB or more at full volume. Small speakers cannot play
     // the lowest octave and buzz when asked to, so it is taken out.
     const mix = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 55, Q: 0.7 });
-    mix.connect(this.out).connect(ctx.destination);
+    this.story = new GainNode(ctx);
+    mix.connect(this.story).connect(this.out).connect(ctx.destination);
     this.dry = new GainNode(ctx, { gain: 0.55 });
     this.dry.connect(mix);
     // A large hall: noise that dies away, darker as it goes.
@@ -219,6 +220,7 @@ export class Music {
     this.volume = 0.6;
     this.effects = true; // the camera and collisions are heard, too
     this.knocks = true; // and collisions felt, where that is possible
+    this.part = 1;
     this.hushed = false; // a view inside another page keeps quiet
     try { Object.assign(this, JSON.parse(localStorage.getItem(KEY))); } catch { /* private window */ }
     const touches = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
@@ -254,6 +256,13 @@ export class Music {
     this.changed();
   }
 
+  /** How much of its loudness the music has, 0..1, for a while: it goes along with what is told (ride.js). */
+  swell(part = 1, time = 1.5) {
+    if (part === this.part) return;
+    this.part = part;
+    this.band?.story.gain.setTargetAtTime(part, this.ctx.currentTime, time / 3);
+  }
+
   toggle() { this.set({ on: !this.wanted }); }
 
   hush(on) { this.hushed = on; if (this.ctx || !on) this.sound(); this.changed(); }
@@ -266,6 +275,7 @@ export class Music {
       if (!want || !may) return;
       this.ctx = new AudioContext({ latencyHint: 'playback' });
       this.band = new Band(this.ctx);
+      this.band.story.gain.value = this.part;
       // The music may come a little late, and is steadier for it. The camera may not.
       this.quick = new AudioContext({ latencyHint: 'interactive' });
       this.foley = new Foley(this.quick);
