@@ -1,7 +1,7 @@
 // The ride: for children, and for anyone who has never held a game controller (vr/?kiosk=ride).
 // Put the headset on, and after a moment in the dark it starts: in front of the detector, into
 // it, a collision, down a roller coaster into the next one until all of it is far smaller than an
-// atom, and back. A voice tells all of it, and the words can be read, too. Nothing has to be pressed,
+// atom, and back. Captions tell all of it, and stay in front of whoever looks around. Nothing has to be pressed,
 // and nothing that is pressed does anything. Afterwards they can explore by themselves.
 //
 // People are moved here, which the rest of the app never does. So that it agrees with them, they
@@ -13,7 +13,7 @@ import LINES from './ride.json';
 
 const DARK = 1.5; // s before it starts
 const FADE = 0.8; // s to go dark, and again to see
-const LATE = 0.5; // s until a line is heard, while the music makes room
+const [GLANCE, WORD] = [0.8, 0.36]; // s to find a caption, and for each word of it: the pace of a child
 const CUT = 90; // degrees
 const OPENING = 2.6; // s
 
@@ -52,7 +52,7 @@ const COASTER = (() => {
 const DOWN = COASTER.length / 90; // s
 
 // Where the eyes are, m, and where they look; then line by line: `rest` s of quiet after it, `to`
-// where they get to, `lit` the parts it is about, `event` the collision at its last word.
+// where they get to, `lit` the parts it is about, `event` the collision at its end, `count` s for each of its words.
 const SCENES = [
   {
     at: [9.8, 3.3, 6.4], look: [0, 0, 0], cut: 0,
@@ -60,7 +60,7 @@ const SCENES = [
       ['hello', { rest: 1 }], ['big', { rest: 0.9 }], ['beams', { rest: 0.9, beam: true }], ['open', { rest: OPENING + 0.6, opens: true, beam: false }], ['onion', { rest: 0.5 }],
       ['tracker', { rest: 0.8, lit: SILICON }], ['magnet', { rest: 0.8, lit: ['solenoid'] }], ['catch', { rest: 0.8, lit: ['ecal', 'hcal'] }], ['muons', { rest: 0.9, lit: ['yoke'] }],
       ['float', { rest: 7.5, lit: all, to: [4.1, 2.7, 2.68] }],
-      ['watch', { rest: 0.5 }], ['count', { rest: 3.2, event: 0 }], ['crash', { rest: 1 }], ['another', { rest: 4.5, event: 4 }],
+      ['watch', { rest: 0.5 }], ['count', { rest: 3.2, event: 0, count: 1 }], ['crash', { rest: 1 }], ['another', { rest: 4.5, event: 4 }],
     ],
   },
   {
@@ -70,7 +70,7 @@ const SCENES = [
   {
     at: [0, 1.6, 0], look: [0, 0, -1], inside: 2, // a Higgs boson to two photons
     // The clock of the diagram: [line, s into it, where the diagram is then]
-    clock: [['shrink', 0, 0], ['higgs', 0, 0.6], ['higgs', LATE + 2.6, 1.95], ['light', 0, 2.55], ['light', 2.4, 4.1], ['light', 6, 6]],
+    clock: [['shrink', 0, 0], ['higgs', 0, 0.6], ['higgs', GLANCE + 2.9, 1.95], ['light', 0, 2.55], ['light', 2.4, 4.1], ['light', 6, 6]],
     lines: [['shrink', { rest: 0.4 }], ['higgs', { rest: 0.4 }], ['light', { rest: 2 }]],
   },
   {
@@ -87,6 +87,15 @@ const travel = (t, time, soft = 2.5) => {
   return (x < time - s ? far(x) : time - s - far(time - x)) / (time - s);
 };
 
+/** A line in captions that fit. Short sentences share one: nobody can read a word and look at the same time. */
+const captions = (text, apart) => {
+  const parts = [];
+  for (const s of text.match(/[^.!?]+[.!?]+/g).map((p) => p.trim())) {
+    if (!apart && parts.length && `${parts.at(-1)} ${s}`.length < 62) parts[parts.length - 1] += ` ${s}`; else parts.push(s);
+  }
+  return parts;
+};
+
 /** When everything happens, s from the start. */
 export const PLAN = (() => {
   let t = DARK;
@@ -94,12 +103,13 @@ export const PLAN = (() => {
   return SCENES.map((scene) => {
     const from = t;
     const lines = scene.lines.map(([id, o], i) => {
-      const { text, seconds } = words[id];
-      const line = { id, text, ...o, t, spoken: t + LATE + seconds, first: i === 0 };
-      t = line.spoken + o.rest;
+      let read = t;
+      const parts = captions(words[id].text, o.count).map((text) => { const from = read; read += o.count ?? GLANCE + WORD * text.split(' ').length; return { text, from }; });
+      const line = { id, parts, ...o, t, read, first: i === 0 };
+      t = read + o.rest;
       return line;
     });
-    for (const l of lines) if (l.to) l.there = l.spoken + 0.9 * l.rest;
+    for (const l of lines) if (l.to) l.there = l.read + 0.9 * l.rest;
     const fade = scene.fade ?? FADE;
     t += fade;
     const at = (id) => lines.find((l) => l.id === id).t;
@@ -118,7 +128,7 @@ export class Ride {
 
   takes = TAKES;
 
-  constructor(app, base) {
+  constructor(app) {
     this.app = app;
     this.car = new Car();
     this.car.visible = false;
@@ -128,7 +138,6 @@ export class Ride {
     this.track.visible = false;
     app.world.add(this.track);
     for (const it of [this.car, this.track]) app.renderer.compile(it, app.camera, app.scene); // nothing may hitch later
-    this.voice = Object.fromEntries(LINES.map(({ id }) => [id, fetch(`${base}vr/voice/ride-${id}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]));
   }
 
   start() {
@@ -154,7 +163,6 @@ export class Ride {
     if (!this.on) return;
     this.on = false;
     this.leave();
-    if (!dark) app.music.hold();
     this.car.visible = false;
     this.shine(() => 1, 1);
   }
@@ -186,7 +194,8 @@ export class Ride {
     const line = scene.lines.findLast((l) => t >= l.t);
     if (line !== this.line) this.say(line);
     this.move();
-    this.car.tell(line.text, (t - line.t - LATE) / (line.spoken - line.t - LATE), (scene.coaster ? line.spoken + 0.6 : scene.until - scene.fade) - t);
+    this.car.tell(line.parts.findLast((p) => t >= p.from), t, scene.coaster ? line.read + 0.6 : scene.until - scene.fade);
+    this.car.follow(app.headYaw(), dt);
     if (this.due && t >= this.due) this.opening();
     // The parts that a line is about are bright, and the others are not.
     const { lit } = scene.lines.findLast((l) => t >= l.t && l.lit !== undefined) ?? {};
@@ -258,13 +267,12 @@ export class Ride {
   say(line) {
     const { app } = this;
     this.line = line;
-    this.voice[line.id].then((data) => { if (data && this.on && this.line === line) app.music.say(data); });
     if (line.beam !== undefined) this.beam = line.beam;
-    if (line.opens) this.due = line.spoken;
+    if (line.opens) this.due = line.read;
     if (line.event !== undefined) {
       app.eventIndex = line.event;
       app.showEvent = true;
-      app.showCurrent(line.spoken - this.t);
+      app.showCurrent(line.read - this.t);
     }
   }
 
@@ -295,7 +303,7 @@ export class Ride {
   /** Down the coaster. The detector grows, which to the eye is the same as if one got smaller. */
   slide() {
     const { app } = this;
-    const since = app.calm.matches ? 0 : Math.max(0, this.t - this.scene.lines[0].spoken);
+    const since = app.calm.matches ? 0 : Math.max(0, this.t - this.scene.lines[0].read);
     const { p, size, turn, pitch, speed } = COASTER[Math.min(COASTER.length - 1, Math.floor(since * 90))];
     this.grow(size);
     this.stand(_w.copy(p).multiplyScalar(size).toArray(), turn);
@@ -405,7 +413,8 @@ const W = 1024;
 const H = 168;
 const SIZE = 46; // px, of the type
 const FAR = 2.1; // m, the words from the eyes
-const WIDE = 1.7; // m
+const WIDE = 2; // m
+const ASIDE = 0.45; // rad that one can look away from the words before they come along
 
 /** The platform, the rail around it, and the words, which stand still in front of whoever rides. */
 class Car extends Group {
@@ -445,9 +454,9 @@ class Car extends Group {
     this.map.generateMipmaps = false;
     this.words = new Mesh(new PlaneGeometry(WIDE, (WIDE * H) / W), new MeshBasicMaterial({ map: this.map, transparent: true, depthTest: false, depthWrite: false }));
     this.words.renderOrder = 5;
-    this.add(this.body, this.words);
+    this.sign = new Group().add(this.words);
+    this.add(this.body, this.sign);
     this.body.rotation.order = 'YXZ';
-    this.parts = new Map(); // a line in pieces that fit
   }
 
   /** Under the head, and turned the way it looks. The words are above what there is to see, or `below`. */
@@ -459,7 +468,8 @@ class Car extends Group {
     this.rotation.y = yaw;
     METAL.uniforms.uRail.value = Math.max(0.3, tall - BELOW);
     RAILS.uniforms.uRail.value = tall + 0.1;
-    const a = below ? -0.5 : 0.33;
+    const a = below ? -0.5 : 0.3;
+    this.sign.rotation.y = 0;
     this.words.position.set(0, tall + FAR * Math.sin(a), -FAR * Math.cos(a));
     this.words.rotation.x = a;
     this.updateMatrixWorld(true);
@@ -468,19 +478,19 @@ class Car extends Group {
   /** It leans with the track; whoever stands on it does not. */
   tilt(angle) { this.body.rotation.x = angle; }
 
-  /** The sentence that is being said, `k` of the way through the line. They go `left` s before the end. */
-  tell(text, k, left) {
-    if (!this.parts.has(text)) {
-      const all = text.match(/[^.!?]+[.!?]+/g).map((s) => s.trim());
-      // Short ones share a place: nobody can read a word and look at the same time.
-      const parts = [];
-      for (const s of all) if (parts.length && `${parts.at(-1)} ${s}`.length < 62) parts[parts.length - 1] += ` ${s}`; else parts.push(s);
-      let n = 0;
-      this.parts.set(text, parts.map((s) => { const from = n / text.length; n += s.length + 1; return [from, s]; }));
-    }
-    const [, now] = this.parts.get(text).findLast(([from]) => from <= Math.max(0, k));
-    if (now !== this.told) { this.told = now; this.write(now); }
-    this.words.material.opacity = clamp(left / 0.4);
+  /** The words come along with someone who looks around, slowly, once they are off to the side. */
+  follow(yaw, dt) {
+    const { sign } = this;
+    const off = Math.atan2(Math.sin(yaw - this.rotation.y - sign.rotation.y), Math.cos(yaw - this.rotation.y - sign.rotation.y));
+    if (Math.abs(off) > ASIDE) this.coming = true;
+    if (Math.abs(off) < 0.05) this.coming = false;
+    if (this.coming) sign.rotation.y += off * (1 - Math.exp(-dt * 3));
+  }
+
+  /** The caption to read at `t`. Each comes up gently, and the last is gone at `end`. */
+  tell({ text, from }, t, end) {
+    if (text !== this.told) { this.told = text; this.write(text); }
+    this.words.material.opacity = Math.min(clamp((t - from) / 0.3), clamp((end - t) / 0.4));
   }
 
   write(s) {

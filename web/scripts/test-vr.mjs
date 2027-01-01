@@ -589,7 +589,7 @@ const tests = {
         return { nsf, text: p.textContent, tools: links(tools), links: [...p.querySelectorAll('a')].map((l) => l.href), seen: a.top >= b.top && a.bottom <= b.bottom + 1 && a.right <= innerWidth && tools.getBoundingClientRect().right <= innerWidth && box.scrollWidth <= box.clientWidth };
       });
       check(r.nsf === '192,64,64,true,U.S. National Science Foundation,https://www.nsf.gov/', r.nsf);
-      check(/Lawrence Lee/.test(r.text) && r.tools === 'k4geo,DD4hep,pyg4ometry,MINT,T. Holmes and L. Lee, arXiv:2508.06239,three.js,Claude,WebXR Input Profiles,Kokoro,Cloudflare Web Analytics,on GitHub' && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
+      check(/Lawrence Lee/.test(r.text) && r.tools === 'k4geo,DD4hep,pyg4ometry,MINT,T. Holmes and L. Lee, arXiv:2508.06239,three.js,Claude,WebXR Input Profiles,Cloudflare Web Analytics,on GitHub' && r.seen && r.links.join() === 'https://cern.ch/larry,https://www.muoncollider.us/', JSON.stringify(r));
       clean(page);
     }
   },
@@ -1411,14 +1411,12 @@ const tests = {
       app.tour.go(99);
       out.run = await until(() => k.phase === 'run' && app.run.playing);
       k.t = 1e3;
-      const said = []; app.music.say = (d) => { said.push(d.byteLength); };
-      out.ask = await until(() => k.phase === 'ask' && !app.run.on && said.length === 1);
-      out.said = said[0] > 2e4;
+      out.ask = await until(() => k.phase === 'ask' && !app.run.on);
       k.t = 1e3;
       out.again = await until(() => k.phase === 'tour' && app.tour.on);
       return out;
     });
-    check(r.tour && r.run && r.ask && r.said && r.again && r.told === 'Use the mouse to explore MAIA yourself.', JSON.stringify(r));
+    check(r.tour && r.run && r.ask && r.again && r.told === 'Use the mouse to explore MAIA yourself.', JSON.stringify(r));
 
     // A button of the tour goes on with the tour; a touch elsewhere ends the show.
     await page.click('#t-next');
@@ -1525,9 +1523,7 @@ const tests = {
   },
 
   async 'the ride: put the headset on, and it goes by itself, in less than five minutes'() {
-    // As long as the words say that they are (64 kbit/s).
     const lines = JSON.parse(readFileSync(new URL('../src/vr/ride.json', import.meta.url)));
-    for (const { id, seconds } of lines) near(readFileSync(new URL(`../public/vr/voice/ride-${id}.mp3`, import.meta.url)).length / 8000, seconds + 0.25, 0.25, `the length of ${id}`);
     const page = await open({ query: '?nolens&kiosk=ride', motion: 'no-preference' });
     check(await page.evaluate(() => app.kiosk.way === 'ride' && getComputedStyle(document.getElementById('ar')).display === 'none' && app.ride.takes < 290), 'not ready for a ride');
     await page.click('#vr');
@@ -1541,6 +1537,12 @@ const tests = {
       const { body } = ride.car;
       out.seen = [app.panel.visible, app.run.chart.visible, ride.car.visible, body.visible, app.input.hands.some((h) => h.ray.visible || h.real.visible), app.labels.visible].join();
       // Whatever is pressed, it goes on.
+      // The captions stay where they are for a glance to the side, and come along with a look around.
+      const { car } = ride;
+      car.follow(car.rotation.y + 0.3, 1); out.aside = car.sign.rotation.y === 0;
+      for (let i = 0; i < 90; i++) car.follow(car.rotation.y + 2, 1 / 30);
+      out.along = Math.abs(car.sign.rotation.y - 2) < 0.06;
+      for (let i = 0; i < 90; i++) car.follow(car.rotation.y, 1 / 30);
       const was = app.rig.position.clone();
       // A headset that is put on may move the room. The ride stays, without the menu, and with the eyes where they belong.
       const eye = () => app.head.clone().applyMatrix4(app.rig.matrixWorld);
@@ -1559,19 +1561,19 @@ const tests = {
       const step = ride.step.bind(ride);
       ride.step = () => {};
       const veil = app.inside.immerse.veil;
-      const said = new Set(); const events = new Set(); const words = new Set();
+      const said = new Set(); const events = new Set(); const words = new Set(); const read = {};
       let [fast, turned, inside, ran, open, jumps, dive, sway, near, size] = [0, 0, 0, 0, 0, 0, 0, 0, 9, 1];
       const dt = 1 / 30;
       while (!ride.over) {
         const [at, yaw, dark] = [app.rig.position.clone(), app.rig.rotation.y, veil.material.opacity];
         step(dt);
         if (ride.over) break;
-        said.add(ride.line?.id); words.add(ride.car.told);
+        said.add(ride.line?.id); words.add(ride.car.told); read[ride.car.told] = (read[ride.car.told] ?? 0) + dt;
         const d = app.rig.position.distanceTo(at);
         if (app.panel.visible) out.menu = true;
         if (ride.scene?.coaster) {
           size = app.world.matrix.elements[0];
-          dive += ride.t > ride.scene.lines[0].spoken ? dt : 0;
+          dive += ride.t > ride.scene.lines[0].read ? dt : 0;
           near = Math.min(near, eye().length() / size);
           if (veil.material.opacity < 0.9) sway = Math.max(sway, Math.abs(app.rig.rotation.y - yaw) / dt);
         } else if (dark < 0.9 && veil.material.opacity < 0.9) { fast = Math.max(fast, d / dt); turned += Math.abs(app.rig.rotation.y - yaw); } else if (d > 0.1) jumps++;
@@ -1580,7 +1582,7 @@ const tests = {
         if (app.showEvent && !app.run.on && !app.inside.immerse.on) events.add(app.eventIndex);
         if (ride.line?.id === 'onion') open = app.cut;
       }
-      Object.assign(out, { said: said.size, events: [...events].join(), fast, turned, inside, ran, open, jumps, words: words.size, dive, sway, near, size, t: ride.t });
+      Object.assign(out, { said: said.size, events: [...events].join(), fast, turned, inside, ran, open, jumps, words: words.size, hasty: Object.entries(read).filter(([s, t]) => t < 0.33 * s.split(' ').length + 0.5).map(([s]) => s).join(), dive, sway, near, size, t: ride.t });
       // Then it is theirs. The menu waits for the controllers.
       ride.step = step;
       await t.frames(3);
@@ -1600,7 +1602,7 @@ const tests = {
     });
     check(r.seen === 'false,false,true,true,false,false' && r.alone && r.kept && !r.menu, `it does not go by itself: ${JSON.stringify(r)}`);
     near(r.child[0], 3.3, 0.02, 'the eyes of a child'); near(r.child[1], 2.2, 0.02, 'the platform under its feet');
-    check(r.said === lines.length && r.events === '0,4' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length, `something is missing: ${JSON.stringify(r)}`);
+    check(r.said === lines.length && r.events === '0,4' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.aside && r.along, `something is missing: ${JSON.stringify(r)}`);
     check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.dive > 7 && r.dive < 10 && r.sway < 0.6 && r.near < 0.4 && r.size > 10, `no comfortable ride: ${JSON.stringify(r)}`);
     check(r.theirs && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.exit());
