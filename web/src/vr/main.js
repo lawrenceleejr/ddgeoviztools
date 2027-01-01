@@ -357,15 +357,14 @@ class App {
   }
 
   /** A headset draws everything without the lens, which takes other shaders, and has things that the page
-   *  does not. One drawing of it all gets them ready. It is never shown. */
+   *  does not. Drawing it all once gets them ready. It is never shown. */
   warm() {
     const { inside, input, events } = this;
     const all = [this.panel, this.run.chart, this.beams, this.bib, this.soft, inside.immerse.veil, ...input.hands.flatMap((h) => [h.ray, h.tips]), ...events.map((e) => e.view)];
     const was = all.map((o) => o.visible);
     const { on } = inside;
-    inside.on = false;
     for (const o of all) o.visible = true;
-    this.draw(false);
+    for (inside.on of [false, true]) this.draw(false); // and the collision, which one goes into
     all.forEach((o, i) => { o.visible = was[i]; });
     inside.on = on;
     if (document.body.dataset.ready) this.draw(this.lensOn);
