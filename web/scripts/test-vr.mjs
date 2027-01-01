@@ -3752,6 +3752,9 @@ const tests = {
         check(r === 'true,true,true,true,true,false,true', `${width} × ${height} ${what}: ${r}`);
       }
     }
+    // The last stop has facts of its own, and the collisions before it have the numbers of the event.
+    const facts = await page.evaluate(() => { app.tour.start(); return [1, 2].map((n) => { app.tour.go(document.getElementById('t-line').children.length - n); return app.tourFacts()[0][0]; }).join(); });
+    check(facts === 'Higgs bosons,Tracks', `the facts: ${facts}`);
     clean(page);
   },
 
