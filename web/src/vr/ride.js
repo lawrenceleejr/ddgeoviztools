@@ -24,9 +24,9 @@ const clamp = (x) => Math.min(1, Math.max(0, x));
 const smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
 
 // The coaster, as the eyes go, m. It starts high above the opening and ends at the collision.
-const TRACK = new CatmullRomCurve3([[8.8, 6.0, 6.6], [7.6, 5.95, 5.9], [6.4, 4.1, 4.4], [5.2, 3.1, 3.6], [4.2, 3.9, 2.4], [3.3, 2.5, 1.9], [2.3, 2.8, 1.05], [1.1, 1.3, 0.5], [0.12, 0.145, 0.055]].map((p) => new Vector3(...p)), false, 'centripetal');
+const TRACK = new CatmullRomCurve3([[8.8, 6.0, 6.6], [7.6, 5.95, 5.9], [6.4, 4.1, 4.4], [5.2, 3.1, 3.6], [4.5, 3.7, 2.7], [3.8, 2.5, 2.1], [3.0, 2.6, 1.45], [1.75, 1.2, 0.78], [0.25, 0.135, 0.11]].map((p) => new Vector3(...p)), false, 'centripetal');
 /** How many times smaller one is at `p`: the last of the way takes no less for being shorter. */
-const shrunk = (p) => (1 + (3 / p.length()) ** 4) ** 0.25;
+const shrunk = (p) => (1 + (4.5 / p.length()) ** 4) ** 0.25;
 /** The whole of it, a place for each 1/90 s. A car without a motor: what it loses in height it gains in speed. */
 const COASTER = (() => {
   const n = 1500;
@@ -38,12 +38,15 @@ const COASTER = (() => {
     const p = at[Math.floor(way)].clone().lerp(at[Math.min(n, Math.floor(way) + 1)], way % 1);
     const ahead = at[Math.min(n, Math.floor(way) + 60)].clone().sub(p);
     const speed = Math.min(0.5 + places.length / 90, 1) * Math.sqrt(0.5 + 4.2 * Math.max(0, at[0].y - p.y)) * 0.95;
-    places.push({ p, size: shrunk(p), yaw: Math.atan2(-ahead.x, -ahead.z), pitch: Math.atan2(ahead.y, Math.hypot(ahead.x, ahead.z)), speed });
+    // It looks along the track, and from the last hill on at where it ends.
+    const near = smooth((8 - p.length()) / 4);
+    places.push({ p, size: shrunk(p), yaw: Math.atan2(-ahead.x, -ahead.z) * (1 - near) + Math.atan2(p.x, p.z) * near, pitch: Math.atan2(ahead.y, Math.hypot(ahead.x, ahead.z)), speed });
     way += speed / shrunk(p) / 90 / step;
   }
   // The view turns later and less than the track does.
-  let yaw = places[0].yaw;
-  for (const q of places) { yaw += (q.yaw - yaw) / 45; q.turn = yaw - places[0].yaw; }
+  const first = Math.atan2(at[0].x, at[0].z); // one starts with the collision straight ahead
+  let yaw = first;
+  for (const q of places) { yaw += (q.yaw - yaw) / 45; q.turn = yaw - first; }
   return places;
 })();
 const DOWN = COASTER.length / 90; // s
