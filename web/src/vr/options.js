@@ -202,7 +202,7 @@ export class Options {
     const { tour, inside, run } = this.app;
     if (tour.on || ((inside.on || run.on) && !this.isOpen)) {
       const box = $(tour.on ? 'tour' : inside.on ? 'inside' : 'run').getBoundingClientRect();
-      return innerWidth > innerHeight ? [-box.right, 0, 0] : [0, innerHeight - box.top, document.querySelector('.title').getBoundingClientRect().bottom];
+      return innerWidth > innerHeight ? [-Math.max(box.right, $('i-text').getBoundingClientRect().right), 0, 0] : [0, innerHeight - box.top, document.querySelector('.title').getBoundingClientRect().bottom];
     }
     if (!this.isOpen) return [0, 0, 0];
     const [width, height] = [this.root.offsetWidth, this.root.offsetHeight].map((v) => v * (this.root.currentCSSZoom ?? 1)); // where it will stand, not where it is on its way
