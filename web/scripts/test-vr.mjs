@@ -1207,6 +1207,103 @@ const tests = {
     return `${r.calls} draws for two eyes`;
   },
 
+  async 'the controllers look like the real ones, sit in the hands and move'() {
+    for (const id of ['vr', 'ar']) {
+      const asked = [];
+      const page = await open({ full: !!shots && id === 'vr' });
+      await page.evaluate(() => app.gear);
+      page.on('request', (r) => asked.push(r.url()));
+      await enter(page, id);
+      await page.waitForFunction(() => app.input.hands.every((h) => h.real.model));
+      const r = await page.evaluate(async () => {
+        const { left, right } = xrd.controllers;
+        const q = app.headQuat.clone().setFromAxisAngle(app.head.clone().set(0.6, 0.64, 0.48), 0.7);
+        for (const [c, x] of [[left, -0.2], [right, 0.25]]) { c.position.set(x, 1.3, -0.35); c.quaternion.set(q.x, q.y, q.z, q.w); }
+        // Where the emulator says that the grips are, in the space of the page.
+        let grips;
+        const { update } = app.input;
+        app.input.update = function (dt, frame, space, session) {
+          grips = [...session.inputSources].map((s) => [s.handedness, frame.getPose(s.gripSpace, space).transform.matrix, frame.getPose(s.targetRaySpace, space).transform.matrix]);
+          return update.call(this, dt, frame, space, session);
+        };
+        await t.frames();
+        const out = { off: [], apart: [], seen: [], parts: {} };
+        const far = (m, e) => Math.max(...m.map((v, i) => Math.abs(v - e[i])));
+        for (const [side, grip, ray] of grips) {
+          const h = app.input.hands[side === 'right' ? 1 : 0];
+          h.real.updateMatrix();
+          out.off.push(far([...grip], h.real.matrix.elements)); out.apart.push(far([...ray], h.real.matrix.elements));
+          out.seen.push([h.real.side === side, h.real.visible, h.body.visible, h.ray.visible, h.real.parent === app.rig].join());
+        }
+        // One thing at a time: what moves, and back.
+        const nodes = (h) => { const all = {}; h.real.traverse((o) => { if (o.name.endsWith('_pressed_value')) all[o.name.replace('_pressed_value', '')] = [...o.position.toArray(), ...o.quaternion.toArray()]; }); return all; };
+        for (const [side, i] of [['left', 0], ['right', 1]]) {
+          const h = app.input.hands[i]; const c = xrd.controllers[side];
+          const moved = async (on, off) => { const a = nodes(h); on(); await t.frames(); const b = nodes(h); off(); await t.frames(); const z = nodes(h); return Object.keys(a).filter((k) => far(a[k], b[k]) > 1e-4).join('+') + (Object.keys(a).some((k) => far(a[k], z[k]) > 1e-6) ? ' and stays' : ''); };
+          const b = (name) => moved(() => c.updateButtonValue(name, 1), () => c.updateButtonValue(name, 0));
+          const a = (x, y) => moved(() => c.updateAxes('thumbstick', x, y), () => c.updateAxes('thumbstick', 0, 0));
+          out.parts[side] = [await b('trigger'), await b('squeeze'), await b('thumbstick'), await a(1, 0), await a(0, 1), await b(i ? 'a-button' : 'x-button'), await b(i ? 'b-button' : 'y-button')];
+        }
+        return out;
+      });
+      for (const [i, d] of r.off.entries()) check(d < 1e-5 && r.apart[i] > 0.02, `${id}: ${d} off the grip, ${r.apart[i]} off the ray`);
+      check(r.seen.join(' ') === 'true,true,false,true,true true,true,false,true,true', `${id}: ${r.seen.join(' ')}`);
+      const want = (low, high) => ['trigger', 'squeeze', 'thumbstick', 'thumbstick_xaxis', 'thumbstick_yaxis'].map((k) => `xr_standard_${k}`).concat(low, high).join();
+      check(r.parts.left.join() === want('x_button', 'y_button') && r.parts.right.join() === want('a_button', 'b_button'), `${id}: ${JSON.stringify(r.parts)}`);
+      check(!asked.some((u) => /\.glb$/.test(u)), `${id}: something was loaded during the session`);
+      if (shots) {
+        await page.evaluate(async () => {
+          app.togglePanel(false);
+          xrd.position.set(0, 1.6, 0);
+          for (const [c, x] of [[xrd.controllers.left, -0.09], [xrd.controllers.right, 0.09]]) { c.position.set(x, 1.47, -0.2); c.quaternion.set(0, 0, 0, 1); }
+          await t.frames();
+        });
+        await page.screenshot({ path: `${shots}/controllers-${id}.png` });
+      }
+      // Put down for bare hands, and taken up again.
+      const swap = await page.evaluate(async () => {
+        const now = () => app.input.hands.map((h) => [h.real.visible, h.body.visible, h.ray.visible].join());
+        const out = [];
+        for (const mode of ['hand', 'controller']) { xrd.primaryInputMode = mode; await t.frames(5); out.push(...now()); }
+        app.exit();
+        while (app.renderer.xr.isPresenting) await new Promise((ok) => setTimeout(ok, 20));
+        out.push(...now());
+        return out.join(' ');
+      });
+      check(swap === 'false,false,true false,false,true true,false,true true,false,true false,false,false false,false,false', `${id}: ${swap}`);
+      clean(page);
+    }
+  },
+
+  async 'a session that starts with bare hands gets its controllers when they are picked up'() {
+    // A headset that could not be told before, with a name of its own first in the list.
+    const page = await open({ });
+    const r = await page.evaluate(async () => {
+      const { Controller } = { Controller: app.input.hands[0].real.constructor };
+      const { base, ready } = app.input.hands[0].real;
+      const pick = async (profiles) => { const c = new Controller('right', base, ready); await c.load(profiles); return c.asked; };
+      return [await pick(['meta-quest-9', 'oculus-touch-v3', 'generic-trigger']), await pick(['meta-quest-touch-pro', 'oculus-touch-v3']), await pick(['pico-4', 'generic-trigger'])];
+    });
+    check(r.join() === 'oculus-touch-v3,meta-quest-touch-pro,meta-quest-touch-plus', r.join());
+    await page.evaluate(() => { xrd.primaryInputMode = 'hand'; for (const h of app.input.hands) { const { real } = h; if (real.model) real.remove(real.model); real.model = real.asked = null; real.made = {}; } });
+    await enter(page);
+    const hands = await page.evaluate(async () => { await t.frames(5); return app.input.hands.map((h) => [!!h.real.asked, h.real.visible, h.body.visible].join()).join(' '); });
+    check(hands === 'false,false,false false,false,false', `with bare hands: ${hands}`);
+    await page.evaluate(() => { xrd.primaryInputMode = 'controller'; });
+    await page.waitForFunction(() => app.input.hands.every((h) => h.real.visible && !h.body.visible && h.real.children.length === 1));
+    clean(page);
+  },
+
+  async 'without a model a plain handle stands for the controller'() {
+    const page = await open({ route: (p) => p.route('**/*.glb', (r) => r.fulfill({ status: 404, body: '' })) });
+    await enter(page);
+    const now = () => page.evaluate(async () => { await t.frames(5); return app.input.hands.map((h) => [h.real.visible, h.body.visible, h.ray.visible].join()).join(' '); });
+    check(await now() === 'false,true,true false,true,true', `no model: ${await now()}`);
+    await page.evaluate(async () => { t.aim('right', 'next'); await t.frames(); await t.tap('right', 'trigger'); });
+    check(await page.evaluate(() => app.eventIndex === 1), 'it cannot press');
+    check(page.errors.every((e) => /404/.test(e)), page.errors.join(' | '));
+  },
+
   async 'bare hands: pinch presses and recalls the panel'() {
     const page = await open();
     await page.evaluate(() => { xrd.primaryInputMode = 'hand'; });
