@@ -1727,6 +1727,29 @@ const tests = {
     clean(page);
   },
 
+  async 'the ride ended by the system before the controllers are picked up leaves the page as it was'() {
+    const page = await open({ query: '?nolens&kiosk=ride' });
+    for (const at of ['before', 'after']) { // a click before the kiosk has seen the end, and one later
+      await page.click('#vr');
+      await page.waitForFunction(() => app.ride.on && app.kiosk.phase === 'ride');
+      const r = await page.evaluate(async (at) => {
+        const k = app.kiosk;
+        k.free();
+        const loose = k.loose;
+        app.exit();
+        while (app.renderer.xr.isPresenting || !app.orbit.enabled) await new Promise((ok) => { setTimeout(ok, 0); });
+        const click = () => document.getElementById('gl').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        if (at === 'before') click();
+        for (let i = 0; i < 300 && !(k.phase === 'tour' && app.tour.on); i++) await new Promise((ok) => { setTimeout(ok, 10); });
+        const now = [k.loose, app.tour.on].join();
+        if (at === 'after') click();
+        return { loose, now, rig: [...app.rig.position.toArray(), app.rig.rotation.y].join() };
+      }, at);
+      check(r.loose && r.now === 'false,true' && r.rig === '0,0,0,0', `${at}: ${JSON.stringify(r)}`);
+    }
+    clean(page);
+  },
+
   async 'the signs for AR and VR say what they are, and whether they can be used'() {
     for (const headset of [true, false]) {
       const page = await open({ headset });

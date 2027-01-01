@@ -83,7 +83,7 @@ export class Kiosk {
   /** From the start, for whoever is next. */
   show() {
     const { ride, renderer } = this.app;
-    this.guest = false;
+    this.guest = this.loose = false;
     ride?.end();
     this.reset();
     if (!ride || !renderer.xr.isPresenting || this.app.roomy) { this.go('tour'); return; }
@@ -155,7 +155,7 @@ export class Kiosk {
   land() {
     this.loose = false;
     this.app.ride.car.visible = false;
-    this.app.place('life');
+    if (this.app.renderer.xr.isPresenting) this.app.place('life'); // on the page the camera stands elsewhere
   }
 
   take(own) {
