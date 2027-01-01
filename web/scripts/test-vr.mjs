@@ -1499,18 +1499,27 @@ const tests = {
       out.down = !k.guest && app.tour.on && k.lies && came === 1;
       // A push against the table is not a head. Lifted, turned over and put on, it is.
       app.tour.go(3); app.tour.playing = false;
-      xrd.position.x += 0.05; await t.frames(2); k.lifted = 10; k.still = 2; await t.frames(2);
-      out.pushed = came === 1 && app.tour.i === 3;
-      xrd.quaternion.set(1, 0, 0, 0); await t.frames(2); k.lifted = 10; xrd.position.x += 0.05; await t.frames(2);
-      out.hands = came === 1 && app.tour.i === 3;
+      const quiet = () => came === 1 && app.tour.i === 3 && !k.worn;
+      xrd.position.x += 0.05; await t.frames(2); k.still = 2; k.worn = 10; await t.frames(2);
+      out.pushed = quiet();
+      xrd.quaternion.set(1, 0, 0, 0); await t.frames(2); k.worn = 10; xrd.position.x += 0.05; await t.frames(2);
+      out.hands = quiet();
+      const wear = async (f) => { for (let i = 0; i < 400 && !f(); i++) { xrd.position.x += i % 2 ? 0.02 : -0.02; await t.frames(1); } return f(); };
       xrd.quaternion.set(0, 0, 0, 1); xrd.position.set(0.4, 1.5, 0.3);
-      out.worn = await until(() => came === 2 && app.tour.i === 0 && !k.lies);
-      // Whoever wears it moves, and nobody else is counted.
-      for (let i = 0; i < 6; i++) { xrd.position.x += 0.02; await t.frames(2); }
-      out.same = came === 2 && k.still < 1;
+      out.worn = await wear(() => came === 2 && app.tour.i === 0 && !k.lies);
+      // Handed on: on the table for two seconds, and up again.
+      const lay = async () => { await t.frames(2); k.rest = 2.5; await t.frames(2); return k.lies; };
+      xrd.position.set(0.4, 0.8, 0.3);
+      out.laid = await lay();
+      xrd.position.set(0.3, 1.6, 0.4);
+      out.swapped = await wear(() => came === 3 && !k.lies);
+      // Someone who stands like a statue and then goes on is the same person.
+      out.same = await lay();
+      for (let i = 0; i < 6; i++) { k.worn = 10 * (k.worn > 0); xrd.position.x += 0.02; await t.frames(2); }
+      out.same &&= came === 3 && !k.worn;
       return out;
     });
-    check(r.tour && r.goes && r.run && r.ask && r.lies && r.up && r.next && r.one && r.press && r.down && r.pushed && r.hands && r.worn && r.same, JSON.stringify(r));
+    check(r.tour && r.goes && r.run && r.ask && r.lies && r.up && r.next && r.one && r.press && r.down && r.pushed && r.hands && r.worn && r.laid && r.swapped && r.same, JSON.stringify(r));
     check(r.words.join() === 'controllers,true,begin' && r.free === ',false,true,true,true' && r.cut === 90 && r.scale === 'life', JSON.stringify(r));
     clean(page);
   },
