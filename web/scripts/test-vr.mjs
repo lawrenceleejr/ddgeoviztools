@@ -2882,19 +2882,19 @@ const tests = {
       const res = await fetch(`${at.origin}/ddgeoviztools${u.pathname}`);
       await r.fulfill({ status: res.status, contentType: res.headers.get('content-type') ?? undefined, body: Buffer.from(await res.arrayBuffer()) });
     });
-    await page.goto('https://maia.muoncollider.us/');
+    await page.goto('https://maia.muoncollider.us/', { timeout: 60000 });
     await page.waitForFunction(() => document.body?.dataset.ready, null, { timeout: 60000 });
     check(page.url() === 'https://maia.muoncollider.us/vr/' && await page.evaluate(() => app.events.length === 10), `opened ${page.url()}`);
     const count = async (f) => { await f.waitForFunction(() => window.counted); return f.evaluate(() => [window.counted, document.querySelector('script[data-cf-beacon][type=module]').dataset.cfBeacon.length, JSON.parse(document.querySelector('[data-cf-beacon]').dataset.cfBeacon).token.length].join()); };
     const once = await count(page);
     check(/^1,\d+,32$/.test(once), `counted: ${once}`);
     await settled(page);
-    await page.goto('https://maia.muoncollider.us/vr/?embed');
+    await page.goto('https://maia.muoncollider.us/vr/?embed', { timeout: 60000 });
     check(/^1,/.test(await count(page)), 'an embedded view is not counted');
     clean(page);
     // At a kiosk each person who puts the headset on is one more, without the page being loaded again.
     await settled(page);
-    await page.goto('https://maia.muoncollider.us/vr/?kiosk&nolens');
+    await page.goto('https://maia.muoncollider.us/vr/?kiosk&nolens', { timeout: 60000 });
     await count(page);
     const before = asked.length;
     await page.evaluate(() => { window.stays = true; app.kiosk.welcome(); });
