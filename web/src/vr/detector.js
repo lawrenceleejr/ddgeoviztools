@@ -4,11 +4,12 @@ import {
   Mesh, ShaderMaterial, Vector2,
 } from 'three';
 import { light, LIGHT, CAMERA_LOCAL } from './light.js';
+import info from './detector.json';
 
 /** Fetch and unpack the mesh written by scripts/build-vr-model.mjs. */
 export async function loadDetector(base, onProgress = () => {}) {
-  const info = await fetch(`${base}vr/detector.json`).then(ok).then((r) => r.json());
-  // The version keeps any cache from pairing files of two deployments.
+  // The version keeps any cache from pairing files of two deployments. The page's head asks for
+  // the same address already (vite.config.js).
   const res = await fetch(`${base}vr/detector.bin?v=${info.version}`).then(ok);
   let got = 0; // not of content-length, which is of what the server has packed once more
   const counted = res.body.pipeThrough(new TransformStream({

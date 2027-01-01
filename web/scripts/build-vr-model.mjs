@@ -1,7 +1,7 @@
 // build-vr-model.mjs — turn data/output/*.gltf into one small, exact mesh for
 // the headset.
 //
-//   node scripts/build-vr-model.mjs [--in ../data/output] [--out public/vr]
+//   node scripts/build-vr-model.mjs [--in ../data/output] [--out public/vr] [--info src/vr]
 //
 // The VTK export is ~1.9 M triangles, but almost all of that is redundancy:
 // 256-sided rings, 50–75 identical stacked plates, and staves tiled from 84
@@ -23,7 +23,8 @@
 // boundary, so a cutaway is a vertex-shader test that always shows solid
 // material and never needs `discard`.
 //
-// Output: detector.bin (gzip: 20 B vertices, then uint32 indices), detector.json.
+// Output: detector.bin (gzip: 20 B vertices, then uint32 indices), and detector.json,
+// which goes into the page's own script.
 // Both are stored as the difference from the one before, and a byte column at a
 // time: neighbours are much alike, which makes the file a third of the size.
 // Units are metres; z is the beam, y is up.
@@ -38,6 +39,7 @@ const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(`--${k}`) ? argv[argv.indexOf(`--${k}`) + 1] : d);
 const IN = resolve(opt('in', '../data/output'));
 const OUT = resolve(opt('out', 'public/vr'));
+const INFO = resolve(opt('info', 'src/vr'));
 
 const SECTORS = 24;
 const NONE = 255;
@@ -550,7 +552,7 @@ index.forEach((v, i) => {
 mkdirSync(OUT, { recursive: true });
 const packed = gzipSync(bin, { level: 9 });
 writeFileSync(resolve(OUT, 'detector.bin'), packed);
-writeFileSync(resolve(OUT, 'detector.json'), `${JSON.stringify({
+writeFileSync(resolve(INFO, 'detector.json'), `${JSON.stringify({
   version: createHash('sha256').update(bin).digest('hex').slice(0, 12),
   bytes: packed.length, vertices: n, indices: index.length, stride: STRIDE,
   extent: EXTENT / 1000, uMax: U_MAX, sectors: SECTORS,

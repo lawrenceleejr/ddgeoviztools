@@ -1951,6 +1951,22 @@ const tests = {
     return `${(r.bytes / 1000).toFixed(0)} kB`;
   },
 
+  async 'the detector and the events are asked for together with the script, and once'() {
+    const asked = [];
+    const said = [];
+    const page = await open({ headset: false, route: async (p) => {
+      p.on('request', (r) => asked.push(r.url().replace(/.*\/vr\//, '')));
+      p.on('console', (m) => { if (/preload/.test(m.text())) said.push(m.text()); });
+    } });
+    const r = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /detector\.bin|event_/.test(e.name)).map((e) => e.initiatorType));
+    check(r.length === 11 && r.every((x) => x === 'link'), `asked for by ${r}`);
+    const files = asked.filter((u) => /^(detector|events)/.test(u));
+    check(files.length === 11 && new Set(files).size === 11, `asked for ${files}`);
+    await page.waitForTimeout(4000); // after which the browser says what it has loaded for nothing
+    check(!said.length, said[0]);
+    clean(page);
+  },
+
   async 'shadows are redrawn only when the detector changes'() {
     const page = await open({ full: true });
     const r = await page.evaluate(async () => {

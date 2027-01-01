@@ -132,6 +132,11 @@ class App {
 
     // Some block fonts from the web. Then it is another typeface, and not no detector.
     const fonts = Promise.allSettled([['500 21px Inter'], ['400 19px "IBM Plex Mono"'], ['400 64px "STIX Two Math"', '𝜇']].map((f) => document.fonts.load(...f)));
+    const examples = Promise.allSettled(EVENTS.map(async (name) => {
+      const r = await fetch(`${BASE}vr/events/${name}`);
+      if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+      return r.json();
+    }));
     const model = await loadDetector(BASE, (f) => { $('status').textContent = `Loading ${Math.round(f * 100)} %`; });
     await Promise.race([fonts, new Promise((ok) => setTimeout(ok, 4000))]);
     // The collaboration's mark, for the panel. Nothing depends on it.
@@ -178,14 +183,15 @@ class App {
     this.music = new Music(() => this.changed());
     this.music.hushed = embedded;
 
-    const loaded = await Promise.allSettled(EVENTS.map(async (name) => {
-      const r = await fetch(`${BASE}vr/events/${name}`);
-      if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-      return { name: 'example', view: new EventView(parseEvent(await r.json())) };
-    }));
-    this.events = loaded.filter((e) => e.status === 'fulfilled').map((e) => e.value);
-    for (const e of loaded) if (e.status === 'rejected') console.error(e.reason);
-    for (const e of this.events) { e.view.visible = false; this.world.add(e.view); }
+    for (const e of await examples) {
+      try {
+        if (e.status === 'rejected') throw e.reason;
+        const view = new EventView(parseEvent(e.value));
+        view.visible = false;
+        this.world.add(view);
+        this.events.push({ name: 'example', view });
+      } catch (why) { console.error(why); }
+    }
 
     this.orbit = new OrbitControls(this.camera, canvas);
     this.orbit.enableDamping = true;

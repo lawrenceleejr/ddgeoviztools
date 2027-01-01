@@ -698,7 +698,7 @@ The old addresses then redirect.
 ```bash
 cd web
 npm ci
-npm run vr:model    # data/output/*.gltf → public/vr/detector.{bin,json} (0.2 MB)
+npm run vr:model    # data/output/*.gltf → public/vr/detector.bin (0.2 MB), src/vr/detector.json
 npm run build
 npm run vr:test     # drives the page through an emulated Quest 3, ~20 s
 ```
