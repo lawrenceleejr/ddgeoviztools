@@ -155,7 +155,7 @@ class App {
     this.panel = new Panel(this);
     this.panel.visible = false;
     this.scene.add(this.panel);
-    this.input = new Input(this, this.rig);
+    this.input = new Input(this, this.rig, `${BASE}vr/controllers/`);
     this.stats = new FrameStats();
     this.music = new Music(() => this.changed());
     this.music.hushed = embedded;
@@ -300,6 +300,7 @@ class App {
       this.shadow.prepare(this.renderer);
       this.bake.prepare(this.renderer);
       for (const { view } of this.events) this.renderer.compile(view, this.camera, this.scene);
+      if (!embedded) this.gear = this.input.prepare();
     }
     this.embed();
   }
@@ -1637,6 +1638,7 @@ async function saveOffline() {
     if (document.body.dataset.error) return;
     await new Promise((r) => setTimeout(r, 200));
   }
+  await app.gear; // the controllers of a headset
   const used = new Set([location.href.split(/[?#]/)[0], ...performance.getEntriesByType('resource').map((e) => e.name)]
     .filter((u) => u.startsWith(location.origin) && !u.endsWith('/sw.js')));
   const cache = await caches.open('maia-vr-1'); // the name in sw.js

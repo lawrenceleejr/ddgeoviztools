@@ -145,6 +145,13 @@ draw twice, 90 times a second.
 - **The right stick** turns the user in VR, as in a first-person game: about the head, smoothly
   and at up to 1.9 rad/s. Over passthrough the room cannot turn, so there it turns the detector
   about the collision, at up to 1.3 rad/s, and every side of the event can be seen from one place.
+- **The controllers look like the real ones** (`src/vr/controller.js`), at the grip pose and not
+  along the ray. The scene has no lights that a standard material knows, so they carry a small
+  picture of a ball in the same warm light. They are solid, but drawn after the panel and
+  the labels, which have no depth. A Quest gets the model that it is likely to have
+  while the page loads, and the list of profiles in the session decides. Until a model is
+  there, or without one, a plain handle stands for it. Phones and desktops download nothing. Both
+  hands are 12 draw calls an eye and about 9 k triangles, or 12 k on a Quest 2.
 - **The panel can be put anywhere.** Its bar, or any part without a button, is held with
   the trigger, the grip or a pinch. By itself it stands clear of a table-top model.
   Over passthrough there is only the table-top scale. It opens with the upper half off
@@ -153,7 +160,7 @@ draw twice, 90 times a second.
   reach without a step out of the headset's boundary.
 
 Budgets, checked by `npm run vr:test`: at most 9 draw calls and 200 k triangles
-a view, and under 2 ms of script a frame. The emulator (Meta's IWER) covers
+a view of the page, 68 draw calls for both eyes of a headset, 24 of them for the controllers, and under 2 ms of script a frame. The emulator (Meta's IWER) covers
 sessions, poses, buttons and hands. It cannot measure the headset's GPU.
 
 ## Deploy

@@ -661,6 +661,10 @@ own page**, or paste this:
 The magnets around the detector are the 10 TeV interaction region v09 from
 [MINT](https://github.com/jchoi55/MINT) (MIT licence, © 2026 Matheus Hostert).
 
+The models of the controllers in `web/public/vr/controllers/` are from the
+[WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles) (npm package
+`@webxr-input-profiles/assets` 1.0.20, MIT license, © 2019 Amazon; the license is beside them).
+
 The NSF logo (`web/public/vr/nsf.png`) is the official full-color file from
 [nsf.gov](https://www.nsf.gov/policies/brand), only made smaller. It must not be altered, and
 needs NSF's permission for any use other than acknowledging its support.

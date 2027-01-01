@@ -5,6 +5,7 @@
 // Vision Pro, where the ray goes from the eyes to what they look at, and phones, where it goes from
 // the camera through the finger. Such a source is there from the pinch to its end, without a ray to see.
 import { Vector3, Quaternion, Matrix4, Mesh, MeshBasicMaterial, CylinderGeometry, SphereGeometry, Group } from 'three';
+import { Controller, expected } from './controller.js';
 
 const TAP_MS = 300;
 const DEAD = 0.15;
@@ -13,7 +14,8 @@ const UP = new Vector3(0, 1, 0);
 const brief = (source) => source.targetRayMode !== 'tracked-pointer';
 
 class Hand {
-  constructor() {
+  constructor(real) {
+    this.real = real; // the model of the controller
     this.source = null;
     this.tracked = false;
     this.pos = new Vector3(); // in rig space
@@ -34,6 +36,7 @@ class Hand {
     const line = new Mesh(new CylinderGeometry(0.0012, 0.0012, 1, 6).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x9a8f84 }));
     this.line = line;
     this.dot = new Mesh(new SphereGeometry(0.005, 12, 8), new MeshBasicMaterial({ color: 0xffffff }));
+    // In place of the model, until it is there.
     this.body = new Mesh(new CylinderGeometry(0.011, 0.014, 0.1, 12).rotateX(-Math.PI / 2).translate(0, 0, 0.05), new MeshBasicMaterial({ color: 0x2b2724 }));
     this.ray.add(line, this.dot, this.body);
     this.ray.visible = false;
@@ -42,15 +45,22 @@ class Hand {
 }
 
 export class Input {
-  /** `app` receives the actions; `rig` is the group that carries the user. */
-  constructor(app, rig) {
+  /** `app` receives the actions; `rig` is the group that carries the user; `base` is where the models are. */
+  constructor(app, rig, base) {
     this.app = app;
     this.rig = rig;
-    this.hands = [new Hand(), new Hand()];
-    for (const h of this.hands) rig.add(h.ray);
+    const ready = (model) => app.renderer.compileAsync(model, app.camera, app.scene);
+    this.hands = ['left', 'right'].map((side) => new Hand(new Controller(side, base, ready)));
+    for (const h of this.hands) rig.add(h.ray, h.real);
     this.grabbing = 0;
     this.grab = { p: new Vector3(), yaw: 0, d: 1, world: new Matrix4() };
     this.now = { p: new Vector3(), yaw: 0, d: 1 };
+  }
+
+  /** Get the controllers that this headset is likely to have, before there is a session. */
+  async prepare() {
+    const profiles = expected();
+    if (profiles) await Promise.all(this.hands.map((h) => h.real.load(profiles)));
   }
 
   attach(session) {
@@ -86,7 +96,7 @@ export class Input {
 
   drop(h) {
     h.source = null; h.tracked = false; h.select = 0; h.squeeze = false; h.moved = false; h.brief = false;
-    h.was.length = 0; h.menu = 0; h.ray.visible = false;
+    h.was.length = 0; h.menu = 0; h.ray.visible = h.real.visible = false;
   }
 
   reset() {
@@ -157,6 +167,17 @@ export class Input {
     return true;
   }
 
+  /** The controller is where the hand is, which is not where the ray starts, nor does it point that way. */
+  grip({ source, real, body }, frame, space) {
+    const pose = real.model && !source.hand && source.gripSpace && frame.getPose(source.gripSpace, space);
+    real.visible = !!pose;
+    body.visible = !source.hand && !pose;
+    if (!pose) return;
+    real.position.copy(pose.transform.position);
+    real.quaternion.copy(pose.transform.orientation);
+    if (source.gamepad) real.feel(source.gamepad);
+  }
+
   update(dt, frame, space, session) {
     const { app } = this;
     for (const h of this.hands) if (h.brief) this.pose(h, frame, space);
@@ -168,8 +189,10 @@ export class Input {
       const h = this.hands[source.handedness === 'right' ? 1 : 0];
       n++;
       if (h.brief) continue;
+      if (h.source !== source && !source.hand) h.real.load(source.profiles);
       h.source = source;
-      if (this.pose(h, frame, space)) h.body.visible = !source.hand;
+      this.pose(h, frame, space);
+      this.grip(h, frame, space);
       if (source.gamepad) this.pad(h, source, dt);
     }
     this.point();
