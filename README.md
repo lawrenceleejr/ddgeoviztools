@@ -620,11 +620,12 @@ collisions, and never black.
 
 `vr/?kiosk=ride` gives it to one visitor after the other, on a screen or in a headset. On a screen it starts over after a minute
 of the physics run that follows it, unless someone takes over. For a headset, press the VR icon once when you set it up. From then on it starts by itself, about two seconds after
-someone puts the headset on, and takes about four minutes. The visitor stands or sits on a
+someone puts the headset on, and takes a little less than five minutes. The visitor stands or sits on a
 platform with a rail, in front of the detector, which opens and shows its layers, and then floats
-into it. They see two collisions. The second makes a Higgs boson, and once it stands still the view
-goes straight into the middle of it, until it is smaller than an atom and becomes its Feynman diagram.
-Then they come back to a physics run. Captions explain it
+into it. The ride has a question: a Higgs boson is gone at once, so how can MAIA find it? They see two collisions. After the second
+the view goes straight into the middle, until it is smaller than an atom and becomes the Feynman diagram of a Higgs boson.
+Back at full size, they see again the two photons it turned into, which MAIA caught. Then a physics run starts. Near the end
+MAIA disappears, as it has not been built yet, and comes back part by part. Captions explain it
 in simple words, and come along when the visitor looks around. During the ride controllers do nothing and there is
 no menu. After it they can look around, and explore with the controllers if they pick them up. It
 starts again for the next person, or when nobody has pressed anything for 90 seconds.

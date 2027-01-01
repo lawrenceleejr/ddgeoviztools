@@ -2371,10 +2371,11 @@ const tests = {
     check(left === '1,false,false,false,true,1,90', `left behind: ${left}`);
     // Ended in the middle, or before the controllers are taken: the page is as it was before.
     await page.evaluate(() => { app.setCut(45); app.toggleLabels(); });
-    for (const where of ['early', 'loose']) {
+    for (const where of ['early', 'gone', 'loose']) {
       await enter(page, 'ar');
       const done = await page.evaluate(async (where) => {
-        app.startRide(); await t.frames(3); app.ride.go(where === 'early' ? 1 : 15); await t.frames(3);
+        app.startRide(); await t.frames(3); app.ride.go(app.ride.lines.findIndex((l) => l.id === { early: 'big', gone: 'plan', loose: 'shrink' }[where])); await t.frames(3);
+        if (where === 'gone') { for (let i = 0; i < 40; i++) app.ride.step(0.1); return app.groups.filter((_, i) => app.detector.uniforms.uShow.value[i]).length; }
         if (where === 'early') return '';
         app.ride.over = true; await t.frames(3);
         // Recentered, it is the usual model with the menu; the diagram does not get in the way of that, and nor does a hand.
@@ -2387,11 +2388,12 @@ const tests = {
         app.startRide(); await t.frames(2); app.ride.over = true; await t.frames(3); said.push(app.ride.loose);
         return said.join(' | ');
       }, where);
+      if (where === 'gone') check(done === 0, `${done} parts are there`);
       if (where === 'loose') check(done === 'false,false,false,false,true,180,0.10 | false,false,false,false,true,180,0.10 | true', `after the ride: ${done}`);
       await page.evaluate(() => app.exit());
       await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled);
-      const page_ = await page.evaluate(() => [app.cut, app.showLabels, app.showEvent, app.run.on, app.studio.floor.scale.x].join());
-      check(page_ === '45,false,true,false,1', `${where}: the page is not as it was: ${page_}`);
+      const page_ = await page.evaluate(() => [app.cut, app.showLabels, app.showEvent, app.run.on, app.studio.floor.scale.x, app.groups.every((_, i) => app.detector.uniforms.uShow.value[i] * app.detector.uniforms.uLit.value[i] === 1), app.music.part].join());
+      check(page_ === '45,false,true,false,1,true,1', `${where}: the page is not as it was: ${page_}`);
     }
     await page.goto(page.url().replace('&ride', '&kiosk=ride'));
     await page.waitForFunction(() => document.body.dataset.ready && app.kiosk?.phase === 'ride');
