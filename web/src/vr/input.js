@@ -175,6 +175,7 @@ export class Input {
   /** The controller is where the hand is, which is not where the ray starts, nor does it point that way. */
   grip({ source, real, body }, frame, space) {
     const pose = real.model && !source.hand && source.gripSpace && frame.getPose(source.gripSpace, space);
+    if (real.visible !== !!pose) this.app.panel.draw(); // it says how to see what the buttons do
     real.visible = !!pose;
     body.visible = !source.hand && !pose;
     if (!pose) return;

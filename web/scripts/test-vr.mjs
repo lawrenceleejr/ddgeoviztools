@@ -2137,12 +2137,14 @@ const tests = {
       run(6, 1000 / 68, true); see();               // the light is being gathered: that passes
       begin(72); run(2.2, 1000 / 68); see(); run(2.1, 1000 / 68); see(); run(2.1, 1000 / 68); see();
       const { size } = stats;
+      run(64, 1000 / 72); see(); run(2.1, 1000 / 68); see(); // it tries a little more after a minute, and that is too much
+      run(64, 1000 / 72); see(); run(60, 1000 / 72); see(); // so it waits for two
       begin(60); run(6, 1000 / 60); see();          // all that this display can show
       stats.start({}, renderer); stats.last = 1000; run(6, 1000 / 60); see(); // a headset that does not say
       return { steps: out.join(), little: at.map((x) => x.split('/').slice(1).join(':')).join(), size };
     });
     check(r.steps === '1.8,1.8,1.8,1,1.8,1', JSON.stringify(r));
-    check(r.little === '1.8:0,1.8:0,1.8:1,1:2,0:3,1.8:0,1.8:0' && r.size === 1, JSON.stringify(r));
+    check(r.little === '1.8:0,1.8:0,1.8:1,1:2,0:3,1:2,0:3,0:3,1:2,1.8:0,1.8:0' && r.size === 1, JSON.stringify(r));
   },
 
   async 'on a phone, pinching moves the camera and never the page'() {

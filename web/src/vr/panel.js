@@ -61,7 +61,7 @@ export class Panel extends Group {
   constructor(app) {
     super();
     this.app = app;
-    this.targets = [];
+    this.list = [];
     this.hover = null;
     this.canvas = document.createElement('canvas');
     this.canvas.width = W * DPR;
@@ -70,7 +70,7 @@ export class Panel extends Group {
     this.tex.colorSpace = 'srgb';
     this.tex.minFilter = LinearMipmapLinearFilter;
     this.tex.anisotropy = 4;
-    this.face = new Mesh(new PlaneGeometry(W * M, H * M), new MeshBasicMaterial({ map: this.tex, side: DoubleSide, alphaTest: 0.02 }));
+    this.face = new Mesh(new PlaneGeometry(W * M, H * M), new MeshBasicMaterial({ map: this.tex, side: DoubleSide, alphaTest: 0.02, forceSinglePass: true }));
     this.glow = new Mesh(new Rounded(), new MeshBasicMaterial({ color: 0xffffff, opacity: 0.13, depthWrite: false }));
     this.glow.frustumCulled = false;
     this.glow.visible = false;
@@ -96,7 +96,7 @@ export class Panel extends Group {
     this.live.visible = false;
     this.add(this.live);
     // The bar under it is a handle, as windows have in a headset.
-    this.bar = new Mesh(new ShapeGeometry(pill(0.15, 0.011), 8), new MeshBasicMaterial({ color: 0xf5eee6, opacity: REST, side: DoubleSide }));
+    this.bar = new Mesh(new ShapeGeometry(pill(0.15, 0.011), 8), new MeshBasicMaterial({ color: 0xf5eee6, opacity: REST, side: DoubleSide, forceSinglePass: true }));
     this.bar.position.set(0, (-H / 2 - 26) * M, 0);
     this.add(this.bar);
     // Labels are drawn over the scene; the panel is drawn over them.
@@ -108,7 +108,16 @@ export class Panel extends Group {
     this.draw();
   }
 
-  draw() {
+  /** Something has changed. It is drawn when it is next looked at, and once, however much there was. */
+  draw() { this.stale = true; }
+
+  fresh() { if (this.stale) this.paint(); }
+
+  /** What can be pressed. */
+  get targets() { this.fresh(); return this.list; }
+
+  paint() {
+    this.stale = false;
     const { app } = this;
     const c = this.canvas.getContext('2d');
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -124,7 +133,7 @@ export class Panel extends Group {
     c.lineWidth = 1.5;
     c.strokeStyle = down(['rgba(255,244,230,0.42)', 'rgba(255,244,230,0.14)', 'rgba(255,244,230,0.10)']);
     c.stroke();
-    this.targets = [];
+    this.list = [];
     const text = (s, x, y, { size = 20, color = INK, font = SANS, weight = 400, align = 'left' } = {}) => {
       c.font = `${weight} ${size}px ${font}`;
       c.fillStyle = color;
@@ -159,7 +168,7 @@ export class Panel extends Group {
         c.globalAlpha = 1;
       }
       text(s, box ? x + (w - tw) / 2 : x + (swatch ? 26 : 0), y, { color: on ? INK : DIM, size: 21, weight: 500 });
-      this.targets.push({ id, x: left, y: y - 31, w: wide, h: 48, run, mark });
+      this.list.push({ id, x: left, y: y - 31, w: wide, h: 48, run, mark });
     };
     const key = (id, d, x, y, run) => { // a button with a sign on it
       button(id, '', x, y, run, { box: true, w: 46 });

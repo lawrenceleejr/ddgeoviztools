@@ -184,6 +184,17 @@ export class Run {
     this.tick();
   }
 
+  /** Make the events one by one while there is nothing else to do, so that the first seconds of a run do not stutter. */
+  prepare() {
+    const later = window.requestIdleCallback ?? ((f) => setTimeout(() => f({ timeRemaining: () => 50 }), 300));
+    const next = (idle) => {
+      if (!this.todo.length) return;
+      if (idle.timeRemaining() > 8 && !this.on && !this.app.renderer.xr.isPresenting && !this.app.opening) this.make();
+      setTimeout(() => later(next), 200);
+    };
+    setTimeout(() => later(next), 4000);
+  }
+
   make(at = 0) {
     const [[kind, process, draw]] = this.todo.splice(at, 1);
     seedWith(Math.floor(Math.random() * 2 ** 31));

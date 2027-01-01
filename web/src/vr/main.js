@@ -254,6 +254,7 @@ class App {
     this.renderer.setAnimationLoop((t, frame) => this.frame(t, frame));
     $('status').textContent = '';
     document.body.dataset.ready = 'true';
+    if (!embedded) this.run.prepare();
     countVisit();
     this.music.greet();
     if (query.has('kiosk') && !embedded) { this.kiosk = new Kiosk(this, { ...Object.fromEntries(query.get('kiosk').split(',').map((k) => [k, true])), eyes: SAFARI, count: () => countVisitor(BASE) }); this.resize(); }
@@ -1148,6 +1149,7 @@ class App {
     this.glide = null;
     this.orbit.enabled = true;
     this.resize();
+    this.sizeLens();
     $('session').textContent = this.stats.summary();
   }
 
@@ -1179,9 +1181,11 @@ class App {
         }
         if (session.visibilityState === 'visible') this.tour.step(dt);
         this.inside.immerse.step(dt);
+        this.bib.share = this.stats.share;
+        if (this.panel.visible) this.panel.fresh();
         if (session.visibilityState === 'visible') this.input.update(dt, frame, space, session);
       }
-      if (this.stats.tick(time, session, this.renderer, this.bake.busy && !this.inside.on) && this.panel.visible) this.panel.setFps(this.stats.fps);
+      if (this.stats.tick(time, session, this.renderer, (this.bake.busy && !this.inside.on) || (this.run.on && this.run.todo.length > 0)) && this.panel.visible) this.panel.setFps(this.stats.fps);
     } else if (this.orbit.enabled) {
       this.tour.step(dt);
       if (this.opening) this.stepOpening(dt);
@@ -1674,8 +1678,9 @@ class App {
 
   cutTo(deg) {
     this.cut = deg;
+    const was = this.detector.uniforms.uCut.value.y;
     this.detector.setCut(deg);
-    this.shadow.stale = true;
+    if (this.detector.uniforms.uCut.value.y !== was) this.shadow.stale = true; // it opens in steps of a sector
     this.labels.setCut(deg);
     this.nameParts();
     $('cut').value = deg;

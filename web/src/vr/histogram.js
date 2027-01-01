@@ -112,7 +112,7 @@ class Type extends Mesh {
     const g = new BufferGeometry();
     for (const [name, n] of [['position', 3], ['uv', 2], ['color', 4]]) g.setAttribute(name, new BufferAttribute(new Float32Array(most * 4 * n), n).setUsage(DynamicDrawUsage));
     g.setIndex(Array.from({ length: most }, (_, i) => [0, 1, 2, 2, 1, 3].map((k) => i * 4 + k)).flat());
-    super(g, new MeshBasicMaterial({ map, transparent: true, vertexColors: true, side: DoubleSide, depthWrite: false }));
+    super(g, new MeshBasicMaterial({ map, transparent: true, vertexColors: true, side: DoubleSide, forceSinglePass: true, depthWrite: false }));
     Object.assign(this, { at, w, most, n: 0 });
   }
 
@@ -185,7 +185,7 @@ export class Chart extends Group {
     map.colorSpace = 'srgb';
     map.minFilter = LinearMipmapLinearFilter;
     map.anisotropy = 4;
-    this.face = new Mesh(new PlaneGeometry(W * M, H * M), new MeshBasicMaterial({ map, transparent: true, side: DoubleSide, depthWrite: false }));
+    this.face = new Mesh(new PlaneGeometry(W * M, H * M), new MeshBasicMaterial({ map, transparent: true, side: DoubleSide, forceSinglePass: true, depthWrite: false }));
     // The bars.
     const g = new BufferGeometry();
     const n = kinds.length;
@@ -193,7 +193,7 @@ export class Chart extends Group {
     g.setAttribute('aBar', new BufferAttribute(new Float32Array(n * 12), 3).setUsage(DynamicDrawUsage)); // power of ten, share of the height, how bright
     g.setIndex(Array.from({ length: n }, (_, i) => [0, 1, 2, 2, 1, 3].map((k) => i * 4 + k)).flat());
     this.bars = new Mesh(g, new ShaderMaterial({
-      transparent: true, side: DoubleSide, depthWrite: false,
+      transparent: true, side: DoubleSide, forceSinglePass: true, depthWrite: false,
       vertexShader: 'attribute vec3 aBar; varying vec3 vBar; void main() { vBar = aBar; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec3 vBar;
 void main() {
@@ -206,7 +206,7 @@ void main() {
 }`,
     }));
     this.type = new Type(110);
-    this.bar = new Mesh(new ShapeGeometry(pill(0.22, 0.016), 8), new MeshBasicMaterial({ color: 0xf5eee6, opacity: 0.4, side: DoubleSide, transparent: true }));
+    this.bar = new Mesh(new ShapeGeometry(pill(0.22, 0.016), 8), new MeshBasicMaterial({ color: 0xf5eee6, opacity: 0.4, side: DoubleSide, forceSinglePass: true, transparent: true }));
     this.bar.position.set((X0 / 2) * M, (-H / 2 - 18) * M, 0);
     this.type.position.set((-W / 2) * M, (-H / 2) * M, 0.0006);
     this.bars.position.copy(this.type.position).setZ(0.0003);
