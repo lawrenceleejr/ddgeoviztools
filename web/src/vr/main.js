@@ -483,7 +483,7 @@ class App {
   tourFacts() {
     const { stop } = this.tour;
     const ev = this.event;
-    return stop.event && ev ? [['Tracks', String(ev.tracks)], ['Hits', String(ev.hits.length)], ['Energy', `${ev.energy.toFixed(0)} GeV`]] : stop.facts;
+    return stop.event && ev && !stop.facts.length ? [['Tracks', String(ev.tracks)], ['Hits', String(ev.hits.length)], ['Energy', `${ev.energy.toFixed(0)} GeV`]] : stop.facts;
   }
 
   /** The tour begins or ends. */
@@ -548,8 +548,10 @@ class App {
 
   /** The view by keyboard, for whoever has come to it with Tab. After a click on it the arrows still change the event. */
   steering(canvas) {
-    canvas.addEventListener('focus', () => canvas.classList.toggle('steer', this.keyed));
-    canvas.addEventListener('blur', () => canvas.classList.remove('steer'));
+    let away = false; // to another window: then it is as it was on the way back
+    canvas.addEventListener('focus', () => { if (!away) canvas.classList.toggle('steer', this.keyed); away = false; });
+    canvas.addEventListener('blur', () => { away = document.activeElement === canvas; if (!away) canvas.classList.remove('steer'); });
+    canvas.addEventListener('pointerdown', () => canvas.classList.remove('steer'));
     canvas.addEventListener('keydown', (e) => {
       if (!canvas.classList.contains('steer') || this.ride?.on || e.metaKey || e.ctrlKey || e.altKey || this.renderer.xr.isPresenting) return;
       const turn = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -1109,7 +1111,12 @@ class App {
     if (own(gone)) for (const e of gone) { this.world.remove(e.view); e.view.dispose(); }
   }
 
-  backToExamples() { if (this.events !== this.examples) this.takeEvents(this.examples); }
+  backToExamples() {
+    if (this.events === this.examples) return;
+    const on = document.activeElement === $('examples'); // which is gone then
+    this.takeEvents(this.examples);
+    if (on) $('replay').focus({ preventScroll: true, focusVisible: this.keyed });
+  }
 
   /** Files can also be dropped on the page. Never does it go to the file instead. */
   dropping() {
@@ -1160,7 +1167,7 @@ class App {
     this.awake = AWAKE;
     this.fitName();
     // On a large screen at a stand people read from a few steps away.
-    if (this.kiosk) document.body.style.setProperty('--big', Math.max(1, innerWidth < innerHeight ? Math.min(innerWidth / 720, innerHeight / 1280) : Math.min(innerWidth / 1600, innerHeight / 900)).toFixed(3));
+    if (this.kiosk) document.body.style.setProperty('--big', Math.max(1, innerWidth < innerHeight ? Math.min(innerWidth / 720, innerHeight / 1280, 2.6) : Math.min(innerWidth / 1600, innerHeight / 900)).toFixed(3));
     this.foot();
     // A new size means new memory for all that is drawn, which takes a moment.
     const fine = Math.min(devicePixelRatio, 2);
