@@ -435,7 +435,7 @@ class Arrow extends Group {
     // Along the way to the middle, and a little into the depth.
     const way = _a.copy(to).addScaledVector(this.from, -to.dot(this.from)).normalize().addScaledVector(this.from, 0.45).normalize();
     this.quaternion.setFromUnitVectors(_b.set(0, 1, 0), way);
-    this.scale.setScalar(smooth(this.k));
+    this.scale.setScalar(1.5 * smooth(this.k));
   }
 }
 

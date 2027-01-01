@@ -554,6 +554,8 @@ one visit it also opens without a network.
 | Into the collision and back | X | panel |
 | Panel on, off | Y | tap a pinch to bring it back |
 
+Hold a controller up in front of your face to see what each of its buttons does.
+
 For each collision a bunch of muons comes in from either side, they cross at the
 interaction point with a flash, and the particles they made fly out. Where the device
 asks for less motion, the collision is there at once, without beams or flash.
@@ -623,7 +625,7 @@ chance at the rates of [arXiv:2508.06239](https://arxiv.org/abs/2508.06239) for 
 Z boson about every second, a (hypothetical) wino-like WIMP about every 38 minutes. Pause it
 (or press Space) and the background dies away while the last event stays. The options show a
 histogram of all of them on a log scale; press a bar to see one of that kind without the
-wait. In a headset the histogram floats beside the detector and has a handle to move it by.
+wait. In a headset the histogram floats beside the detector from the start of the run, and has a handle to move it by.
 
 The ten events are illustrations from a small generator (`npm run vr:events`),
 not simulation. To see your own, choose **Options → Open event files** before

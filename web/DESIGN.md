@@ -159,6 +159,10 @@ draw twice, 90 times a second.
   by **Recenter**, so it is right for someone sitting, too. The model is 0.8 m away, within
   reach without a step out of the headset's boundary.
 
+- **Tips at the controllers** (`src/vr/tips.js`): a controller held within half a meter of the eyes and near the
+  middle of the view gets a few words for each button, with a hairline and one bend to it, as the detector's labels
+  have. The rows are in the order in which the buttons are seen, so that no line crosses another. They go as soon as it
+  is used or lowered.
 - **The ride moves people** (`src/vr/ride.js`), which nothing else here does. So that it stays
   comfortable they stand on a platform with a rail, which keeps still around them. It
   goes straight ahead at about 1 m/s, starts and stops over 2.5 s, and does not turn: where the
