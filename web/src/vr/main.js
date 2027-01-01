@@ -300,7 +300,7 @@ class App {
       this.shadow.prepare(this.renderer);
       this.bake.prepare(this.renderer);
       for (const { view } of this.events) this.renderer.compile(view, this.camera, this.scene);
-      this.gear = this.input.prepare();
+      if (!embedded) this.gear = this.input.prepare();
     }
     this.embed();
   }
