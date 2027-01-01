@@ -1714,6 +1714,9 @@ const tests = {
       }
       await page.mouse.move(600, 400);
       check(await page.evaluate(() => !document.getElementById('mode').textContent), 'the label stays');
+      // Only these signs are ever dim: what a button shows when it is off is as bright as the rest.
+      const dim = await page.evaluate(() => [...document.querySelectorAll('.off')].filter((e) => getComputedStyle(e).opacity !== '1').map((e) => e.id || e.closest('[id]').id).join());
+      check(dim === (headset ? '' : 'ar,vr'), `dim: ${dim}`);
       clean(page);
     }
   },

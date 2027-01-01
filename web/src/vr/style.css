@@ -63,7 +63,7 @@ button:hover { text-decoration-color: #fff; }
 .modes svg { overflow: visible; }
 .modes > svg { position: absolute; }
 .slash { display: none; }
-.off { opacity: 0.5; }
+.modes .off { opacity: 0.5; }
 .off .slash { display: inline; }
 #mode { position: absolute; left: 100%; margin-left: 10px; white-space: nowrap; font-size: 15px; color: #d9cfc4; pointer-events: none; }
 @media (max-width: 480px) { #mode { width: min-content; min-width: 90px; white-space: normal; line-height: 1.2; } }
