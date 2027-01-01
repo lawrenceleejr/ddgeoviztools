@@ -1842,6 +1842,19 @@ const tests = {
     }
   },
 
+  async 'a browser that does not say whether it has VR still shows the page, and the signs when it does'() {
+    const page = await open({ headset: false, route: (p) => p.addInitScript(() => {
+      const asked = new Promise((ok) => { window.answer = ok; });
+      Object.defineProperty(navigator, 'xr', { value: { isSessionSupported: () => asked, addEventListener() {} } });
+    }) });
+    const signs = () => page.evaluate(() => ['vr', 'ar'].map((id) => { const b = document.getElementById(id); return !b.hidden && !b.classList.contains('off'); }).join());
+    check(await page.evaluate(() => document.body.dataset.ready === 'true' && app.events.length === 10) && await signs() === 'false,false', `no page, or signs too early: ${await signs()}`);
+    await page.evaluate(() => answer(true));
+    await page.waitForFunction(() => !document.getElementById('ar').hidden);
+    check(await signs() === 'true,true', `the signs: ${await signs()}`);
+    clean(page);
+  },
+
   async 'passthrough opens at table scale with nothing behind it'() {
     const page = await open();
     await enter(page, 'ar');

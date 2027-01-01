@@ -296,7 +296,8 @@ class App {
       const way = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key]; // the pages are what a presenter's remote sends
       if (way && !(this.options.isOpen && e.key.startsWith('Page'))) { if (e.key.startsWith('Page')) e.preventDefault(); this.stepEvent(way); }
     });
-    await this.modes();
+    // A browser that does not answer must not hold up the page: the signs then come later.
+    await Promise.race([this.modes(), new Promise((ok) => setTimeout(ok, 1500))]);
     navigator.xr?.addEventListener?.('devicechange', () => { if (!this.renderer.xr.isPresenting) this.modes(); }); // one was plugged in, or switched on
     this.embed();
   }
