@@ -29,7 +29,7 @@ const all = null;
 // its last word.
 const SCENES = [
   {
-    at: [2.0, LOW + STEP, 33], look: [2.0, 0, 0], lamp: 1, beam: 40, cut: CUT,
+    at: [2.0, LOW + STEP, 33], look: [2.0, 0, 0], lamp: 1, beam: 40, cut: 0,
     lines: [['hello', { rest: 1.2 }], ['tunnel', { rest: 0.8, to: [2.0, LOW + STEP, 13.5], over: 3 }], ['fast', { rest: 0.8 }], ['ahead', { rest: 1.6 }]],
   },
   {
@@ -48,7 +48,7 @@ const SCENES = [
     lines: [['shrink', { rest: 0.4 }], ['higgs', { rest: 0.4 }], ['light', { rest: 2 }]],
   },
   {
-    at: [9.3, LOW + STEP, 6.0], look: [0, 0, 0], run: true, cut: CUT,
+    at: [4.7, ACROSS, 3.0], look: [0, 0, 0], run: true, cut: CUT,
     lines: [['many', { rest: 1.2 }], ['search', { rest: 1 }], ['plan', { rest: 1.2 }], ['bye', { rest: 2 }]],
   },
 ];
@@ -88,6 +88,8 @@ export class Ride {
   over = false; // and dark
   t = 0;
   beam = 0; // m of beam to be seen on each side
+
+  takes = TAKES;
 
   constructor(app, base) {
     this.app = app;
@@ -173,6 +175,8 @@ export class Ride {
       app.eventIndex = scene.inside;
       app.showEvent = true;
       app.inside.immerse.cross(true);
+      app.inside.quanta.matrix.elements[13] += 0.16; // there are words under it
+      app.inside.immerse.aim();
     }
   }
 
@@ -268,7 +272,7 @@ const W = 1024;
 const H = 168;
 const SIZE = 46; // px, of the type
 const FAR = 2.1; // m, the words from the eyes
-const WIDE = 1.25; // m
+const WIDE = 1.7; // m
 
 /** The platform, the rail around it, and the words, which stand still in front of whoever rides. */
 class Car extends Group {
@@ -318,7 +322,7 @@ class Car extends Group {
     this.position.set(head.x, 0, head.z);
     this.rotation.y = yaw;
     METAL.uniforms.uRail.value = Math.max(0.3, head.y - BELOW);
-    const a = below ? -0.47 : 0.24;
+    const a = below ? -0.5 : 0.33;
     this.words.position.set(0, head.y + FAR * Math.sin(a), -FAR * Math.cos(a));
     this.words.rotation.x = a;
     this.updateMatrixWorld(true);
@@ -346,7 +350,7 @@ class Car extends Group {
     c.textAlign = 'center';
     c.fillStyle = '#f5eee6';
     c.shadowColor = 'rgba(0, 0, 0, 0.9)';
-    c.shadowBlur = 10;
+    c.shadowBlur = 14;
     // Two rows of about the same length.
     const words = s.split(' ');
     let rows = [s];
@@ -358,7 +362,8 @@ class Car extends Group {
         if (w < best) { best = w; rows = two; }
       }
     }
-    rows.forEach((r, i) => c.fillText(r, W / 2, H / 2 + SIZE * (0.36 + 1.28 * (i - (rows.length - 1) / 2)), W - 20));
+    // Three times, for a shadow that is dark enough in front of bright things.
+    for (let n = 0; n < 3; n++) rows.forEach((r, i) => c.fillText(r, W / 2, H / 2 + SIZE * (0.36 + 1.28 * (i - (rows.length - 1) / 2)), W - 20));
     this.map.needsUpdate = true;
   }
 }

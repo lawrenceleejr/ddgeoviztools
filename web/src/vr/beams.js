@@ -70,7 +70,7 @@ void main() {
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT}
-uniform float uShare, uSteady;
+uniform float uShare, uSteady, uLong;
 varying vec2 vQ;
 varying float vQuad, vTrail;
 void main() {
@@ -98,7 +98,7 @@ void main() {
     c *= left;
   }
   // Without the lens there is no glow around bright things, and no film to hold them.
-  gl_FragColor = vec4((uPost > 0.5 ? c : 0.8 * (1.0 - exp(-0.5 * c))) * uShare, 0.0);
+  gl_FragColor = vec4((uPost > 0.5 ? c : 0.8 * (1.0 - exp(-0.5 * c))) * min(1.0, uLong > 9.0 ? 3.0 * uShare : uShare), 0.0); // from beside the magnets one would hardly see it in them
 }`,
       transparent: true,
       depthWrite: false,
