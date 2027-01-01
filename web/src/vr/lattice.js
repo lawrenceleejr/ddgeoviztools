@@ -121,7 +121,7 @@ void main() {
   float under = mix(1.0, 0.35, smoothstep(0.0, -5.0, vP.y));
   vec3 c = shade(vP, n, v, vColor, 0.42, 0.55, sh, under);
   // The hall's light does not reach down the tunnel.
-  c = mix(backdrop(-v), c, max(exp(-max(away, 0.0) / 17.0) * uThere, 0.9 * uLamp * exp(-length(vEye - vP) / 9.0)));
+  c = mix(backdrop(-v), c, exp(-max(away, 0.0) / 17.0) * uThere);
   gl_FragColor = vec4(expose(c + haze(vEye, vP)), 1.0);
   gl_FragColor.rgb += grain();
 }`,

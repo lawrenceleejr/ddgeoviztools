@@ -1058,7 +1058,7 @@ class App {
       this.arriving = true;
       this.showCurrent(ARRIVE);
       await this.renderer.xr.setSession(session);
-      this.renderer.xr.getReferenceSpace().addEventListener('reset', () => { this.pending = this.scaleName; });
+      this.renderer.xr.getReferenceSpace().addEventListener('reset', () => { if (this.ride?.on) this.ride.lost = true; else this.pending = this.scaleName; });
       this.stats.setRate(session, 72); // the time goes into the light
     } catch (e) {
       console.error(e);
@@ -1125,7 +1125,7 @@ class App {
         if (this.pending) {
           if (this.tour.on) { this.tour.jump = true; this.tour.look(); } else this.place(this.pending);
           this.pending = null;
-          this.togglePanel(true);
+          if (!this.ride?.on && !this.kiosk?.loose) this.togglePanel(true);
           if (this.arriving && !this.tour.on) this.showCurrent(ARRIVE); // from now, not from the press of the button
           this.arriving = false;
         }
@@ -1160,9 +1160,9 @@ class App {
     const met = !run.on && this.shot?.update(dt, !!session && light.uFine.value > 0);
     if (met && this.colliding) this.collide();
     const { steady } = this.beams;
-    const far = this.ride?.beam;
-    steady.value = (run.on || far) && !calm.matches ? Math.min(1, Math.max(0, steady.value + (run.playing || far ? dt : -dt) * 1.4)) : 0;
-    this.beams.long.value = far || 9;
+    const flow = this.ride?.beam;
+    steady.value = (run.on || flow) && !calm.matches ? Math.min(1, Math.max(0, steady.value + (run.playing || flow ? dt : -dt) * 1.4)) : 0;
+
     this.beams.visible = !calm.matches && !this.inside.on && ((this.colliding && light.uFront.value < 1e8) || steady.value > 0);
     if (run.on) this.bib.sparkle(run, !this.inside.on); else this.bib.update(this.shot?.t, this.colliding);
     this.soft.update(run, run.on && !this.inside.on && !calm.matches);

@@ -1,60 +1,84 @@
 // The ride: for children, and for anyone who has never held a game controller (vr/?kiosk=ride).
-// Put the headset on, and after a moment in the dark it starts: along the magnets of the
-// accelerator, up to the detector and into it, a collision, the same far smaller than an atom,
-// and goodbye. A voice tells all of it, and the words can be read, too. Nothing has to be
-// pressed, and nothing that is pressed does anything.
+// Put the headset on, and after a moment in the dark it starts: in front of the detector, into
+// it, a collision, down a roller coaster into the next one until all of it is far smaller than an
+// atom, and back. A voice tells all of it, and the words can be read, too. Nothing has to be pressed,
+// and nothing that is pressed does anything. Afterwards they can explore by themselves.
 //
 // People are moved here, which the rest of the app never does. So that it agrees with them, they
 // stand on a platform with a rail, which keeps still around them; it goes slowly, straight
-// ahead, and never turns. Wherever the view has to turn, it goes dark for a moment instead,
-// and comes back in the direction they are looking.
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Group, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, TorusGeometry } from 'three';
-import { light } from './light.js';
+// ahead, and does not turn. Wherever the view has to turn, it goes dark for a moment instead,
+// and comes back in the direction they are looking. The coaster is the exception, and short.
+import { BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, Group, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, TorusGeometry, Vector3 } from 'three';
 import LINES from './ride.json';
 
 const DARK = 1.5; // s before it starts
 const FADE = 0.8; // s to go dark, and again to see
 const LATE = 0.5; // s until a line is heard, while the music makes room
-const LOW = -1.2; // m, the floor of the hall, so that the magnets run at the height of the chest
-const STEP = 0.12; // m, the platform above it
-const ACROSS = 0.15; // m, the platform above the cut through the detector
 const CUT = 90; // degrees
 const OPENING = 2.6; // s
 
 const SILICON = ['beampipe', 'vertex', 'inner', 'outer'];
 const all = null;
 
-// Where one stands, m, and looks; then line by line: `rest` s of quiet after it, `to` where the
-// platform gets to by the end of `over` lines, `lit` the parts it is about, `event` the collision at
-// its last word.
+const clamp = (x) => Math.min(1, Math.max(0, x));
+const smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
+
+// The coaster, as the eyes go, m. It starts high above the opening and ends at the collision.
+const TRACK = new CatmullRomCurve3([[8.8, 6.0, 6.6], [7.6, 5.95, 5.9], [6.4, 4.1, 4.4], [5.2, 3.1, 3.6], [4.5, 3.7, 2.7], [3.8, 2.5, 2.1], [3.0, 2.6, 1.45], [1.75, 1.2, 0.78], [0.25, 0.135, 0.11]].map((p) => new Vector3(...p)), false, 'centripetal');
+/** How many times smaller one is at `p`: the last of the way takes no less for being shorter. */
+const shrunk = (p) => (1 + (4.5 / p.length()) ** 4) ** 0.25;
+/** The whole of it, a place for each 1/90 s. A car without a motor: what it loses in height it gains in speed. */
+const COASTER = (() => {
+  const n = 1500;
+  const at = TRACK.getSpacedPoints(n);
+  const step = TRACK.getLength() / n;
+  const places = [];
+  let way = 0;
+  while (way < n) {
+    const p = at[Math.floor(way)].clone().lerp(at[Math.min(n, Math.floor(way) + 1)], way % 1);
+    const ahead = at[Math.min(n, Math.floor(way) + 60)].clone().sub(p);
+    const speed = Math.min(0.5 + places.length / 90, 1) * Math.sqrt(0.5 + 4.2 * Math.max(0, at[0].y - p.y)) * 0.95;
+    // It looks along the track, and from the last hill on at where it ends.
+    const near = smooth((8 - p.length()) / 4);
+    places.push({ p, size: shrunk(p), yaw: Math.atan2(-ahead.x, -ahead.z) * (1 - near) + Math.atan2(p.x, p.z) * near, pitch: Math.atan2(ahead.y, Math.hypot(ahead.x, ahead.z)), speed });
+    way += speed / shrunk(p) / 90 / step;
+  }
+  // The view turns later and less than the track does.
+  const first = Math.atan2(at[0].x, at[0].z); // one starts with the collision straight ahead
+  let yaw = first;
+  for (const q of places) { yaw += (q.yaw - yaw) / 45; q.turn = yaw - first; }
+  return places;
+})();
+const DOWN = COASTER.length / 90; // s
+
+// Where the eyes are, m, and where they look; then line by line: `rest` s of quiet after it, `to`
+// where they get to, `lit` the parts it is about, `event` the collision at its last word.
 const SCENES = [
   {
-    at: [2.0, LOW + STEP, 33], look: [2.0, 0, 0], lamp: 1, beam: 40, cut: 0,
-    lines: [['hello', { rest: 1.2 }], ['tunnel', { rest: 0.8, to: [2.0, LOW + STEP, 13.5], over: 3 }], ['fast', { rest: 0.8 }], ['ahead', { rest: 1.6 }]],
-  },
-  {
-    at: [9.6, LOW + STEP, 6.2], look: [0, 0, 0], cut: 0,
+    at: [9.8, 3.3, 6.4], look: [0, 0, 0], cut: 0,
     lines: [
-      ['big', { rest: 1 }], ['open', { rest: OPENING + 0.6, opens: true }], ['onion', { rest: 0.5 }],
+      ['hello', { rest: 1 }], ['big', { rest: 0.9 }], ['beams', { rest: 0.9, beam: true }], ['open', { rest: OPENING + 0.6, opens: true, beam: false }], ['onion', { rest: 0.5 }],
       ['tracker', { rest: 0.8, lit: SILICON }], ['magnet', { rest: 0.8, lit: ['solenoid'] }], ['catch', { rest: 0.8, lit: ['ecal', 'hcal'] }], ['muons', { rest: 0.9, lit: ['yoke'] }],
-      ['float', { rest: 7.5, lit: all, to: [3.3, ACROSS, 2.13], over: 1 }],
-      ['watch', { rest: 0.5 }], ['count', { rest: 3.2, event: 0 }], ['crash', { rest: 1 }], ['another', { rest: 5, event: 4 }],
+      ['float', { rest: 7.5, lit: all, to: [4.1, 2.7, 2.68] }],
+      ['watch', { rest: 0.5 }], ['count', { rest: 3.2, event: 0 }], ['crash', { rest: 1 }], ['another', { rest: 4.5, event: 4 }],
     ],
   },
   {
-    at: [0, 0, 0], look: [0, 0, -1], inside: 2, // a Higgs boson to two photons
+    at: COASTER[0].p.toArray(), look: [0, 0, 0], cut: CUT, coaster: true, fade: 0.3,
+    lines: [['hold', { rest: DOWN - 0.3, beam: true }]],
+  },
+  {
+    at: [0, 1.6, 0], look: [0, 0, -1], inside: 2, // a Higgs boson to two photons
     // The clock of the diagram: [line, s into it, where the diagram is then]
     clock: [['shrink', 0, 0], ['higgs', 0, 0.6], ['higgs', LATE + 2.6, 1.95], ['light', 0, 2.55], ['light', 2.4, 4.1], ['light', 6, 6]],
     lines: [['shrink', { rest: 0.4 }], ['higgs', { rest: 0.4 }], ['light', { rest: 2 }]],
   },
   {
-    at: [4.7, ACROSS, 3.0], look: [0, 0, 0], run: true, cut: CUT,
-    lines: [['many', { rest: 1.2 }], ['search', { rest: 1 }], ['plan', { rest: 1.2 }], ['bye', { rest: 2 }]],
+    at: [5.0, 3.1, 3.25], look: [0, 0, 0], run: true, cut: CUT,
+    lines: [['many', { rest: 1.2 }], ['search', { rest: 1 }], ['plan', { rest: 1.2 }], ['yours', { rest: 0.6 }]],
   },
 ];
 
-const clamp = (x) => Math.min(1, Math.max(0, x));
-const smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
 /** From 0 to 1 in `time` at an even pace, but for the start and the stop. */
 const travel = (t, time, soft = 2.5) => {
   const s = Math.min(soft, time / 2);
@@ -75,19 +99,22 @@ export const PLAN = (() => {
       t = line.spoken + o.rest;
       return line;
     });
-    lines.forEach((l, i) => { if (l.to) l.there = lines[i + l.over - 1].spoken + lines[i + l.over - 1].rest * (l.over > 1 ? 1 : 0.9); });
-    t += FADE;
+    for (const l of lines) if (l.to) l.there = l.spoken + 0.9 * l.rest;
+    const fade = scene.fade ?? FADE;
+    t += fade;
     const at = (id) => lines.find((l) => l.id === id).t;
-    return { ...scene, lines, from, until: t, clock: scene.clock?.map(([id, s, q]) => [at(id) + s, q]) };
+    return { ...scene, fade, lines, from, until: t, clock: scene.clock?.map(([id, s, q]) => [at(id) + s, q]) };
   });
 })();
 export const TAKES = PLAN.at(-1).until; // s
 
 export class Ride {
   on = false;
-  over = false; // and dark
+  over = false;
   t = 0;
-  beam = 0; // m of beam to be seen on each side
+  beam = false; // the beams can be seen all the time
+  lost = false; // the headset has changed its mind about where the floor is
+  dark = 0; // what is left of it after the ride
 
   takes = TAKES;
 
@@ -96,7 +123,11 @@ export class Ride {
     this.car = new Car();
     this.car.visible = false;
     app.rig.add(this.car);
-    app.renderer.compile(this.car, app.camera, app.scene); // nothing may hitch later
+    this.track = new Mesh(rails(), RAILS);
+    this.track.frustumCulled = false;
+    this.track.visible = false;
+    app.world.add(this.track);
+    for (const it of [this.car, this.track]) app.renderer.compile(it, app.camera, app.scene); // nothing may hitch later
     this.voice = Object.fromEntries(LINES.map(({ id }) => [id, fetch(`${base}vr/voice/ride-${id}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]));
   }
 
@@ -104,7 +135,7 @@ export class Ride {
     const { app } = this;
     this.end();
     this.on = true;
-    this.over = false;
+    this.over = this.lost = false;
     this.t = 0;
     this.scene = this.line = null;
     this.lit = app.groups.map(() => 1);
@@ -112,21 +143,27 @@ export class Ride {
     app.showLabels = app.showEvent = false;
     app.showCurrent();
     app.togglePanel(false);
-    app.studio.floor.position.y = LOW;
     this.veil(1);
   }
 
-  /** Everything as the rest of the app expects it. */
-  end() {
+  /** Everything as the rest of the app expects it; `dark`: to come into view by and by. */
+  end(dark = false) {
     const { app } = this;
+    this.dark = dark ? 1 : 0;
+    this.veil(this.dark);
     if (!this.on) return;
     this.on = false;
     this.leave();
-    app.music.hold();
+    if (!dark) app.music.hold();
     this.car.visible = false;
     this.shine(() => 1, 1);
-    app.studio.floor.position.y = 0;
-    this.veil(0);
+  }
+
+  /** What comes after the ride. */
+  appear(dt) {
+    if (!this.dark) return;
+    this.dark = Math.max(0, this.dark - dt / FADE);
+    this.veil(smooth(this.dark));
   }
 
   veil(a) {
@@ -137,48 +174,71 @@ export class Ride {
   }
 
   step(dt) {
-    if (!this.on || this.over) { if (this.on) this.veil(1); return; }
+    if (!this.on || this.over) return;
+    const { app } = this;
     const t = (this.t += dt);
     const scene = PLAN.find((s) => t >= s.from && t < s.until);
-    if (!scene) {
-      if (t >= TAKES) { this.leave(); this.over = true; this.car.visible = false; }
-      this.veil(1);
-      return;
-    }
+    if (!scene) { this.over = t >= TAKES; this.veil(1); return; }
     if (scene !== this.scene) { this.leave(); this.enter(scene); }
-    this.move();
+    if (this.lost) this.settle();
+    this.lost = false;
+    app.togglePanel(false);
     const line = scene.lines.findLast((l) => t >= l.t);
     if (line !== this.line) this.say(line);
-    this.car.tell(line.text, (t - line.t - LATE) / (line.spoken - line.t - LATE), scene.until - FADE - t);
+    this.move();
+    this.car.tell(line.text, (t - line.t - LATE) / (line.spoken - line.t - LATE), (scene.coaster ? line.spoken + 0.6 : scene.until - scene.fade) - t);
     if (this.due && t >= this.due) this.opening();
     // The parts that a line is about are bright, and the others are not.
     const { lit } = scene.lines.findLast((l) => t >= l.t && l.lit !== undefined) ?? {};
     this.shine((id) => (!lit ? 1 : lit.includes(id) ? 1.6 : 0.16), 1 - Math.exp(-dt * 4));
     if (scene.clock) this.pace(scene.clock, dt);
-    this.veil(Math.max(1 - smooth((t - scene.from) / FADE), smooth((t - scene.until + FADE) / FADE)));
+    this.veil(Math.max(1 - smooth((t - scene.from) / FADE), smooth((t - scene.until + scene.fade) / scene.fade)));
   }
 
   enter(scene) {
     const { app } = this;
     this.scene = scene;
     this.line = null;
-    const [x, y, z] = scene.at;
-    app.standAt({ stand: [x, 0, z], look: scene.look });
-    app.rig.position.y = y;
-    app.rig.updateMatrixWorld();
-    this.base = app.rig.position.clone();
-    this.car.settle(app.head, app.headYaw(), scene.inside !== undefined);
-    this.beam = scene.beam ?? 0;
-    light.uLamp.value = scene.lamp ?? 0;
+    this.settle();
+    this.move();
     if (scene.cut !== undefined) app.cutTo(scene.cut);
+    this.track.visible = !!scene.coaster;
     if (scene.run) { app.run.start(); app.togglePanel(false); app.run.chart.visible = false; }
-    if (scene.inside !== undefined) {
-      app.eventIndex = scene.inside;
-      app.showEvent = true;
-      app.inside.immerse.cross(true);
-      app.inside.quanta.matrix.elements[13] += 0.16; // there are words under it
-      app.inside.immerse.aim();
-    }
+    if (scene.inside !== undefined) this.micro();
+  }
+
+  micro() {
+    const { app } = this;
+    app.eventIndex = this.scene.inside;
+    app.showEvent = true;
+    app.inside.immerse.cross(true);
+    this.raise();
+  }
+
+  raise() {
+    const { inside } = this.app;
+    inside.quanta.matrix.elements[13] += 0.16; // there are words under it
+    inside.immerse.aim();
+  }
+
+  /** Where the head is now, and which way it looks, is where the ride has it. How tall someone is makes
+   *  no difference to what they see, and a wrong floor none either. */
+  settle() {
+    const { app, scene } = this;
+    const [x, , z] = scene.at;
+    this.headAt = app.head.clone();
+    this.front = Math.atan2(x - scene.look[0], z - scene.look[2]) - app.headYaw();
+    this.car.settle(app.head, app.headYaw(), scene.inside !== undefined);
+    if (app.inside.immerse.on) { app.inside.immerse.place(); this.raise(); }
+  }
+
+  /** Put the eyes, or where they were, at a place. */
+  stand([x, y, z], turn = 0) {
+    const { rig } = this.app;
+    rig.rotation.y = this.front + turn;
+    _v.copy(this.headAt).applyAxisAngle(rig.up, rig.rotation.y);
+    rig.position.set(x - _v.x, y - _v.y, z - _v.z);
+    rig.updateMatrixWorld();
   }
 
   leave() {
@@ -188,7 +248,10 @@ export class Ride {
     app.run.end();
     app.showEvent = false;
     app.showCurrent();
-    light.uLamp.value = this.beam = 0;
+    app.music.foley?.rush(0);
+    this.track.visible = this.beam = false;
+    this.grow(1);
+    this.car.tilt(0);
     this.due = 0;
   }
 
@@ -196,12 +259,20 @@ export class Ride {
     const { app } = this;
     this.line = line;
     this.voice[line.id].then((data) => { if (data && this.on && this.line === line) app.music.say(data); });
+    if (line.beam !== undefined) this.beam = line.beam;
     if (line.opens) this.due = line.spoken;
     if (line.event !== undefined) {
       app.eventIndex = line.event;
       app.showEvent = true;
       app.showCurrent(line.spoken - this.t);
     }
+  }
+
+  /** The detector, and the floor it is in, this many times as large. */
+  grow(size) {
+    const { app } = this;
+    app.moveWorld(_m.makeScale(size, size, size));
+    app.studio.floor.scale.setScalar(size);
   }
 
   /** The detector is cut open. */
@@ -211,15 +282,27 @@ export class Ride {
     if (k >= 1) this.due = 0;
   }
 
-  /** Where the platform is now. It is up before it is over the edge of the detector. */
+  /** Where the platform is now. */
   move() {
-    const { app, scene, t, base } = this;
+    const { app, scene, t } = this;
+    if (scene.coaster) { this.slide(); return; }
+    if (scene.inside !== undefined) return;
     const leg = scene.lines.find((l) => l.to);
-    if (!leg) return;
-    const k = app.calm.matches ? (t >= leg.t ? 1 : 0) : travel(t - leg.t, leg.there - leg.t);
-    const [x, y, z] = leg.to.map((v, i) => v - scene.at[i]);
-    app.rig.position.set(base.x + x * k, base.y + y * smooth(k / 0.38), base.z + z * k);
-    app.rig.updateMatrixWorld();
+    const k = !leg ? 0 : app.calm.matches ? (t >= leg.t ? 1 : 0) : travel(t - leg.t, leg.there - leg.t);
+    this.stand(scene.at.map((v, i) => v + (leg ? leg.to[i] - v : 0) * k));
+  }
+
+  /** Down the coaster. The detector grows, which to the eye is the same as if one got smaller. */
+  slide() {
+    const { app } = this;
+    const since = app.calm.matches ? 0 : Math.max(0, this.t - this.scene.lines[0].spoken);
+    const { p, size, turn, pitch, speed } = COASTER[Math.min(COASTER.length - 1, Math.floor(since * 90))];
+    this.grow(size);
+    this.stand(_w.copy(p).multiplyScalar(size).toArray(), turn);
+    this.car.tilt(since ? Math.max(-0.22, Math.min(0.12, pitch * 0.4)) * Math.min(1, since) : 0);
+    app.music.foley?.rush(since ? Math.min(1, speed / 5) : 0);
+    if (since && !this.hit && this.t > this.scene.until - 0.35) { this.hit = true; app.collide(); }
+    if (!since) this.hit = false;
   }
 
   shine(want, k) {
@@ -241,6 +324,10 @@ export class Ride {
     quanta.rate = Math.max(0, q0 + ((q1 - q0) * (this.t - t0)) / (t1 - t0) - quanta.t) / dt;
   }
 }
+
+const _v = new Vector3();
+const _w = new Vector3();
+const _m = new Matrix4();
 
 const METAL = new ShaderMaterial({
   uniforms: { uRail: { value: 1 } },
@@ -267,8 +354,53 @@ void main() {
 }`,
 });
 
+// The rails of the coaster, in the detector's coordinates. They get thinner as one gets smaller.
+const RAILS = new ShaderMaterial({
+  uniforms: { uRail: { value: 1.6 } }, // m, from the eyes down to them
+  vertexShader: METAL.vertexShader.replace('vec3(0.0, aUp * uRail, 0.0)', 'vec3(0.0, -aUp * uRail, 0.0)'),
+  fragmentShader: METAL.fragmentShader,
+});
+
+function rails() {
+  const [pos, nor, col, up, index] = [[], [], [], [], []];
+  const brass = new Color('#c79a55');
+  const dark = new Color('#4a4038');
+  const UP = new Vector3(0, 1, 0);
+  const tube = (points, radius, color) => { // through [place, how many times smaller]
+    const first = pos.length / 3;
+    points.forEach(([p, size], i) => {
+      const along = points[Math.min(points.length - 1, i + 1)][0].clone().sub(points[Math.max(0, i - 1)][0]).normalize();
+      const side = new Vector3().crossVectors(along, UP).normalize();
+      const over = new Vector3().crossVectors(side, along);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * 2 * Math.PI;
+        const n = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(over, Math.sin(a));
+        pos.push(...p.clone().addScaledVector(n, radius / size).toArray());
+        nor.push(...n.toArray());
+        col.push(color.r, color.g, color.b);
+        up.push(1 / size);
+        if (i) { const [b, c] = [first + (i - 1) * 6, first + i * 6]; const l = (k + 1) % 6; index.push(b + k, b + l, c + k, b + l, c + l, c + k); }
+      }
+    });
+  };
+  // Evenly along it for whoever is on it.
+  const places = [];
+  for (let u = 0; u < 1; u += 0.12 / shrunk(TRACK.getPointAt(Math.min(1, u))) / TRACK.getLength()) {
+    const p = TRACK.getPointAt(u);
+    const along = TRACK.getTangentAt(u);
+    places.push({ p, size: shrunk(p), side: new Vector3().crossVectors(along, UP).normalize() });
+  }
+  const beside = ({ p, size, side }, x) => [p.clone().addScaledVector(side, x / size), size];
+  for (const x of [-0.45, 0.45]) tube(places.map((q) => beside(q, x)), 0.03, brass);
+  places.forEach((q, i) => { if (i % 5 === 0) tube([beside(q, -0.45), beside(q, 0.45)], 0.02, dark); });
+  const g = new BufferGeometry();
+  for (const [name, data, n] of [['position', pos, 3], ['normal', nor, 3], ['aColor', col, 3], ['aUp', up, 1]]) g.setAttribute(name, new BufferAttribute(new Float32Array(data), n));
+  g.setIndex(index);
+  return g;
+}
+
 const ROUND = 0.85; // m, the radius of the platform
-const BELOW = 0.62; // m, the rail below the eyes
+const BELOW = 0.72; // m, the rail below the eyes
 const W = 1024;
 const H = 168;
 const SIZE = 46; // px, of the type
@@ -314,20 +446,27 @@ class Car extends Group {
     this.words = new Mesh(new PlaneGeometry(WIDE, (WIDE * H) / W), new MeshBasicMaterial({ map: this.map, transparent: true, depthTest: false, depthWrite: false }));
     this.words.renderOrder = 5;
     this.add(this.body, this.words);
+    this.body.rotation.order = 'YXZ';
     this.parts = new Map(); // a line in pieces that fit
   }
 
   /** Under the head, and turned the way it looks. The words are above what there is to see, or `below`. */
   settle(head, yaw, below) {
     this.visible = true;
-    this.position.set(head.x, 0, head.z);
+    // Where the headset says that the floor is, unless nobody can be that tall, or that small.
+    const tall = Math.min(2, Math.max(0.9, head.y));
+    this.position.set(head.x, head.y - tall, head.z);
     this.rotation.y = yaw;
-    METAL.uniforms.uRail.value = Math.max(0.3, head.y - BELOW);
+    METAL.uniforms.uRail.value = Math.max(0.3, tall - BELOW);
+    RAILS.uniforms.uRail.value = tall + 0.1;
     const a = below ? -0.5 : 0.33;
-    this.words.position.set(0, head.y + FAR * Math.sin(a), -FAR * Math.cos(a));
+    this.words.position.set(0, tall + FAR * Math.sin(a), -FAR * Math.cos(a));
     this.words.rotation.x = a;
     this.updateMatrixWorld(true);
   }
+
+  /** It leans with the track; whoever stands on it does not. */
+  tilt(angle) { this.body.rotation.x = angle; }
 
   /** The sentence that is being said, `k` of the way through the line. They go `left` s before the end. */
   tell(text, k, left) {

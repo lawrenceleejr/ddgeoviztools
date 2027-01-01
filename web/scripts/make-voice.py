@@ -34,9 +34,15 @@ lines += [(f"ride-{r['id']}", r['text'].replace('MAIA', 'Maya'), 0.88) for r in 
 with tempfile.TemporaryDirectory() as tmp:
     np.savez(f'{tmp}/voices.npz', voice=np.fromfile(voice, dtype=np.float32).reshape(-1, 1, 256))
     kokoro = Kokoro(model, f'{tmp}/voices.npz')
+
+    def speak(s, speed):
+        # Bose-on, not boss'n.
+        sounds = kokoro.tokenizer.phonemize(s, 'en-us').replace('bˈɑːsən', 'bˈoʊzˌɑːn')
+        return kokoro.create(sounds, voice='voice', speed=speed, lang='en-us', is_phonemes=True)
+
     for name, line, speed in lines:
         # A countdown is said word by word, so that there is time between them.
-        said = [kokoro.create(s, voice='voice', speed=speed, lang='en-us') for s in (line.split() if name == 'ride-count' else [line])]
+        said = [speak(s, speed) for s in (line.split() if name == 'ride-count' else [line])]
         rate = said[0][1]
         beat = lambda s: np.pad(s, (0, max(0, rate - len(s))))  # a second each
         sound = np.concatenate([*(beat(s) for s, _ in said[:-1]), said[-1][0]])
