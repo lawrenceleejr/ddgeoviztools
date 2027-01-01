@@ -1803,6 +1803,20 @@ const tests = {
     clean(page);
   },
 
+  async 'after a session the page has its own angle of view and size again'() {
+    const page = await open();
+    await page.evaluate(() => { delete app.resize; app.resize(); }); // the page's own, not the one for tests
+    const look = () => page.evaluate(() => { const { camera: c, renderer, plate, pace } = app; const { width, height } = renderer.domElement; return { fov: c.fov, aspect: c.aspect, m: 1 / c.projectionMatrix.elements[5], lens: plate.size.join() === [width, height].map((x) => Math.round(x * pace.now.size)).join(), size: `${width},${height}`, want: `${Math.floor(innerWidth * Math.min(devicePixelRatio, 2))},${Math.floor(innerHeight * Math.min(devicePixelRatio, 2))}` }; });
+    const leave = async () => { await page.evaluate(() => app.exit()); await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled); return look(); };
+    const whole = (r, fov, aspect, what) => { near(r.fov, fov, 1e-6, `${what}: angle`); near(r.aspect, aspect, 1e-6, `${what}: aspect`); near(r.m, Math.tan((fov * Math.PI) / 360), 1e-6, `${what}: projection`); check(r.size === r.want && r.lens, `${what}: ${JSON.stringify(r)}`); };
+    await enter(page);
+    whole(await leave(), 40, 1.6, 'after a session');
+    await enter(page);
+    await page.setViewportSize({ width: 400, height: 640 });
+    whole(await leave(), 50, 0.625, 'turned meanwhile');
+    clean(page);
+  },
+
   async 'survives the system menu and headset removal'() {
     const page = await open();
     await enter(page);

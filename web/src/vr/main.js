@@ -101,6 +101,8 @@ class App {
     this.renderer.info.autoReset = false; // one frame is several passes
     this.renderer.xr.enabled = true;
     this.renderer.xr.setReferenceSpaceType('local-floor');
+    // three.js gives the canvas its size back only after our own end of the session, and never the camera's angle.
+    this.renderer.xr.addEventListener('sessionend', () => { this.resize(); this.sizeLens(); });
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.renderer.setAnimationLoop(null);
