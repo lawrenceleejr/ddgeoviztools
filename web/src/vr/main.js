@@ -1220,7 +1220,7 @@ class App {
       this.stepAxis(dt);
       this.settle();
       this.reach();
-      if (this.lensOn && !this.inside.on) this.plate.look(this.camera, this.orbit.getDistance(), dt); else this.plate.rested = 0;
+      if (!this.inside.on) this.plate.look(this.camera, this.orbit.getDistance(), dt); else this.plate.rested = 0;
       this.watch(time);
     }
     if (!session || session.visibilityState === 'visible') this.kiosk?.step(passed, !!session);
@@ -1271,10 +1271,11 @@ class App {
     const { studio, labels, guide, orbit, camera, focus } = this;
     const still = this.awake === 0 && this.plate.rested > 0.5 && !this.run.on && !this.tour.on && !this.opening && !this.glide
       && !(this.colliding && light.uFront.value < 1e8) && !this.beams.visible && !this.bib.visible && !this.soft.visible
-      && this.pull === 1 && !this.tap && !this.blind && $('focus').hidden && !guide.visible && !(guide.wait > 0)
+      && !guide.visible && !(guide.wait > 0)
       && (studio.clear === 0 || studio.clear === 1) && (labels.uniforms.uFade.value === 1 || !labels.visible)
-      && this.apart === (this.xy ? 1 : 0) && Math.abs(this.aperture - 1) < 0.002
-      && (!!this.subject || Math.abs(focus / camera.position.distanceTo(orbit.target) - 1) < 0.001);
+      && this.apart === (this.xy ? 1 : 0)
+      && (!this.lensOn || (this.pull === 1 && !this.tap && !this.blind && $('focus').hidden && Math.abs(this.aperture - 1) < 0.002
+        && (!!this.subject || Math.abs(focus / camera.position.distanceTo(orbit.target) - 1) < 0.001)));
     if (still !== this.dozing) {
       this.dozing = still;
       this.seen = null; // the time between two of these says nothing about how fast it draws

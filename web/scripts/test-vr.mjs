@@ -2135,8 +2135,18 @@ const tests = {
       out.screens = [1000 / 60, 1000 / 90, 1000 / 120].map(fast);
       app.awake = 9;
       out.screens.push(fast(1000 / 120));
+      // Without the lens it is the same, also when that goes in the middle of a pull.
+      app.renderer.render = () => { n++; };
+      app.pullTo(null);
+      app.setLens(false);
+      out.plainDrifts = frames(2);
+      app.hold();
+      frames(4);
+      out.plain = frames(4);
+      app.stepEvent(1); out.plainEvent = frames(3);
       return out;
     });
+    check(r.plainDrifts === 1 && r.plainEvent === 1 && r.plain < 0.04, `without the lens: ${JSON.stringify(r)}`);
     check([60, 90, 60, 120].every((k, i) => Math.abs(r.screens[i] - k) <= 1), `drawings a second: ${r.screens}`);
     const all = ['drifts', 'changed', 'hand', 'event', 'glide', 'run'];
     check(all.every((k) => r[k] === 1) && r.dust > 0.15 && r.dust < 0.3 && r.still > 0 && r.still < 0.04 && r.after < 0.04, JSON.stringify(r));
