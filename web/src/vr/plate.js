@@ -147,11 +147,14 @@ void main() {
       scene.background = null;
       back.visible = true;
     }
-    renderer.setRenderTarget(lens.sharp);
-    renderer.render(scene, camera);
-    this.parts.forEach((p, i) => { p.visible = shown[i]; });
-    scene.background = background;
-    back.visible = false;
+    try {
+      renderer.setRenderTarget(lens.sharp);
+      renderer.render(scene, camera);
+    } finally {
+      this.parts.forEach((p, i) => { p.visible = shown[i]; });
+      scene.background = background;
+      back.visible = false;
+    }
   }
 
   make(renderer, camera, lens) {
@@ -163,16 +166,19 @@ void main() {
     light.uFront.value = 1e9; // as if nothing had happened
     this.keep.uniforms.uMap.value = lens.sharp.texture;
     this.keep.uniforms.uDepth.value = lens.sharp.depthTexture;
-    for (const [paint, material, to] of [[0, this.keep, this.picture], [1, this.keepPaint, this.paint]]) {
-      light.uPaint.value = paint;
-      camera.layers.set(STILL);
-      renderer.setRenderTarget(lens.sharp);
-      renderer.render(this.scene, camera);
-      camera.layers.mask = mask;
-      lens.pass(renderer, material, to);
+    try {
+      for (const [paint, material, to] of [[0, this.keep, this.picture], [1, this.keepPaint, this.paint]]) {
+        light.uPaint.value = paint;
+        camera.layers.set(STILL);
+        renderer.setRenderTarget(lens.sharp);
+        renderer.render(this.scene, camera);
+        camera.layers.mask = mask;
+        lens.pass(renderer, material, to);
+      }
+    } finally {
+      light.uPaint.value = 0;
+      light.uFront.value = front;
     }
-    light.uPaint.value = 0;
-    light.uFront.value = front;
     this.held = [...this.now];
     this.made++;
   }

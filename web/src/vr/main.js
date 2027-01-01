@@ -108,16 +108,7 @@ class App {
       this.renderer.setAnimationLoop(null);
       this.renderer.xr.getSession()?.end().catch(() => {});
       this.fail('The graphics driver reset. Reload the page to continue.');
-      // Nobody may be there to do that. Once a minute at most, or it could go on for ever.
-      const again = () => {
-        if (document.hidden) { document.addEventListener('visibilitychange', again, { once: true }); return; }
-        try {
-          if (Date.now() - Number(sessionStorage.getItem('reset') ?? 0) < 60000) return;
-          sessionStorage.setItem('reset', Date.now());
-        } catch { return; }
-        location.reload();
-      };
-      setTimeout(again, 3000);
+      setTimeout(() => this.startAgain(), 3000); // nobody may be there to do that
     });
 
     this.scene = new Scene();
@@ -1009,6 +1000,16 @@ class App {
     document.body.dataset.error = 'true';
   }
 
+  /** Load the page again. Once a minute at most, or it could go on for ever. */
+  startAgain() {
+    if (document.hidden) { document.addEventListener('visibilitychange', () => this.startAgain(), { once: true }); return; }
+    try {
+      if (Date.now() - Number(sessionStorage.getItem('reset') ?? 0) < 60000) return;
+      sessionStorage.setItem('reset', Date.now());
+    } catch { return; }
+    location.reload();
+  }
+
   /** The name of the event stays on one line. On a phone a long one is set a little smaller. */
   fitName() {
     const e = $('event');
@@ -1123,6 +1124,7 @@ class App {
   exit() { this.renderer.xr.getSession()?.end().catch(() => {}); }
 
   ended() {
+    this.failed = 0; // the page may still do
     this.ride?.end();
     this.inside.leave(true);
     const kept = this.roomy && (this.tour.on ? this.tour.saved.cut : this.cut) === PLACES.room.cut; // not one the user chose there
@@ -1167,6 +1169,54 @@ class App {
     this.pulling = Math.min(0.25, passed); // a focus pull keeps time with its square on a slow machine, too
     this.last = time;
     const session = frame && this.renderer.xr.getSession();
+    const target = this.renderer.getRenderTarget(); // in a session it is the headset's own
+    let whole = true;
+    try { this.advance(time, frame, passed, dt, session); } catch (e) { whole = this.mend(e, target); }
+    this.ring = 0;
+    try {
+      if (session || !this.doze(dt)) this.draw(!session && this.lensOn, dt);
+      if (dt) this.sounds(dt, !!session);
+    } catch (e) { whole = this.mend(e, target); }
+    this.swept = 0;
+    if (whole) this.failed = 0; else this.recover(++this.failed);
+  }
+
+  failed = 0; // frames in a row in which something went wrong
+  faults = new Set(); // what has been reported
+
+  report(e) {
+    const what = String(e?.message ?? e);
+    if (this.faults.has(what)) return;
+    this.faults.add(what);
+    console.error(e);
+  }
+
+  /** One mistake must not stop the picture: an exception would end the loop, without a word. Put back what a drawing changes on its way. */
+  mend(e, target) {
+    this.report(e);
+    const { renderer, camera } = this;
+    renderer.setRenderTarget(target);
+    renderer.autoClear = true;
+    this.scene.background = this.roomy ? null : VOID;
+    camera.layers.set(0);
+    camera.layers.enable(OVERLAY);
+    return false;
+  }
+
+  /** It goes wrong again and again: leave what may be the reason, and in the end give up. */
+  recover(times) {
+    if (times === 3) {
+      for (const leave of [() => this.tour.end(), () => this.run.end(), () => this.inside.leave(true), () => this.ride?.end(), () => this.kiosk?.show()]) {
+        try { leave(); } catch (e) { this.report(e); }
+      }
+    }
+    if (times % 60) return;
+    this.fail('Something went wrong. Reload the page to continue.');
+    if (this.renderer.xr.isPresenting) this.exit(); else if (this.kiosk) this.startAgain();
+  }
+
+  /** Everything that moves, up to the moment of this frame. */
+  advance(time, frame, passed, dt, session) {
     if (session) {
       const space = this.renderer.xr.getReferenceSpace();
       const pose = space && frame.getViewerPose(space);
@@ -1221,10 +1271,6 @@ class App {
     if (run.on) this.bib.sparkle(run, !this.inside.on); else this.bib.update(this.shot?.t, this.colliding);
     this.soft.update(run, run.on && !this.inside.on && !calm.matches);
     if (this.inside.on) this.inside.update(dt);
-    this.ring = 0;
-    if (session || !this.doze(dt)) this.draw(!session && this.lensOn, dt);
-    if (dt) this.sounds(dt, !!session);
-    this.swept = 0;
   }
 
   /** Let the camera be heard: the motor in the lens for focus and zoom, the servo for a move of its own.
