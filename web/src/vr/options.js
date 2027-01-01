@@ -193,7 +193,7 @@ export class Options {
       return innerWidth > innerHeight ? [-box.right, 0, 0] : [0, innerHeight - box.top, document.querySelector('.title').getBoundingClientRect().bottom];
     }
     if (!this.isOpen) return [0, 0, 0];
-    const { offsetWidth: width, offsetHeight: height } = this.root; // where it will stand, not where it is on its way
+    const [width, height] = [this.root.offsetWidth, this.root.offsetHeight].map((v) => v * (this.root.currentCSSZoom ?? 1)); // where it will stand, not where it is on its way
     return width < innerWidth - 1 ? [width + 12, 0, 0] : [0, height, document.querySelector('.title').getBoundingClientRect().bottom];
   }
 

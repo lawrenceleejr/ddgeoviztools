@@ -26,7 +26,7 @@ export const PARTICLES = {
 };
 // The names in the histogram of a physics run (histogram.js): 2 is a tilde.
 const NAMES = { W: ['W', '', 0], mu: ['μ', '', 0], 'W~': ['W', '', 2], 'H~': ['H', '', 2] };
-const KIND = { a: 1, 'W-': 1, 'W+': 1, W: 1, Z: 1, g: 2, H: 3, X0: 3 };
+const KIND = { a: 1, 'W-': 1, 'W+': 1, W: 1, Z: 1, g: 2, H: 3 };
 const ANTI = new Set(['mu+', 'e+', 'nubar', 'qbar', 'bbar', 'tbar', 'fbar', 'X+']);
 
 const FUSED = 1.95; // s, when the two halves meet
@@ -120,7 +120,7 @@ export const PROCESSES = {
   },
   'WW>bb': {
     name: 'Two b Quarks', formula: 'W+ W- > b bbar',
-    text: 'Two W bosons meet by exchanging a top quark, the heaviest particle known. A b quark and its antiquark fly out with 400 GeV each.',
+    text: 'Two W bosons meet by exchanging a top quark, the heaviest fundamental particle known. A b quark and its antiquark fly out with 400 GeV each.',
     legs: [...beams('W', [F1, F2]), ...swap('t', 'b', 'bbar')],
   },
   'aa>pipi': {
@@ -131,7 +131,7 @@ export const PROCESSES = {
   // Those below come in a physics run (run.js).
   'WW>Z>qq': {
     name: 'A Z Boson to Two Jets', formula: 'W+ W- > Z > q qbar',
-    text: 'Two W bosons fuse into a Z boson. It decays to a quark and an antiquark, as seven in ten of them do. Each becomes a jet.',
+    text: 'Two W bosons fuse into a Z boson. It decays to a quark and an antiquark, as seven in ten of them do. Each becomes a jet, a narrow spray of particles.',
     legs: [...beams('W'), ['Z', HUB, D, FUSED, 2.65], ...pair('q', 'qbar')],
   },
   'WW>H>bb': {
@@ -158,7 +158,7 @@ export const PROCESSES = {
   },
   'WW>tt': {
     name: 'A Top Quark and Its Antiquark', formula: 'W+ W- > t tbar > b W+ bbar W-',
-    text: 'Two W bosons exchange a b quark and make a pair of top quarks. A top quark lives too short a time to form a jet. It decays to a b quark and a W boson.',
+    text: 'Two W bosons exchange a b quark and make a pair of top quarks. A top quark decays before it can bind to other quarks. It becomes a b quark and a W boson.',
     legs: [...beams('W', [F1, F2]), ['b', F1, F2, FUSED, FUSED + 0.35], ['tbar', F1, T1, FUSED + 0.1, 2.9], ['t', F2, T2, FUSED + 0.1, 2.9],
       ['bbar', T1, [0.6, 1.75, -1.75], 2.9, 4, { out: 1 }], ['W-', T1, [-0.4, 1.95, -0.75], 2.9, 4, { out: 1 }], ['b', T2, [-0.6, 1.75, 1.75], 2.9, 4, { out: 1 }], ['W+', T2, [0.4, 1.95, 0.75], 2.9, 4, { out: 1 }]],
   },
@@ -611,7 +611,7 @@ export class Quanta extends Group {
     let i = 0;
     for (const l of legs) {
       const heavy = l.kind === 1 && l.id !== 'a';
-      const flow = l.kind || l.ball ? 0 : ANTI.has(l.id) ? -1 : 1;
+      const flow = l.kind || l.ball || l.id === 'X0' ? 0 : ANTI.has(l.id) ? -1 : 1;
       aFrom.setXYZ(i, ...l.from); aTo.setXYZ(i, ...l.to);
       aTint.setXYZ(i, ...TINT[PARTICLES[l.id][3]]);
       aLook.setXYZW(i, l.kind, flow, [0.0165, heavy ? 0.017 : 0.013, 0.012, 0.024][l.kind], l.ball ? -0.105 : [0.046, 0.030, 0.030, 0.062][l.kind]);

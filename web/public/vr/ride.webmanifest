@@ -1,0 +1,16 @@
+{
+  "name": "MAIA Detector Concept, Ride",
+  "short_name": "MAIA Ride",
+  "id": "./?kiosk=ride",
+  "start_url": "./?kiosk=ride",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#0a0a0b",
+  "theme_color": "#0a0a0b",
+  "icons": [
+    { "src": "app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "app-mask-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "app-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -7,12 +7,14 @@ const SCALE = [1.0, 0.85]; // of the size the headset recommends
 const ENOUGH = 70; // frames a second
 // Light 2, with a picture 1.3 times as wide, costs twice as much as the first step and
 // is hardly told from it.
-const STEPS = [ // foveation, light
-  [0.65, 1.8],
-  [1, 1.8],
-  [1, 1], // the light of the flat page
-  [1, 0], // no shafts, hard shadows
+const STEPS = [ // foveation, light, share of the background's specks
+  [0.65, 1.8, 1],
+  [1, 1.8, 0.8],
+  [1, 1, 0.6], // the light of the flat page
+  [1, 0, 0.4], // no shafts, hard shadows
 ];
+const WELL = [60, 1800]; // s without a bad one until it tries a step more again: at first, and at most
+const SOON = 10; // s in which that turns out to have been too much
 
 export class FrameStats {
   size = 0; // of the picture, in SCALE
@@ -31,14 +33,18 @@ export class FrameStats {
     this.fps = 0;
     this.window = { t: 0, n: 0, slow: 0, busy: false };
     this.strikes = 0;
+    this.well = 0; // good seconds in a row
+    this.wait = WELL[0];
+    this.tried = Infinity; // s since the last step up
     this.known = !!session.frameRate;
     this.rate = session.frameRate || 72;
   }
 
   set(renderer) {
-    const [foveation, fine] = STEPS[this.step];
+    const [foveation, fine, share] = STEPS[this.step];
     renderer?.xr.setFoveation(foveation);
     light.uFine.value = fine;
+    this.share = share;
   }
 
   setRate(session, target) {
@@ -67,14 +73,26 @@ export class FrameStats {
     // A display that itself runs at 60 is not slow at 60.
     const bad = w.slow > w.n * 0.1 || (this.known && fps < Math.min(ENOUGH, this.rate - 2));
     // Two bad seconds in a row, not one: a system pop-up is not a trend.
-    if (!w.busy) this.strikes = bad ? this.strikes + 1 : 0;
+    if (!w.busy) { this.strikes = bad ? this.strikes + 1 : 0; this.well = bad ? 0 : this.well + 1; }
+    this.tried++;
     w.t = 0; w.n = 0; w.slow = 0; w.busy = false;
-    if (this.strikes >= 2) { this.strikes = 0; this.shed(renderer); }
+    if (this.strikes >= 2) { this.strikes = 0; this.shed(renderer); } else if (this.step && this.well >= this.wait) this.more(renderer);
     return true;
+  }
+
+  /** It has kept up for a while. What slowed it down may be over: at a stand one session lasts all day. */
+  more(renderer) {
+    this.step--;
+    this.from = Math.min(this.from, this.step);
+    this.well = this.tried = 0;
+    this.set(renderer);
   }
 
   /** A little less. */
   shed(renderer) {
+    this.wait = this.tried < SOON ? Math.min(2 * this.wait, WELL[1]) : this.wait;
+    this.well = 0;
+    this.tried = Infinity;
     this.step = Math.min(STEPS.length - 1, this.step + 1);
     this.set(renderer);
     if (this.step < 2) return; // foveation was enough

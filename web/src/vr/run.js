@@ -28,16 +28,18 @@ const Haa = (e) => { const [a, b] = facing(0.8, 40); e.add('g', any(60, 78), a);
 // Each has the whole energy of its beam and hardly bends.
 const mumu = (e) => { const eta = any(0.7, 1.5); const a = any(0, 360); e.addCharged('mu', 5000, dir(eta, a), -1); e.addCharged('mu', 5000, dir(-eta, a + 180), 1); };
 const WW = (e) => { const a = any(0, 360); e.addCharged('mu', any(45, 90), dir(any(-0.9, 0.9), a), -1); e.boson(any(120, 190), any(-0.6, 0.6), a + 190, 62); e.soft(2); };
-const WWZ = (e) => { const a = any(0, 360); e.addCharged('mu', any(60, 110), dir(any(-0.8, 0.8), a), -1); e.boson(any(130, 190), any(-0.6, 0.6), a + 110, 50); e.boson(any(140, 200), any(-0.6, 0.6), a + 240, 48); };
-const tt = (e) => { const a = any(0, 360); e.jet(any(70, 110), dir(any(-0.7, 0.7), a)); e.addCharged('mu', any(40, 80), dir(any(-0.7, 0.7), a + 55), -1); e.jet(any(70, 110), dir(any(-0.7, 0.7), a + 165)); e.boson(any(120, 170), any(-0.5, 0.5), a + 245, 56); };
-const HH = (e) => { const a = any(0, 360); e.boson(any(130, 190), any(-0.6, 0.6), a, 75); e.boson(any(130, 190), any(-0.6, 0.6), a + 180, 75); };
+const WWZ = (e) => { const a = any(0, 360); e.addCharged('mu', any(60, 110), dir(any(-0.8, 0.8), a), -1); e.boson(any(130, 190), any(-0.6, 0.6), a + 110, 64); e.boson(any(140, 200), any(-0.6, 0.6), a + 240, 70); };
+const tt = (e) => { const a = any(0, 360); e.jet(any(70, 110), dir(any(-0.7, 0.7), a)); e.addCharged('mu', any(40, 80), dir(any(-0.7, 0.7), a + 55), -1); e.jet(any(70, 110), dir(any(-0.7, 0.7), a + 165)); e.boson(any(120, 170), any(-0.5, 0.5), a + 245, 72); };
+const HH = (e) => { const a = any(0, 360); e.boson(any(130, 190), any(-0.6, 0.6), a, 115); e.boson(any(130, 190), any(-0.6, 0.6), a + 180, 115); };
 /** Two that leave back to back and are lost `from` to `to` mm from the collision. */
 const lost = (from, to) => (e) => { const eta = any(-0.6, 0.6); const a = any(0, 360); e.partner(dir(eta, a), -1, any(from, to), any(0.17, 0.24)); e.partner(dir(-eta, a + 180), 1, any(from, to), any(0.17, 0.24)); };
 
-/** name, symbol, cross section in fb, and what is drawn for it: [process in quanta.js, how, how many]. */
+/** name, symbol, cross section in fb, and what is drawn for it: [process in quanta.js, how, how many, and
+ *  which share of these decays is that one, if there are several]. Hadrons stand for 70 % of Z bosons and
+ *  each kind of lepton for 3.4 %; b quarks for 58 % of Higgs bosons and photons for 0.23 %. */
 export const SEEN = [
-  ['Z Boson', 'Z', 3900, [['WW>Z>qq', Zqq, 4], ['WW>Z>mumu', Zmumu, 1]]],
-  ['Higgs Boson', 'H', 865, [['WW>H>bb', Hbb, 2], ['WW>H>aa', Haa, 1]]],
+  ['Z Boson', 'Z', 3900, [['WW>Z>qq', Zqq, 4, 0.95], ['WW>Z>mumu', Zmumu, 1, 0.05]]],
+  ['Higgs Boson', 'H', 865, [['WW>H>bb', Hbb, 2, 0.996], ['WW>H>aa', Haa, 1, 0.004]]],
   ['Two Muons', 'mu mu', 436, [['mumu>mumu', mumu, 2]]],
   ['Two W Bosons', 'W W', 429, [['WW>WW>munuqq', WW, 2]]],
   ['Two W and a Z', 'W W Z', 34, [['WW>WWZ', WWZ, 1]]],
@@ -47,8 +49,8 @@ export const SEEN = [
   ['Higgsino-Like WIMP', 'H~', 1.19, [['mumu>higgsino', lost(18, 45), 1]]],
 ].map(([name, symbol, fb, made]) => ({ name, symbol, fb, made, every: 1 / (fb * LUMINOSITY) }));
 for (const s of SEEN.slice(7)) Object.assign(s, { hypothetical: true, note: 'It is dashed, as the detector does not see it.' });
-/** How often a process comes, in words. */
-export const often = ({ every, hypothetical }) => (hypothetical ? `If it exists, there is one every ${spell(every)}.` : `One every ${spell(every)}.`);
+/** How often a process comes, in words. However it decays: the rate is that of all of them. */
+export const often = ({ name, every, hypothetical }, title) => (hypothetical ? `If it exists, there is one every ${spell(every)}.` : title === name ? `One every ${spell(every)}.` : `${name}: one every ${spell(every)}.`);
 
 /** 1.3 s, 12 s, 5 min, 1 h 10 min. */
 export function spell(s) {
@@ -182,6 +184,17 @@ export class Run {
     this.tick();
   }
 
+  /** Make the events one by one while there is nothing else to do, so that the first seconds of a run do not stutter. */
+  prepare() {
+    const later = window.requestIdleCallback ?? ((f) => setTimeout(() => f({ timeRemaining: () => 50 }), 300));
+    const next = (idle) => {
+      if (!this.todo.length) return;
+      if (idle.timeRemaining() > 8 && !this.on && !this.app.renderer.xr.isPresenting && !this.app.opening) this.make();
+      setTimeout(() => later(next), 200);
+    };
+    setTimeout(() => later(next), 4000);
+  }
+
   make(at = 0) {
     const [[kind, process, draw]] = this.todo.splice(at, 1);
     seedWith(Math.floor(Math.random() * 2 ** 31));
@@ -196,9 +209,15 @@ export class Run {
   /** A collision of this kind, now. */
   show(kind, asked = false) {
     while (!this.pool.some(([k]) => k === kind)) this.make(Math.max(0, this.todo.findIndex(([k]) => k === kind)));
-    const all = this.pool.filter(([k]) => k === kind).map(([, v]) => v);
+    // By chance, as often as it decays that way. One that was asked for may be any of them.
+    const { made } = SEEN[kind];
+    let dice = Math.random();
+    const way = !asked && made.length > 1 ? made.find(([, , , share]) => (dice -= share) < 0)?.[0] : null;
+    const these = this.pool.filter(([k, v]) => k === kind && (!way || v.event.process === way)).map(([, v]) => v);
+    const all = these.length ? these : this.pool.filter(([k]) => k === kind).map(([, v]) => v);
     const free = all.filter((v) => !this.seen.some((e) => e.view === v));
-    this.put(kind, free[Math.floor(Math.random() * free.length)] ?? all[0], asked);
+    const from = free.length ? free : all;
+    this.put(kind, from[Math.floor(Math.random() * from.length)], asked);
   }
 
   put(kind, view, asked = false) {
@@ -224,7 +243,7 @@ export class Run {
   /** Any one, or back to the one before. That stops the run, to look at it. */
   go(d) {
     this.play(false);
-    if (d > 0) { this.show(Math.floor(Math.random() * SEEN.length)); return; }
+    if (d > 0) { this.show(Math.floor(Math.random() * SEEN.length), true); return; }
     if (this.past.length < 2) return;
     this.past.pop();
     this.put(...this.past.pop());
@@ -248,7 +267,7 @@ export class Run {
     const process = this.view && PROCESSES[this.view.event.process];
     $('r-head').textContent = process ? process.name : 'The Beams Collide';
     $('r-formula').innerHTML = process ? formula(process.formula) : '';
-    $('r-note').textContent = seen ? `${often(seen)} ${seen.note ?? ''}` : 'Most crossings leave nothing but background.';
+    $('r-note').textContent = seen ? `${often(seen, process.name)} ${seen.note ?? ''}` : 'Most crossings leave nothing but background.';
     this.said = null;
     this.tick();
   }

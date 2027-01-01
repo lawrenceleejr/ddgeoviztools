@@ -90,7 +90,14 @@ class App {
 
   async init() {
     const canvas = $('gl');
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    try {
+      this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+      if (!this.renderer.extensions.has('EXT_color_buffer_float') && !this.renderer.extensions.has('EXT_color_buffer_half_float')) throw new Error('no float targets');
+    } catch (e) {
+      console.error(e);
+      this.fail('This browser cannot draw in 3D. Turn on hardware acceleration in its settings, or try another browser.');
+      return;
+    }
     this.renderer.info.autoReset = false; // one frame is several passes
     this.renderer.xr.enabled = true;
     this.renderer.xr.setReferenceSpaceType('local-floor');
@@ -99,6 +106,16 @@ class App {
       this.renderer.setAnimationLoop(null);
       this.renderer.xr.getSession()?.end().catch(() => {});
       this.fail('The graphics driver reset. Reload the page to continue.');
+      // Nobody may be there to do that. Once a minute at most, or it could go on for ever.
+      const again = () => {
+        if (document.hidden) { document.addEventListener('visibilitychange', again, { once: true }); return; }
+        try {
+          if (Date.now() - Number(sessionStorage.getItem('reset') ?? 0) < 60000) return;
+          sessionStorage.setItem('reset', Date.now());
+        } catch { return; }
+        location.reload();
+      };
+      setTimeout(again, 3000);
     });
 
     this.scene = new Scene();
@@ -112,12 +129,10 @@ class App {
     this.world.matrixAutoUpdate = false;
     this.scene.add(this.rig, this.world);
 
-    const [model] = await Promise.all([
-      loadDetector(BASE, (f) => { $('status').textContent = `Loading ${Math.round(f * 100)} %`; }),
-      document.fonts.load('500 21px Inter'),
-      document.fonts.load('400 19px "IBM Plex Mono"'),
-      document.fonts.load('400 64px "STIX Two Math"', '𝜇'),
-    ]);
+    // Some block fonts from the web. Then it is another typeface, and not no detector.
+    const fonts = Promise.allSettled([['500 21px Inter'], ['400 19px "IBM Plex Mono"'], ['400 64px "STIX Two Math"', '𝜇']].map((f) => document.fonts.load(...f)));
+    const model = await loadDetector(BASE, (f) => { $('status').textContent = `Loading ${Math.round(f * 100)} %`; });
+    await Promise.race([fonts, new Promise((ok) => setTimeout(ok, 4000))]);
     // The collaboration's mark, for the panel. Nothing depends on it.
     const logo = document.querySelector('.title img');
     this.logo = await logo.decode().then(() => logo, () => null);
@@ -178,7 +193,16 @@ class App {
     this.orbit.maxDistance = 40;
     this.orbit.maxPolarAngle = 1.62;
     // Pinching moves the camera, never the page. iOS ignores the viewport tag.
-    for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+    // Safari on a Mac says with the same events that two fingers pinch on the trackpad.
+    let pinch = 1;
+    for (const type of ['gesturestart', 'gesturechange']) {
+      document.addEventListener(type, (e) => {
+        e.preventDefault();
+        if (navigator.maxTouchPoints || !(e.scale > 0)) return;
+        if (type === 'gesturechange' && e.target === canvas) { this.hold(); this.zoom(Math.log(e.scale / pinch)); }
+        pinch = e.scale;
+      }, { passive: false });
+    }
     // The camera drifts until someone takes hold of it.
     this.orbit.autoRotate = !calm.matches;
     this.orbit.autoRotateSpeed = 0.25;
@@ -230,9 +254,10 @@ class App {
     this.renderer.setAnimationLoop((t, frame) => this.frame(t, frame));
     $('status').textContent = '';
     document.body.dataset.ready = 'true';
+    if (!embedded) this.run.prepare();
     countVisit();
     this.music.greet();
-    if (query.has('kiosk') && !embedded) this.kiosk = new Kiosk(this, { ...Object.fromEntries(query.get('kiosk').split(',').map((k) => [k, true])), eyes: SAFARI, count: () => countVisitor(BASE) });
+    if (query.has('kiosk') && !embedded) { this.kiosk = new Kiosk(this, { ...Object.fromEntries(query.get('kiosk').split(',').map((k) => [k, true])), eyes: SAFARI, count: () => countVisitor(BASE) }); this.resize(); }
     else if (query.has('tour') && !embedded) this.tour.start(); else this.open();
   }
 
@@ -263,6 +288,7 @@ class App {
       b.append(document.createElement('i'));
       return b;
     }));
+    document.addEventListener('visibilitychange', () => this.stayOn());
     addEventListener('keydown', (e) => {
       if (this.tour.on && !this.renderer.xr.isPresenting) {
         if (e.key === 'Escape' && !document.fullscreenElement) this.tour.end();
@@ -274,9 +300,15 @@ class App {
       }
       if (e.key === 'Escape' && this.inside.on && !this.options.isOpen && !document.fullscreenElement) this.inside.leave();
       if (e.target.matches?.('input[type=range], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === 'ArrowRight') this.stepEvent(1);
-      if (e.key === 'ArrowLeft') this.stepEvent(-1);
+      const way = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key]; // the pages are what a presenter's remote sends
+      if (way && !(this.options.isOpen && e.key.startsWith('Page'))) { if (e.key.startsWith('Page')) e.preventDefault(); this.stepEvent(way); }
     });
+    await this.modes();
+    navigator.xr?.addEventListener?.('devicechange', () => { if (!this.renderer.xr.isPresenting) this.modes(); }); // one was plugged in, or switched on
+    this.embed();
+  }
+
+  async modes() {
     // Both signs are always there: one that cannot be used is grey and struck out, and says what it needs.
     let headset = false;
     for (const [id, mode, needs] of [
@@ -284,11 +316,11 @@ class App {
       ['ar', 'immersive-ar', 'For AR, open this page in a headset that can show your room.'],
     ]) {
       const b = $(id);
-      const ok = !!await navigator.xr?.isSessionSupported(mode).catch(() => false);
+      const ok = !(id === 'vr' && await handheld()) && !!await navigator.xr?.isSessionSupported(mode).catch(() => false);
       const name = `${id.toUpperCase()} mode${ok ? '' : ' (unavailable)'}`;
       headset ||= ok;
       b.classList.toggle('off', !ok);
-      if (!ok) b.querySelector('g').setAttribute('mask', 'url(#cut-out)');
+      if (ok) b.querySelector('g').removeAttribute('mask'); else b.querySelector('g').setAttribute('mask', 'url(#cut-out)');
       b.setAttribute('aria-label', name);
       b.hidden = false;
       b.onclick = () => (ok ? this.start(mode) : this.need(needs));
@@ -299,13 +331,13 @@ class App {
       b.onfocus = () => label(b.matches(':focus-visible'));
       b.onblur = () => label(false);
     }
-    if (headset) { // its own shaders, too
+    if (headset && !this.gear) { // its own shaders, too
       this.shadow.prepare(this.renderer);
       this.bake.prepare(this.renderer);
       for (const { view } of this.events) this.renderer.compile(view, this.camera, this.scene);
-      if (!embedded) this.gear = this.input.prepare();
+      this.gear = embedded ? Promise.resolve() : this.input.prepare();
     }
-    this.embed();
+    if (this.kiosk) this.kiosk.tell();
   }
 
   /** What is missing, for a few seconds. */
@@ -355,8 +387,21 @@ class App {
   calm = calm;
   aperture = 1;
 
+  /** The screen stays on, where the browser can do that, while something goes on by itself. */
+  async stayOn() {
+    const on = !document.hidden && !!(this.kiosk || (this.tour?.on && this.tour.playing) || (this.run?.on && this.run.playing));
+    if (on === !!this.lock) return;
+    if (!on) { const { lock } = this; this.lock = null; lock.release?.().catch(() => {}); return; }
+    this.lock = {}; // it is asked for
+    const lock = await navigator.wakeLock?.request('screen').catch(() => null);
+    if (!this.lock) { lock?.release().catch(() => {}); return; }
+    this.lock = lock ?? null;
+    lock?.addEventListener('release', () => { if (this.lock === lock) this.lock = null; });
+  }
+
   changed() {
     this.awake = AWAKE;
+    this.stayOn();
     this.panel.draw();
     this.options?.sync();
     this.tellTour();
@@ -957,6 +1002,7 @@ class App {
   }
 
   fail(message) {
+    $('status').textContent = '';
     $('error').textContent = message;
     document.body.dataset.error = 'true';
   }
@@ -978,6 +1024,8 @@ class App {
     if (this.renderer.xr.isPresenting) return;
     this.awake = AWAKE;
     this.fitName();
+    // On a large screen at a stand people read from a few steps away.
+    if (this.kiosk) document.body.style.setProperty('--big', Math.max(1, Math.min(innerWidth / 1600, innerHeight / 900)).toFixed(3));
     document.body.style.setProperty('--foot', `${document.querySelector('footer').offsetHeight}px`); // the tour's words stand on it
     // A new size means new memory for all that is drawn, which takes a moment.
     const fine = Math.min(devicePixelRatio, 2);
@@ -1101,6 +1149,7 @@ class App {
     this.glide = null;
     this.orbit.enabled = true;
     this.resize();
+    this.sizeLens();
     $('session').textContent = this.stats.summary();
   }
 
@@ -1132,9 +1181,11 @@ class App {
         }
         if (session.visibilityState === 'visible') this.tour.step(dt);
         this.inside.immerse.step(dt);
+        this.bib.share = this.stats.share;
+        if (this.panel.visible) this.panel.fresh();
         if (session.visibilityState === 'visible') this.input.update(dt, frame, space, session);
       }
-      if (this.stats.tick(time, session, this.renderer, this.bake.busy && !this.inside.on) && this.panel.visible) this.panel.setFps(this.stats.fps);
+      if (this.stats.tick(time, session, this.renderer, (this.bake.busy && !this.inside.on) || (this.run.on && this.run.todo.length > 0)) && this.panel.visible) this.panel.setFps(this.stats.fps);
     } else if (this.orbit.enabled) {
       this.tour.step(dt);
       if (this.opening) this.stepOpening(dt);
@@ -1351,13 +1402,13 @@ class App {
   get usualCut() { return this.roomy ? PLACES.room.cut : 90; }
 
   /** Stand the user at `stand`, facing `look`, whichever way they had turned. */
-  standAt({ stand, look }) {
+  standAt({ stand, look, up }) {
     const want = Math.atan2(stand[0] - look[0], stand[2] - look[2]);
     this.rig.rotation.y = want - this.headYaw();
     this.rig.position.set(0, 0, 0);
     this.rig.updateMatrixWorld();
     const p = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    this.rig.position.set(stand[0] - p.x, 0, stand[2] - p.z);
+    this.rig.position.set(stand[0] - p.x, up ? up - p.y : 0, stand[2] - p.z);
     this.rig.updateMatrixWorld();
   }
 
@@ -1381,7 +1432,7 @@ class App {
   }
 
   rise(v, dt) {
-    this.rig.position.y += v * RISE * dt;
+    this.rig.position.y = Math.min(6, Math.max(-5, this.rig.position.y + v * RISE * dt));
     this.rig.updateMatrixWorld();
   }
 
@@ -1627,14 +1678,24 @@ class App {
 
   cutTo(deg) {
     this.cut = deg;
+    const was = this.detector.uniforms.uCut.value.y;
     this.detector.setCut(deg);
-    this.shadow.stale = true;
+    if (this.detector.uniforms.uCut.value.y !== was) this.shadow.stale = true; // it opens in steps of a sector
     this.labels.setCut(deg);
     this.nameParts();
     $('cut').value = deg;
     fill($('cut'));
     $('cutval').textContent = `${Math.round(deg)}°`;
   }
+}
+
+/** A phone or tablet with Android offers VR for a cardboard box with lenses, which this page does not. */
+async function handheld() {
+  const agent = navigator.userAgent;
+  if (!/Android/.test(agent) || /Quest|OculusBrowser|Pico|Wolvic/i.test(agent)) return false;
+  const about = navigator.userAgentData;
+  const { formFactors: is = [] } = await about?.getHighEntropyValues?.(['formFactors']).catch(() => ({})) ?? {};
+  return is.length ? !is.includes('XR') : about?.mobile || /Mobile/.test(agent);
 }
 
 const app = new App();

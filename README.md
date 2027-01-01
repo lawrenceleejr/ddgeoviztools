@@ -613,7 +613,9 @@ Then they come back to a physics run. Captions explain it
 in simple words, and come along when the visitor looks around. During the ride controllers do nothing and there is
 no menu. After it they can look around, and explore with the controllers if they pick them up. It
 starts again for the next person, or when nobody has pressed anything for 90 seconds.
-`?kiosk=ride,quiet` is the ride without sound. The words are in `web/src/vr/ride.json`. Each
+Anyone who sets it up: seat people on a swivel chair, set the boundary of the headset around it, and wipe
+the headset between visitors. Meta gives ten as the youngest age for its headsets. With *Add to Home Screen* on a
+tablet, a kiosk address opens as the kiosk and fills the screen. `?kiosk=ride,quiet` is the ride without sound. The words are in `web/src/vr/ride.json`. Each
 caption stays for as long as a child needs to read it, and the ride takes its timing from that.
 
 On Apple Vision Pro, look at a button and pinch to press it; hold a pinch to move the detector, and pinch

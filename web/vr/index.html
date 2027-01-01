@@ -17,7 +17,22 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/vr/app-192.png" />
     <link rel="stylesheet" href="/fonts/fonts.css" />
     <link rel="stylesheet" href="/src/vr/style.css" />
-    <script>if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');</script>
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search), k = q.get('kiosk');
+        if (q.has('embed')) document.documentElement.classList.add('embed');
+        // On a home screen a kiosk opens as the kiosk.
+        else if (k !== null) { var m = document.querySelector('link[rel=manifest]'); m.href = m.href.replace('manifest.', /ride/.test(k) ? 'ride.' : 'kiosk.'); }
+        // A script that does not arrive, or that an old browser cannot read.
+        addEventListener('error', function (e) {
+          var b = document.body;
+          if (!b || b.dataset.ready || window.app || !(e.target.tagName === 'SCRIPT' && /assets/.test(e.target.src) || e.error instanceof SyntaxError)) return;
+          b.dataset.error = 'true';
+          document.getElementById('status').textContent = '';
+          document.getElementById('error').textContent = 'The page could not start. Reload it, or open it in a current browser.';
+        }, true);
+      })();
+    </script>
   </head>
   <body>
     <canvas id="gl" aria-label="The MAIA detector with a collision event; drag to orbit, pinch to zoom, tap to focus"></canvas>
@@ -103,6 +118,8 @@
           <button id="replay">Replay</button>
           <label class="file">Open event files (.json)<input id="file" type="file" accept=".json,application/json" multiple /></label>
         </p>
+        <p class="dim colors">Tracks are <i class="plus">positive</i>, <i class="minus">negative</i> or <i class="none">neutral</i>. The blocks are energy in the calorimeters.</p>
+        <p class="dim">The ten events are drawings of what such collisions could look like. They are not simulated.</p>
         <p class="dim about">Each JSON file holds one event: its tracks, calorimeter hits and particles, in mm and GeV. An EDM4hep ROOT file, simulated or reconstructed, has to be <a href="https://github.com/lawrenceleejr/ddgeoviztools#event-files" target="_blank" rel="noopener">converted to JSON</a> first. <a href="./events/event_0000.json" download="MAIA example event.json">Download an example</a>.</p>
       </section>
       <section><h3>Cutaway</h3><p class="row" id="cuts"></p></section>

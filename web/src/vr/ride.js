@@ -16,6 +16,7 @@ const DARK = 1.5; // s before it starts
 const FADE = 0.8; // s to go dark, and again to see
 const [GLANCE, WORD] = [0.8, 0.36]; // s to find a caption, and for each word of it: the pace of a child
 const CUT = 90; // degrees
+const SITS = 1; // s that the headset is upright and still before it begins; ten times that is enough in any case
 const OPENING = 0.35; // s: the pieces go one by one, so fast that it is one movement
 
 const SILICON = ['beampipe', 'vertex', 'inner', 'outer'];
@@ -29,7 +30,7 @@ const DEEP = 24; // times larger everything is at the end of it: 5.6 m from the 
 
 // Where the eyes are, m, and where they look; then line by line: `rest` s of quiet after it, `to`
 // where they get to, `lit` the parts it is about, `event` the collision at its end, `wait` s
-// after it is read, `point` at the middle until then, `zoom` into it after the line.
+// after it is read, `point` at the middle until then, `zoom` into it after the line, `shows` one of this kind (run.js).
 const SCENES = [
   {
     at: [9.8, 3.3, 6.4], look: [0, 0, 0], cut: 0, fade: 0.5,
@@ -48,7 +49,7 @@ const SCENES = [
   },
   {
     at: [5.0, 3.1, 3.25], look: [0, 0, 0], run: true, cut: CUT,
-    lines: [['many', { rest: 1.2 }], ['search', { rest: 1 }], ['muon', { rest: 1 }], ['pairs', { rest: 1 }], ['plan', { rest: 1.2 }], ['yours', { rest: 0.6 }]],
+    lines: [['many', { rest: 1.2 }], ['search', { rest: 1, shows: 1 }], ['muon', { rest: 1 }], ['pairs', { rest: 1, shows: 6 }], ['plan', { rest: 1.2 }], ['yours', { rest: 0.6 }]],
   },
 ];
 
@@ -117,8 +118,10 @@ export class Ride {
     this.end();
     this.on = true;
     this.over = this.lost = false;
+    this.calmed = this.waited = 0;
     this.t = 0;
     this.scene = this.line = this.part = null;
+    this.was = this.blink = this.astray = null;
     this.lit = app.groups.map(() => 1);
     app.input.reset();
     app.showLabels = app.showEvent = false;
@@ -132,14 +135,21 @@ export class Ride {
     const { app } = this;
     this.dark = dark ? 1 : 0;
     this.veil(this.dark);
+    this.car.visible = false;
     if (!this.on) return;
     this.on = false;
     this.leave();
-    this.car.visible = false;
     this.shine(() => 1, 1);
   }
 
   /** What comes after the ride. */
+  /** The platform is still there after the ride, without words. */
+  stay() {
+    const { car, app } = this;
+    car.settle(app.head, app.headYaw(), false);
+    car.sign.visible = false;
+  }
+
   appear(dt) {
     if (!this.dark) return;
     this.dark = Math.max(0, this.dark - dt / FADE);
@@ -156,12 +166,14 @@ export class Ride {
   step(dt) {
     if (!this.on || this.over) return;
     const { app } = this;
+    if (!this.worn(dt)) { this.veil(1); return; }
     const t = (this.t += dt);
     const scene = PLAN.find((s) => t >= s.from && t < s.until);
     if (!scene) { this.over = t >= TAKES; this.veil(1); return; }
     if (scene !== this.scene) { this.leave(); this.enter(scene); }
     if (this.lost) this.settle();
     this.lost = false;
+    this.again(dt, t);
     app.togglePanel(false);
     const line = scene.lines.findLast((l) => t >= l.t);
     if (line !== this.line) this.say(line);
@@ -173,11 +185,12 @@ export class Ride {
     this.arrow.step(dt, app, line.point && t >= line.parts.at(-1).from && t < line.read - 0.4);
     this.car.follow(app.headYaw(), dt);
     if (this.due && t >= this.due) this.opening();
+    if (this.shows && t >= this.shows.at) { app.run.show(this.shows.kind, true); this.shows = null; }
     // The parts that a line is about are bright, and the others are not.
     const { lit } = scene.lines.findLast((l) => t >= l.t && l.lit !== undefined) ?? {};
     this.shine((id) => (!lit ? 1 : lit.includes(id) ? 1.6 : 0.16), 1 - Math.exp(-dt * 4));
     if (scene.clock) this.pace(scene.clock, dt);
-    this.veil(Math.max(1 - smooth((t - scene.from) / FADE), smooth((t - scene.until + scene.fade) / scene.fade)));
+    this.veil(Math.max(this.blink ? 1 : 0, 1 - smooth((t - scene.from) / FADE), smooth((t - scene.until + scene.fade) / scene.fade)));
   }
 
   /** The two beams in the handrail. They go around as long as the line about them lasts, and before a
@@ -224,6 +237,7 @@ export class Ride {
     const { app, scene } = this;
     const [x, , z] = scene.at;
     this.headAt = app.head.clone();
+    this.headYaw = app.headYaw();
     this.front = Math.atan2(x - scene.look[0], z - scene.look[2]) - app.headYaw();
     this.car.settle(app.head, app.headYaw(), scene.inside !== undefined);
     if (app.inside.immerse.on) { app.inside.immerse.place(); this.raise(); }
@@ -248,6 +262,33 @@ export class Ride {
     this.beam = this.arrow.visible = false;
     this.grow(1);
     this.due = 0;
+    this.shows = null;
+  }
+
+  /** Whether the headset sits on a head by now. Before that, in someone's hands, it says nothing about where the eyes will be. */
+  worn(dt) {
+    if (this.t > 0) return true;
+    const { head, headQuat: q } = this.app;
+    this.was ??= { at: head.clone(), turn: q.clone() };
+    const slow = head.distanceTo(this.was.at) < 0.1 * dt && q.angleTo(this.was.turn) < 0.3 * dt;
+    this.was.at.copy(head); this.was.turn.copy(q);
+    this.calmed = slow && 1 - 2 * (q.x ** 2 + q.z ** 2) > 0.8 ? this.calmed + dt : 0;
+    this.waited += dt;
+    return this.calmed > SITS || this.waited > 10 * SITS;
+  }
+
+  /** In the first lines the wearer may still be led to another spot. Then it goes dark for a
+   *  moment, and the platform is under their feet again. */
+  again(dt, t) {
+    const { app, scene, line } = this;
+    if (this.blink) {
+      this.blink += dt;
+      if (this.blink > 0.3) { this.headAt.copy(app.head); this.car.settle(app.head, this.headYaw, false); this.blink = 0; }
+      return;
+    }
+    if (scene !== PLAN[0] || (line && line !== scene.lines[0] && line !== scene.lines[1])) return;
+    this.astray = app.head.distanceTo(this.headAt) > 0.3 ? (this.astray ?? 0) + dt : 0;
+    if (this.astray > 1) { this.astray = 0; this.blink = 1e-3; }
   }
 
   say(line) {
@@ -255,6 +296,7 @@ export class Ride {
     this.line = line;
     if (line.beam !== undefined) this.beam = line.beam;
     if (line.opens) this.due = line.read;
+    if (line.shows) this.shows = { kind: line.shows, at: (line.parts[1] ?? line.parts[0]).from }; // with the words that name it
     if (line.event !== undefined) {
       app.eventIndex = line.event;
       app.showEvent = true;
@@ -493,6 +535,7 @@ class Car extends Group {
     METAL.uniforms.uRail.value = Math.max(0.3, tall - BELOW);
     const a = below ? -0.5 : 0.3;
     this.sign.rotation.y = 0;
+    this.sign.visible = true;
     this.words.position.set(0, tall + FAR * Math.sin(a), -FAR * Math.cos(a));
     this.words.rotation.x = a;
     this.updateMatrixWorld(true);
