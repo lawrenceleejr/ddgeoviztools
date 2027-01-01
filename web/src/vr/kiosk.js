@@ -16,7 +16,6 @@ const LAID = 2; // s that it does not move at all, as no head can
 const RAISED = 0.25; // m that one is then lifted to be put on
 const OFF = 2; // s without a frame: it was taken off
 const DON = 2; // s that it is upright and moves, until it is on a head
-const AGAIN = 20; // s in the dark after a ride, until it starts once more for whoever still sits there
 const PICKED = 0.1; // m that a controller moves when it is picked up
 
 const ASKS = {
@@ -32,6 +31,7 @@ const OWN = '#tour, #run, #inside, footer, #options, .enter'; // pressing these 
 
 export class Kiosk {
   guest = false;
+  loose = false; // after the ride, before the controllers are picked up
   phase = '';
   t = 0; // s in it
   idle = 0; // s since a visitor did something
@@ -103,6 +103,19 @@ export class Kiosk {
     this.count();
   }
 
+  /** The ride is over, and whoever has the headset on has MAIA for themselves. */
+  free() {
+    const { app } = this;
+    app.ride.end(true);
+    this.reset();
+    app.togglePanel(false);
+    this.guest = this.loose = true;
+    this.phase = '';
+    this.idle = 0;
+    this.held.fill(null);
+    this.tell();
+  }
+
   go(phase) {
     const { app } = this;
     this.phase = phase;
@@ -130,6 +143,7 @@ export class Kiosk {
   /** Someone does something. `own`: with the buttons of what is on, which then goes on. */
   touch(own = false) {
     this.idle = 0;
+    if (this.guest) this.loose = false;
     if (this.guest || !this.phase || this.phase === 'ride') return;
     this.take(own);
   }
@@ -154,14 +168,17 @@ export class Kiosk {
     if (xr && (passed > OFF || this.feel(dt))) { this.welcome(); return; }
     if (this.guest) {
       this.idle = app.tour.on && app.tour.playing ? 0 : this.idle + dt;
-      if (this.idle > AWAY || this.still > DOWN) this.show();
+      if (!app.ride || !xr) { if (this.idle > AWAY || this.still > DOWN) this.show(); return; }
+      // After the ride one may just look around. The menu comes with the controllers.
+      app.ride.appear(dt);
+      if (this.loose && this.picked()) { this.loose = false; app.togglePanel(true); }
+      if (this.idle > AWAY && !this.lies) this.show();
       return;
     }
     if (this.phase === 'ride') {
       const { ride } = app;
       ride.step(dt);
-      this.t = ride.over && !this.lies ? this.t + dt : 0;
-      if (this.t > AGAIN) this.show();
+      if (ride.over) this.free();
       return;
     }
     this.t += dt;
