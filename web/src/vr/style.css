@@ -365,6 +365,8 @@ textarea {
 .kiosk a[href]:not(.off) { text-decoration: none; cursor: default; }
 .kiosk .file, .kiosk .modes .off, .kiosk .about, .kiosk section:has(#snippet), .kiosk #save, .kiosk .press { display: none; }
 .kiosk .touring .enter, .kiosk .running .enter { display: flex; }
+/* An upright screen has few of its enlarged pixels beside the sheet, which the widths in the rules above do not tell. */
+@media (max-aspect-ratio: 1/1) { .kiosk .event p { width: auto; min-width: 0; } .kiosk :is(.hits, .whose) { display: none !important; } }
 .kiosk .touring #explore, .kiosk .running #explore { display: none; }
 .kiosk header, .kiosk footer, .kiosk #ride, .kiosk #tour, .kiosk #run, .kiosk #inside, .kiosk #options { zoom: var(--big, 1); }
 #invite { text-wrap: balance; font-size: 17px; color: #d9cfc4; margin-top: 10px; }

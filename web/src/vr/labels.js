@@ -141,6 +141,12 @@ void main() {
     vec4 e = projectionMatrix * viewMatrix * vec4(middle + right * side * wide, 1.0);
     middle -= right * side * max(side * e.x - 0.97 * e.w, 0.0) / projectionMatrix[0][0];
     vAlpha *= 1.0 - smoothstep(1.0, 1.15, side * s.x / s.w);
+    // Spread apart it would run off the top of a small view, so it moves down by as much.
+    if (!close && uAxis < 0.5) {
+      float tall = ${(WHERE.yoke.row - 2.9).toFixed(1)} * scale;
+      vec4 t = projectionMatrix * viewMatrix * vec4(middle + up * tall * apart, 1.0);
+      middle -= up * clamp((t.y - 0.9 * t.w) / projectionMatrix[1][1], 0.0, (apart - 1.0) * tall);
+    }
   }
   // The rows of a column are stacked upright as you see it, so they keep their
   // distance from any side and at any cutaway.

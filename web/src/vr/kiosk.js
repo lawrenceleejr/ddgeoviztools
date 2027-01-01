@@ -59,6 +59,7 @@ export class Kiosk {
     this.eyes = eyes;
     this.quiet = quiet;
     this.volume = app.music.volume;
+    this.keys = app.options.keys;
     this.at = app.head.clone();
     this.turn = app.headQuat.clone();
     this.lay = { at: app.head.clone(), turn: app.headQuat.clone() };
@@ -257,6 +258,8 @@ export class Kiosk {
     const { app } = this;
     app.options.toggle(false);
     app.options.root.querySelector('.scroll').scrollTop = 0;
+    for (const e of app.options.root.querySelectorAll('details')) e.open = false;
+    app.options.keys = this.keys;
     if (!app.lensOn) app.setLens(true);
     if (!app.fine) app.setFine(true);
     if (!app.studio.haze) app.setHaze(true);
