@@ -207,7 +207,7 @@ textarea {
   footer { column-gap: 14px; }
   #source .hits { display: none; }
   .cut input { width: 110px; }
-  #tour { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); width: 44vw; }
+  #tour { bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--foot, 44px) + 4px); width: 44vw; }
   .touring footer { bottom: max(8px, env(safe-area-inset-bottom)); }
   #tour h2 { font-size: 20px; margin: 0 0 4px; }
   #t-text { font-size: 13px; }
@@ -232,11 +232,11 @@ textarea {
   #inside { right: 24px; width: auto; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
-  #inside { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 92px); width: 36vw; }
+  #inside { bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--foot, 44px) + 4px); width: 36vw; }
   #inside h2 { font-size: 19px; margin: 0 0 2px; }
   #i-formula { font-size: 15px; margin-bottom: 2px; line-height: 1.4; }
   #i-text { font-size: 12px; line-height: 1.4; }
-  }
+}
 .embed #inside, .embed #run { display: none; }
 
 /* A physics run: what has just been seen. The histogram is in the options. */
@@ -267,13 +267,16 @@ textarea {
 #r-chart .lines { position: absolute; left: 0; width: 26px; bottom: 51px; }
 #r-chart .tick { position: absolute; right: 0; bottom: -7px; font: 400 10px/14px 'IBM Plex Mono', monospace; color: #a89f96; }
 @media (max-aspect-ratio: 1/1) { #run { right: 24px; width: auto; } #r-note { min-height: 0; } }
-@media (max-width: 700px) and (orientation: portrait) { #run { transition: opacity 0.2s, visibility 0.2s; } body.options #run { opacity: 0; visibility: hidden; } #r-chart .plot { height: 150px; } }
+@media (max-width: 700px) and (orientation: portrait) { #run, #inside { transition: opacity 0.2s, visibility 0.2s; } body.options #run, body.options #inside { opacity: 0; visibility: hidden; } #r-chart .plot { height: 150px; } }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
-  #run { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); width: 40vw; }
+  #run { bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--foot, 44px) + 4px); width: 40vw; }
   #run h2 { font-size: 19px; margin: 0 0 2px; }
   #r-formula { font-size: 15px; line-height: 1.4; }
   #r-note { font-size: 13px; min-height: 0; }
+  #run, #inside { transition: opacity 0.2s, visibility 0.2s; }
+  body.options #run, body.options #inside { opacity: 0; visibility: hidden; } /* beside the sheet there is no room for them */
 }
+@media (max-aspect-ratio: 1/1) and (min-width: 701px) { body.options #run, body.options #inside { right: 408px; } }
 
 /* A small view inside another page. */
 #credit { display: none; }

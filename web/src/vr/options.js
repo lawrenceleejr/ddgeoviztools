@@ -168,10 +168,11 @@ export class Options {
   /** The sheet, the row at the bottom and the detector go together. */
   move(time) {
     this.root.style.setProperty('--move', `${time}s ${CURVE}`);
-    const row = [...document.querySelector('footer').children];
+    const row = [...document.querySelector('footer').children, $('run'), $('inside')];
     const from = row.map((e) => e.getBoundingClientRect());
     this.root.classList.toggle('up', this.isOpen);
     document.body.classList.toggle('options', this.isOpen);
+    this.app.foot();
     this.app.makeRoom(time);
     if (calm.matches) return;
     for (const a of this.gliding) a.cancel();

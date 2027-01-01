@@ -224,6 +224,8 @@ class App {
     this.showCurrent();
     this.resize();
     addEventListener('resize', () => this.resize());
+    // The row at the bottom gets higher when a name or an open sheet leaves it less room.
+    new ResizeObserver(() => { if (!this.renderer.xr.isPresenting && this.foot()) this.makeRoom(); }).observe(document.querySelector('footer'));
 
     // Upload every buffer, texture and shader now: nothing may hitch later.
     for (const e of this.events) e.view.visible = true;
@@ -1026,7 +1028,7 @@ class App {
     this.fitName();
     // On a large screen at a stand people read from a few steps away.
     if (this.kiosk) document.body.style.setProperty('--big', Math.max(1, Math.min(innerWidth / 1600, innerHeight / 900)).toFixed(3));
-    document.body.style.setProperty('--foot', `${document.querySelector('footer').offsetHeight}px`); // the tour's words stand on it
+    this.foot();
     // A new size means new memory for all that is drawn, which takes a moment.
     const fine = Math.min(devicePixelRatio, 2);
     const { width, height } = this.renderer.domElement;
@@ -1043,6 +1045,15 @@ class App {
     // moved the camera, turning the phone leaves it where they put it.
     if ((coarse.matches || embedded) && !this.held && !this.tour.on) this.camera.position.setLength(this.fitting());
     this.camera.updateProjectionMatrix();
+  }
+
+  /** How high the row at the bottom is: the words stand on it. Returns whether that is new. */
+  foot() {
+    const high = `${document.querySelector('footer').offsetHeight}px`;
+    if (high === this.high) return false;
+    this.high = high;
+    document.body.style.setProperty('--foot', high);
+    return true;
   }
 
   /** Keep the detector in the middle of what the words leave free. */

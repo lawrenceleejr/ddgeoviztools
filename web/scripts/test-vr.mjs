@@ -2580,6 +2580,36 @@ const tests = {
     }
   },
 
+  async 'the words stand on the row at the bottom and never lie on it, whatever the screen'() {
+    const page = await open({ headset: false });
+    const bad = [];
+    for (const [width, height] of [[820, 1180], [1024, 768], [1280, 800], [844, 390], [667, 375], [390, 844], [360, 640]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      for (const what of ['run', 'inside']) for (const sheet of [false, true]) {
+        const r = await page.evaluate(async ([what, sheet]) => {
+          app.options.toggle(false);
+          if (what === 'run') { app.run.start(); app.run.show(7, true); app.run.play(false); } else { app.run.end(); app.inside.enter(); app.inside.more(true); }
+          app.options.toggle(sheet);
+          for (const a of document.getAnimations()) a.finish();
+          await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); }); // the row is measured after the layout
+          const seen = (q) => [...document.querySelectorAll(q)].filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => e.getBoundingClientRect()).filter((b) => b.width);
+          const words = seen(`#${what}`);
+          const others = [...seen('footer > *'), ...(sheet ? seen('#options') : [])];
+          const on = words.some((a) => others.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+          const out = { on, there: words.length, off: words.some((b) => b.top < 0) };
+          if (what === 'inside') { app.inside.more(false); app.inside.leave(true); }
+          return out;
+        }, [what, sheet]);
+        // With the sheet open a phone has no room for them.
+        const room = !sheet || (width > 700 && height > 520);
+        if (r.on || r.off || !!r.there !== room) bad.push([width, height, what, sheet, JSON.stringify(r)].join(' '));
+      }
+    }
+    check(!bad.length, bad.join(' | '));
+    clean(page);
+  },
+
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
     const page = await open({ phone: true, query: '?lens' });
     const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far
