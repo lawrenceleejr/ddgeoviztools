@@ -54,6 +54,7 @@ const OPEN = { wait: 0.3, time: 0.55, rest: 0.35 }; // s: closed, being cut open
 const THUMB = 150; // px that one finger moves to come 2.7 times closer
 const AWAKE = 1; // s for which it goes on drawing after anything has happened
 const DOZE = [0.08, 1]; // s from one drawing to the next when only the dust moves, and when nothing does
+const MOST = 6e6; // pixels behind the lens. On a 5K screen all of them would take 1.2 GB, and nobody can tell
 const TIP = 7; // px, how far a fingertip reaches
 const HOME = [13.6, 7.2, 10.2]; // the camera to begin with, m
 const WALK = 2.5; // m/s
@@ -1362,7 +1363,8 @@ class App {
   sizeLens() {
     const { width, height } = this.renderer.domElement;
     const { size, taps, share } = this.pace.now;
-    const at = [Math.round(width * size), Math.round(height * size)];
+    const k = Math.min(size, Math.sqrt(MOST / (width * height)));
+    const at = [Math.round(width * k), Math.round(height * k)];
     if (at.join() !== this.plate.size?.join()) { this.lens.setSize(...at); this.plate.setSize(...at); }
     this.lens.bokeh.uniforms.uTaps.value = taps;
     this.bib.share = share;
@@ -1391,7 +1393,7 @@ class App {
   watch(time) {
     const ms = time - (this.seen ?? time);
     this.seen = time;
-    if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.pace.now : null, this.dozing);
+    if (this.options.isOpen && ms > 0 && ms < 1000) this.options.beat(ms, this.lensOn ? this.plate.size[0] / this.renderer.domElement.width : null, this.dozing);
     const clear = this.lensOn && !this.moving.air ? 1 : 0; // it goes and comes in half a second
     if (this.studio.clear !== clear && ms > 0) this.studio.breathe(clear ? Math.min(1, this.studio.clear + ms / 500) : Math.max(0, this.studio.clear - ms / 500));
     if (!this.lensOn || this.steady || ms <= 0 || ms > 1000 || document.hidden || this.dozing) return;

@@ -2173,9 +2173,18 @@ const tests = {
       // A try that is too much makes it wait longer for the next, not for ever.
       fresh(); go(20, 83); for (let i = 0; i < 9; i++) { go(40, 33.4); go(2, 50); } out.wait = pace.wait;
       fresh();
+      // A large screen has no more pixels behind the lens than there is memory for, whatever the pace.
+      const { renderer, lens, plate } = app;
+      const real = renderer.domElement;
+      const { size } = plate;
+      for (const o of [lens, plate]) o.setSize = (...a) => { plate.size = a; };
+      out.big = [[5120, 2880, 0], [5120, 2880, 6], [3024, 1964, 0], [1280, 800, 0]].map(([width, height, level]) => { renderer.domElement = { width, height }; pace.level = level; app.sizeLens(); return plate.size.join('x'); });
+      renderer.domElement = real; plate.size = size; delete lens.setSize; delete plate.setSize; pace.level = 0;
+      app.sizeLens();
       app.setCut(app.cut); app.draw(false);
       return out;
     });
+    check(r.big.join() === '3266x1837,2150x1210,3024x1964,1280x800', `on large screens: ${r.big}`);
     const all = '1 1 1 false';
     check([...r.even, ...r.once].every((x) => x === all), `something went too soon: ${JSON.stringify(r)}`);
     check(r.late.join() === '1 0 1 true,0.85 0 1 true,0.7 0 1 true', `the order in which things go: ${JSON.stringify(r)}`);
