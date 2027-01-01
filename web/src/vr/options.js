@@ -75,7 +75,7 @@ export class Options {
     check('picture', 'Light and dust in the air', () => app.studio.haze, (on) => app.setHaze(on));
     check('keys', 'Keyboard shortcuts', () => this.keys, (on) => {
       this.keys = on;
-      try { localStorage.setItem(KEYS, on ? '' : 'off'); } catch { /* private window */ }
+      if (!app.kiosk) try { localStorage.setItem(KEYS, on ? '' : 'off'); } catch { /* private window */ }
     });
     const all = (on) => app.choose(app.groups.map(() => on));
     $('all').onclick = () => all(true);

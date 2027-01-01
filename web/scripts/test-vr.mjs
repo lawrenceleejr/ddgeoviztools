@@ -1518,14 +1518,15 @@ const tests = {
     // A visitor changes all sorts of things and walks away.
     const left = await page.evaluate(async () => {
       app.setCut(180); app.toggleGroup(1); app.toggleLattice(false); app.toggleLabels(); app.stepEvent(3); app.music.set({ on: false }); app.options.toggle(true);
+      document.querySelector('#keys input').click(); document.querySelector('#exhibit details').open = true;
       const kept = app.kiosk.guest && app.shown[1] === false;
       app.kiosk.idle = 1e3;
       for (let i = 0; i < 300 && app.kiosk.guest; i++) await new Promise((ok) => { setTimeout(ok, 10); });
       const { tour } = app;
-      const now = { kept, tour: tour.on, guest: app.kiosk.guest, open: app.options.isOpen, shown: app.shown.every(Boolean), lattice: app.showLattice, labels: app.showLabels, event: app.eventIndex, sound: app.music.on, cut: tour.saved.cut };
+      const now = { kept, tour: tour.on, guest: app.kiosk.guest, open: app.options.isOpen, shown: app.shown.every(Boolean), lattice: app.showLattice, labels: app.showLabels, event: app.eventIndex, sound: app.music.on, cut: tour.saved.cut, keys: app.options.keys && document.querySelector('#keys input').checked && localStorage.getItem('maia-keys') !== 'off', unfolded: !!document.querySelector('#options details[open]') };
       return now;
     });
-    check(JSON.stringify(left) === JSON.stringify({ kept: true, tour: true, guest: false, open: false, shown: true, lattice: true, labels: true, event: 0, sound: true, cut: 90 }), JSON.stringify(left));
+    check(JSON.stringify(left) === JSON.stringify({ kept: true, tour: true, guest: false, open: false, shown: true, lattice: true, labels: true, event: 0, sound: true, cut: 90, keys: true, unfolded: false }), JSON.stringify(left));
     // Links do not lead away, but for the one in the options that ends this.
     await page.evaluate(() => document.querySelector('.title a').click());
     await page.waitForTimeout(100);
@@ -1541,7 +1542,7 @@ const tests = {
 
   async 'a kiosk on a large screen has larger words, upright or not'() {
     const page = await open({ headset: false, query: '?nolens&kiosk' });
-    for (const [width, height, least] of [[1920, 1080, 19], [1080, 1920, 22], [3840, 2160, 38], [1280, 800, 16], [844, 390, 13]]) {
+    for (const [width, height, least] of [[1920, 1080, 19], [1080, 1920, 22], [3840, 2160, 38], [2160, 3840, 38], [1280, 800, 16], [844, 390, 13]]) {
       await page.setViewportSize({ width, height });
       await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
       const r = await page.evaluate(() => {
@@ -1552,11 +1553,18 @@ const tests = {
         const out = { size: parseFloat(getComputedStyle(e).fontSize) * (e.currentCSSZoom ?? 1), tour: inside(box('#tour')) && box('#tour').bottom <= box('footer').top };
         app.kiosk.go('run');
         out.run = inside(box('#run')) && box('#run').bottom <= box('footer').top;
+        // Beside the sheet nothing lies under it.
+        app.run.end();
+        app.options.toggle(true);
+        for (const a of document.getAnimations()) a.finish();
+        const sheet = box('#options').left;
+        out.beside = sheet > 0 && sheet < innerWidth ? [...document.querySelectorAll('header h1, footer button, footer .event span, footer .cut *, footer small')].filter((e) => e.getBoundingClientRect().right > sheet && getComputedStyle(e).visibility !== 'hidden').map((e) => e.id || e.tagName).join() : '';
+        app.options.toggle(false);
         app.kiosk.go('ask');
         out.ask = [inside(box('#invite')), box('#invite').bottom < box('footer').top, box('#invite').top > innerHeight / 2].join();
         return out;
       });
-      check(r.size >= least && r.size <= 42 && r.tour && r.run && r.ask === 'true,true,true', `${width} × ${height}: ${JSON.stringify(r)}`);
+      check(r.size >= least && r.size <= 42 && r.tour && r.run && !r.beside && r.ask === 'true,true,true', `${width} × ${height}: ${JSON.stringify(r)}`);
     }
     clean(page);
   },
@@ -1965,8 +1973,11 @@ const tests = {
       const shown = () => app.world.children.filter((v) => v.visible && v.event).length;
       const button = document.getElementById('examples');
       const out = [button.hidden, shown()];
+      app.options.toggle(true);
+      button.focus();
       button.click();
-      out.push(app.events.length, app.eventName, button.hidden, shown());
+      out.push(app.events.length, app.eventName, button.hidden, shown(), document.activeElement.id);
+      app.options.toggle(false);
       const dataTransfer = new DataTransfer();
       dataTransfer.items.add(new File([text], 'dropped.json'));
       app.tour.start();
@@ -1976,7 +1987,7 @@ const tests = {
       for (let i = 0; i < 200 && app.eventName !== 'dropped.json'; i++) await new Promise((ok) => { setTimeout(ok, 10); });
       return [...out, over.defaultPrevented, app.eventName, app.events.length, app.tour.on, shown()].join();
     }, JSON.stringify(messy));
-    check(back === 'false,1,9,example,true,1,true,dropped.json,1,false,1', `back, and dropped: ${back}`);
+    check(back === 'false,1,9,example,true,1,replay,true,dropped.json,1,false,1', `back, and dropped: ${back}`);
     await enter(page);
   },
 
@@ -2367,7 +2378,7 @@ const tests = {
 
   async 'labels can be read on a small phone, and none touches the next'() {
     const page = await open({ headset: false });
-    for (const [width, height] of [[360, 640], [390, 844], [844, 390], [1280, 800]]) {
+    for (const [width, height] of [[360, 640], [390, 844], [844, 390], [1280, 800], [320, 240]]) { // the last as in another page
       await page.setViewportSize({ width, height });
       await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
       const r = await page.evaluate(() => {
@@ -2390,6 +2401,8 @@ const tests = {
         let right = 0;
         for (let y = 0; y < h; y++) for (let x = right; x < w; x++) if (on(x, y)) right = x;
         // How high each name is, from the bottom up, as far to the left as the widest one goes.
+        let top = 0;
+        for (let y = 0; y < h; y++) for (let x = w >> 1; x < w; x++) if (on(x, y)) top = y;
         const wide = Math.round(5.6 * Math.max(11, (0.0135 * h) / 2 / Math.tan((camera.fov * Math.PI) / 360)));
         const lines = [];
         for (let y = 0, was = false; y < h; y++) {
@@ -2399,9 +2412,9 @@ const tests = {
           if (is) lines[lines.length - 1]++;
           was = is;
         }
-        return { lines, right };
+        return { lines, right, above: h - 1 - top };
       });
-      check(r.lines.length === 7 && r.lines.every((n) => n >= 8) && r.right < width - 2, `${width} × ${height}: ${JSON.stringify(r)}`);
+      check(r.lines.length === 7 && r.lines.every((n) => n >= (height < 300 ? 7 : 8)) && r.right < width - 2 && r.above > 4, `${width} × ${height}: ${JSON.stringify(r)}`);
     }
     clean(page);
   },
@@ -2906,6 +2919,18 @@ const tests = {
     await page.mouse.click(400, 150);
     const clicked = await press('ArrowRight');
     check(clicked.event === 1 && Math.abs(clicked.turn) < 0.01 && (await state()).frame === 'none', `after a click: ${JSON.stringify(clicked)}`);
+    // To another window and back, which the browser tells of with the focus still on the same thing.
+    const elsewhere = () => page.evaluate(() => { for (const type of ['blur', 'focus']) document.getElementById('gl').dispatchEvent(new FocusEvent(type)); });
+    await elsewhere();
+    check((await press('ArrowRight')).event === 1 && (await state()).frame === 'none', 'back from another window after a click');
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('Tab');
+    await page.evaluate(() => document.getElementById('gl').focus());
+    await elsewhere();
+    check((await press('ArrowRight')).event === 0 && (await state()).frame === 'solid', 'back from another window with the keyboard');
+    // A click also ends it for someone who had come with Tab.
+    await page.mouse.click(400, 150);
+    check((await press('ArrowRight')).event === 1 && (await state()).frame === 'none', 'a click after Tab');
     clean(page);
   },
 
