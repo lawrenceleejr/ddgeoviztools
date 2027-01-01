@@ -397,6 +397,27 @@ const tests = {
     clean(page);
   },
 
+  async 'the tour, a run or VR started during the dive does not end inside the collision'() {
+    const page = await open({ motion: 'no-preference' });
+    for (const [what, button] of [['tour', 'explore'], ['run', 'physics'], ['vr', 'vr']]) {
+      const dive = await page.evaluate(async (button) => {
+        if (app.opening) app.setCut(90);
+        app.inside.enter();
+        for (let i = 0; i < 400 && !(Number(document.getElementById('veil').style.opacity) > 0); i++) await new Promise((ok) => { setTimeout(ok, 5); });
+        const { on, going } = app.inside;
+        document.getElementById(button).click();
+        return !on && !!going;
+      }, button);
+      check(dive, `${what}: it was not on its way`);
+      if (what === 'vr') await page.waitForFunction(() => app.renderer.xr.isPresenting && !app.pending);
+      await page.waitForTimeout(900);
+      const r = await page.evaluate(() => [app.inside.on, !!app.inside.going, document.getElementById('inside').hidden, Number(document.getElementById('veil').style.opacity), app.orbit.enableZoom, app.stage === app.scene, app.tour.on, app.run.on].join());
+      check(r === `false,false,true,0,true,true,${what === 'tour'},${what === 'run'}`, `${what}: ${r}`);
+      await page.evaluate(() => { app.tour.end(); app.run.end(); app.exit(); });
+    }
+    clean(page);
+  },
+
   async 'on a phone one finger zooms after a tap, as in a maps app'() {
     const page = await open({ phone: true, query: '?lens' });
     const cdp = await page.context().newCDPSession(page);
