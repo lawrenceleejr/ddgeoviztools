@@ -1348,6 +1348,19 @@ const tests = {
     return `${r.gap.toFixed(2)} rad between them`;
   },
 
+  async 'the table-top model is at a good height for whoever stands or sits there'() {
+    const page = await open();
+    await enter(page);
+    const at = await page.evaluate(async () => {
+      const out = [];
+      for (const eyes of [1.75, 1.3, 1.0]) { xrd.position.y = eyes; await t.frames(); app.place('table'); await t.frames(); out.push(t.world().y); }
+      app.place('life'); await t.frames(); out.push(t.world().y);
+      return out;
+    });
+    [1.0, 0.75, 0.62, 0].forEach((y, i) => near(at[i], y, 0.005, ['standing', 'a child', 'low', 'life-size'][i]));
+    clean(page);
+  },
+
   async 'a tap brings back a menu that was left behind, and no other'() {
     const page = await open();
     await enter(page);

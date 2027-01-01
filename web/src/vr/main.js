@@ -71,7 +71,8 @@ const _m = new Matrix4();
 // The detector's opening faces +x.
 const PLACES = {
   life: { scale: 1, world: [0, 0, 0], stand: [9.5, 0, 4], look: [0, 0, 0] },
-  table: { scale: 0.1, world: [0, 1.0, 0], stand: [1.35, 0, 0.5], look: [0, 0, 0] },
+  // Low enough to look into, also for a child or someone sitting, and clear of the floor.
+  table: { scale: 0.1, under: 0.55, between: [0.62, 1.0], stand: [1.35, 0, 0.5], look: [0, 0, 0] },
   // In the user's own room the upper half is off, and they look down on the cut from
   // `under` metres above it, sitting or standing. Near enough to lean over it without
   // a step, which could lead out of the space that the headset has been told is free.
@@ -1478,7 +1479,7 @@ class App {
   }
 
   setWorld(name) {
-    const { scale, under, world = [0, this.head.y - under, 0] } = PLACES[this.roomy ? 'room' : name];
+    const { scale, under, between: [low, high] = [-Infinity, Infinity], world = [0, Math.min(high, Math.max(low, this.head.y - under)), 0] } = PLACES[this.roomy ? 'room' : name];
     this.scaleName = name;
     this.moveWorld(new Matrix4().makeScale(scale, scale, scale).setPosition(...world));
   }
