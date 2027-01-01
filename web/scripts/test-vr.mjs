@@ -1179,7 +1179,7 @@ const tests = {
     // and starve the test beside this one. The light is gathered without them.
     await page.evaluate(() => { app.scene.visible = false; });
     await page.waitForFunction(() => app.light.uBaked.value === 1, null, { timeout: 60000 });
-    await page.evaluate(async () => { app.scene.visible = true; await t.frames(1); });
+    await page.evaluate(async () => { await app.gear; app.scene.visible = true; await t.frames(1); });
     const r = await page.evaluate(async () => {
       const { renderer, bake, light } = app;
       app.renderer.setAnimationLoop(null);
@@ -1191,10 +1191,10 @@ const tests = {
         const h = px[3]; const e = (h >> 10) & 31; // a half float
         return e ? 2 ** (e - 15) * (1 + (h & 1023) / 1024) : (h & 1023) / 2 ** 24;
       };
-      return { open: at(3, 3, 0), solid: at(-3.6, -3.6, 0), fine: light.uFine.value, key: light.uKey.value.y, calls: renderer.info.render.calls };
+      return { open: at(3, 3, 0), solid: at(-3.6, -3.6, 0), fine: light.uFine.value, key: light.uKey.value.y, calls: renderer.info.render.calls, held: app.input.hands.reduce((n, h) => { if (h.real.visible) h.real.traverse((o) => { n += o.isMesh ? 2 : 0; }); return n; }, 0) };
     });
     check(r.open > 0.3 && r.open <= 1 && r.solid < 0.05, `sees ${r.open} of the room in the opening, ${r.solid} in the iron`);
-    check(r.fine === 1.8 && r.calls <= 48, JSON.stringify(r));
+    check(r.fine === 1.8 && r.held === 24 && r.calls - r.held <= 44, JSON.stringify(r)); // the controllers, and all the rest
     const after = await page.evaluate(async () => {
       app.exit();
       await new Promise((ok) => { const f = () => (app.renderer.xr.isPresenting || app.orbit.enabled === false ? setTimeout(f, 20) : ok()); f(); });

@@ -160,7 +160,7 @@ draw twice, 90 times a second.
   reach without a step out of the headset's boundary.
 
 Budgets, checked by `npm run vr:test`: at most 9 draw calls and 200 k triangles
-a view, and under 2 ms of script a frame. The emulator (Meta's IWER) covers
+a view of the page, 68 draw calls for both eyes of a headset, 24 of them for the controllers, and under 2 ms of script a frame. The emulator (Meta's IWER) covers
 sessions, poses, buttons and hands. It cannot measure the headset's GPU.
 
 ## Deploy
