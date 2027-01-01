@@ -5,12 +5,13 @@
 //
 // A browser starts VR only when someone presses the button, so that is done once, by whoever
 // sets it up. A headset that is taken off holds the session, and the show starts over when
-// the next head is in it.
+// the next head is in it: when it wakes up, or, if it stays awake, when it has been lifted.
 const RUN = 45; // s of data taking in the show
 const ASK = 15; // s that the invitation stays
 const AWAY = 90; // s without a touch, or a press in a headset, until the visitor is taken to be gone
 const DOWN = 30; // s that a headset lies still
 const OFF = 4; // s without a frame: it was taken off
+const DON = 4; // s from the first movement of a headset that lay still until it is on a head
 const PICKED = 0.1; // m that a controller moves when it is picked up
 
 const ASKS = {
@@ -30,10 +31,13 @@ export class Kiosk {
   idle = 0; // s since a visitor did something
   still = 0; // s since the headset moved
   where = null; // in a headset or not
+  lies = false; // nobody has the headset on
+  lifted = 0; // s since it was
 
-  /** `eyes`: buttons are pressed by looking and pinching. */
-  constructor(app, { quiet, eyes, base }) {
+  /** `eyes`: buttons are pressed by looking and pinching. `count`: there is another visitor. */
+  constructor(app, { quiet, eyes, base, count }) {
     this.app = app;
+    this.count = count;
     this.eyes = eyes;
     this.quiet = quiet;
     this.volume = app.music.volume;
@@ -71,6 +75,14 @@ export class Kiosk {
     this.guest = false;
     this.reset();
     this.go('tour');
+  }
+
+  /** Someone has put the headset on. */
+  welcome() {
+    this.lies = false;
+    this.lifted = this.still = 0;
+    this.show();
+    this.count();
   }
 
   go(phase) {
@@ -119,11 +131,11 @@ export class Kiosk {
   step(passed, xr) {
     const { app } = this;
     if (app.starting || app.pending || app.arriving) return;
-    if (this.where !== xr || (xr && passed > OFF)) { this.where = xr; this.show(); return; }
+    if (this.where !== xr) { this.where = xr; this.lies = false; this.show(); return; }
     const dt = Math.min(0.25, passed);
+    if (xr && (passed > OFF || this.feel(dt))) { this.welcome(); return; }
     if (this.guest) {
       this.idle = app.tour.on && app.tour.playing ? 0 : this.idle + dt;
-      if (xr) this.feel(dt);
       if (this.idle > AWAY || this.still > DOWN) this.show();
       return;
     }
@@ -134,14 +146,18 @@ export class Kiosk {
     else if (this.t > ASK) this.go('tour');
   }
 
-  /** A headset that someone wears is never quite still. */
+  /** A headset that someone wears is never quite still. Returns whether one that lay still has just
+   *  been put on: it was lifted some seconds ago, is upright and still moves. Before that it is
+   *  in someone's hands, and the detector would be set down for eyes that are not there. */
   feel(dt) {
-    const { head, headQuat } = this.app;
+    const { head, headQuat: q } = this.app;
     this.still += dt;
-    if (head.distanceTo(this.at) < 0.02 && headQuat.angleTo(this.turn) < 0.03) return;
-    this.at.copy(head);
-    this.turn.copy(headQuat);
-    this.still = 0;
+    const moved = head.distanceTo(this.at) > 0.01 || q.angleTo(this.turn) > 0.015;
+    if (moved) { this.at.copy(head); this.turn.copy(q); this.still = 0; }
+    if (this.still > DOWN) { this.lies = true; this.lifted = 0; }
+    if (!this.lies || !(moved || this.lifted)) return false;
+    this.lifted += dt;
+    return this.lifted > DON && this.still < 1.5 && 1 - 2 * (q.x ** 2 + q.z ** 2) > 0.8;
   }
 
   picked() {

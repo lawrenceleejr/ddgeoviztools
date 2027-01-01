@@ -596,7 +596,8 @@ the tour and a physics run by itself and then asks people to take over, in words
 spoken line. Whoever touches the screen, or presses a button or picks up the controllers in a headset, has it
 for themselves. After 90 seconds without a touch it puts everything back and starts over. In a
 headset, press the VR or the AR icon once when you set it up: the show then
-starts over for each person who puts it on. Links and downloads are off, and
+starts over for each person who puts it on, and the live site counts each as a visit to
+`vr/kiosk-visitor.html`. Links and downloads are off, and
 **Options → Leave kiosk mode** ends it. Browsers play no sound before the first touch, unless
 Chrome is started with `--autoplay-policy=no-user-gesture-required`; `?kiosk=quiet` never plays any.
 The spoken lines come from `web/scripts/make-voice.py`.
