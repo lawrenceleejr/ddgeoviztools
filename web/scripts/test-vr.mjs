@@ -1968,6 +1968,43 @@ const tests = {
     clean(page);
   },
 
+  async 'a phone does without the shaders of a headset, which has all of them before it starts'() {
+    const count = (p) => p.addInitScript(() => { window.links = 0; const { linkProgram } = WebGL2RenderingContext.prototype; WebGL2RenderingContext.prototype.linkProgram = function (a) { links++; return linkProgram.call(this, a); }; });
+    const phone = await open({ headset: false, phone: true, query: '', route: count });
+    const flat = await phone.evaluate(async () => {
+      app.renderer.setAnimationLoop(null);
+      const at = [app.renderer.info.programs.length];
+      const seen = () => [app.panel, app.run.chart, app.inside.immerse.veil, ...app.input.hands.map((h) => h.ray), ...app.events.map((e) => e.view)].map((o) => o.visible).join();
+      const was = seen();
+      // A headset is plugged in.
+      const xr = navigator.xr ?? {};
+      Object.defineProperty(xr, 'isSessionSupported', { value: async () => true, configurable: true });
+      if (!navigator.xr) Object.defineProperty(navigator, 'xr', { value: xr, configurable: true });
+      let last;
+      const { draw } = app;
+      app.draw = function (...a) { last = a[0]; return draw.apply(this, a); };
+      await app.modes();
+      at.push(app.renderer.info.programs.length);
+      return { at, same: seen() === was, last };
+    });
+    check(flat.at[0] < 40 && flat.at[1] > flat.at[0] + 10 && flat.same && flat.last === true, `on a phone: ${JSON.stringify(flat)}`);
+    await phone.context().close();
+    const page = await open({ query: '', route: count });
+    await page.evaluate(() => { app.lens.sharpness = async () => 1; window.links = 0; });
+    await enter(page);
+    const late = await page.evaluate(async () => {
+      await t.frames(5);
+      app.run.start(); app.toggleChart(true); await t.frames(5);
+      app.run.end();
+      for (const h of app.input.hands) { h.tips.update = () => {}; h.tips.visible = true; }
+      await t.frames(3);
+      return links;
+    });
+    check(late === 0, `${late} compiled in the session`);
+    clean(page);
+    return `${flat.at[0]} on a phone, ${flat.at[1] - flat.at[0]} more for a headset`;
+  },
+
   async 'shadows are redrawn only when the detector changes'() {
     const page = await open({ full: true });
     const r = await page.evaluate(async () => {

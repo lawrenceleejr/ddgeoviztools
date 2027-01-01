@@ -347,7 +347,7 @@ class App {
    *  does not. One drawing of it all gets them ready. It is never shown. */
   warm() {
     const { inside, input, events } = this;
-    const all = [this.panel, this.run.chart, this.beams, this.bib, this.soft, inside.immerse.veil, ...input.hands.map((h) => h.ray), ...events.map((e) => e.view)];
+    const all = [this.panel, this.run.chart, this.beams, this.bib, this.soft, inside.immerse.veil, ...input.hands.flatMap((h) => [h.ray, h.tips]), ...events.map((e) => e.view)];
     const was = all.map((o) => o.visible);
     const { on } = inside;
     inside.on = false;
