@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 const argv = process.argv.slice(2);
@@ -66,7 +67,7 @@ function inPage() {
 
 const here = new AsyncLocalStorage(); // the browser of a test, and what it opened there
 
-async function open({ sw = 'block', route, full = !!shots, query = '?nolens', phone = false, headset = true, motion = 'reduce', agent } = {}) {
+async function open({ at = URL_, sw = 'block', route, full = !!shots, query = '?nolens', phone = false, headset = true, motion = 'reduce', agent } = {}) {
   const { browser, contexts } = here.getStore();
   const context = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 400 } }), serviceWorkers: sw, reducedMotion: motion });
   const page = await context.newPage();
@@ -91,7 +92,7 @@ async function open({ sw = 'block', route, full = !!shots, query = '?nolens', ph
   // that no page a test opens by itself starves the others.
   if (!full) await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.25 }));
   await page.addInitScript(inPage);
-  await page.goto(`${URL_}${query}`, { timeout: 45000 }); // as in `again`: others may be loading, too
+  await page.goto(`${at}${query}`, { timeout: 45000 }); // as in `again`: others may be loading, too
   // Alone a page is ready in 2 s, but beside others it compiles its shaders on a share of a core.
   await page.waitForFunction(() => document.body.dataset.ready || document.body.dataset.error, null, { timeout: 45000 });
   await page.evaluate((full) => {
@@ -3113,6 +3114,52 @@ const tests = {
     await page.goto(page.url().replace(/\?.*/, '?nolens&kiosk'));
     await page.waitForFunction(() => document.body.dataset.ready && app.kiosk);
     check(await page.evaluate(async () => { await app.gear; return app.input.hands.every((h) => h.real.model); }), 'the controllers are not in the offline copy');
+    for (const kiosk of ['?kiosk', '?kiosk=ride']) {
+      await page.goto(page.url().replace(/\?.*/, kiosk));
+      await page.waitForFunction(() => document.body.dataset.ready && app.kiosk);
+    }
+  },
+
+  async 'a network that never answers costs one wait, and a new version is kept whole or not at all'() {
+    // The same files through a server that can stop answering, or have a new page.
+    let how = '';
+    const front = createServer(async (q, r) => {
+      if (how === 'silent' || /assets\/new-/.test(q.url)) return;
+      const res = await fetch(new URL(q.url, URL_));
+      let body = Buffer.from(await res.arrayBuffer());
+      if (how === 'new' && /\/vr\/(\?|$)/.test(q.url)) body = body.toString().replace(/assets\/index-[\w-]+\.js/, 'assets/new-1.js');
+      r.writeHead(res.status, { 'content-type': res.headers.get('content-type') ?? 'text/plain' }).end(body);
+    });
+    await new Promise((ok) => { front.listen(0, 'localhost', ok); });
+    try {
+      const page = await open({ sw: 'allow', headset: false, at: `http://localhost:${front.address().port}/ddgeoviztools/vr/` });
+      const url = page.url();
+      const kept = () => page.evaluate(async () => {
+        const urls = (await (await caches.open('maia-vr-1')).keys()).map((r) => r.url);
+        const html = await (await caches.match(location.href.split('?')[0])).text();
+        return { files: urls.length, html: !/new-1/.test(html) && html.match(/assets\/[\w.-]+/g).every((a) => urls.some((u) => u.endsWith(a))) };
+      });
+      await page.waitForFunction(() => document.body.dataset.offline);
+      const first = await kept();
+      check(first.files > 15 && first.html, `after one visit: ${JSON.stringify(first)}`);
+      // The new page arrives and its script does not.
+      how = 'new';
+      const script = page.waitForRequest(/new-1/);
+      await page.goto(url, { waitUntil: 'commit' });
+      await script;
+      await page.waitForTimeout(500);
+      const then = await kept();
+      check(then.html && then.files === first.files, `half a new version: ${JSON.stringify(then)}`);
+      how = 'silent';
+      await page.goto(url, { timeout: 45000 });
+      await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
+      const r = await page.evaluate(() => ({ page: performance.getEntriesByType('navigation')[0].responseStart, rest: Math.max(...performance.getEntriesByType('resource').filter((e) => !/sw\.js$/.test(e.name)).map((e) => e.responseEnd - e.startTime)) }));
+      check(r.page > 3500 && r.page < 7000 && r.rest < 3500, `waits: ${JSON.stringify(r)}`);
+      return `${(r.page / 1000).toFixed(1)} s`;
+    } finally {
+      front.closeAllConnections();
+      front.close();
+    }
   },
 
   async 'the app icons are there, whole and of the size they claim'() {

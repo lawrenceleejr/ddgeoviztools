@@ -1717,7 +1717,7 @@ if (!embedded && 'serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register(`${BASE}vr/sw.js`).then(saveOffline).catch((e) => console.warn('offline copy unavailable', e));
 }
 
-/** Keep exactly the files this visit used, so the next one works offline. */
+/** Keep exactly the files this visit used, so the next one works offline: all of one version. */
 async function saveOffline() {
   await navigator.serviceWorker.ready;
   while (!document.body.dataset.ready) {
@@ -1725,11 +1725,23 @@ async function saveOffline() {
     await new Promise((r) => setTimeout(r, 200));
   }
   await app.gear; // the controllers of a headset
-  const used = new Set([location.href.split(/[?#]/)[0], ...performance.getEntriesByType('resource').map((e) => e.name)]
-    .filter((u) => u.startsWith(location.origin) && !u.endsWith('/sw.js')));
+  const page = location.href.split(/[?#]/)[0];
+  const used = new Set(performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith(location.origin) && !u.endsWith('/sw.js')));
   const cache = await caches.open('maia-vr-1'); // the name in sw.js
   const have = new Set((await cache.keys()).map((r) => r.url));
-  await cache.addAll([...used].filter((u) => !have.has(u)));
-  for (const u of have) if (!used.has(u)) await cache.delete(u);
+  const lasting = (u) => /\/assets\/|\/detector\.bin\?v=|\.woff2$/.test(u); // also in sw.js
+  const load = async (u) => {
+    const r = await fetch(u); // mostly from the browser's own cache
+    if (!r.ok) throw new Error(`${u}: HTTP ${r.status}`);
+    return r;
+  };
+  const html = await load(page);
+  // A new version may have come out since this page was opened. The next visit saves that.
+  if (!(await html.clone().text()).match(/assets\/[\w.-]+/g).every((a) => used.has(new URL(`../${a}`, page).href))) return;
+  const files = await Promise.all([...used].filter((u) => !(have.has(u) && lasting(u))).sort((a, b) => lasting(b) - lasting(a)).map(async (u) => [u, await load(u)]));
+  // All of it is here. First what is new, then what takes the place of something, and the page itself last.
+  for (const [u, r] of files) await cache.put(u, r);
+  await cache.put(page, html);
+  for (const u of have) if (u !== page && !used.has(u)) await cache.delete(u);
   document.body.dataset.offline = 'true';
 }
