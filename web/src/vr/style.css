@@ -151,6 +151,10 @@ h2 { font: 300 28px/1.1 'Inter Tight', Inter, sans-serif; letter-spacing: -0.02e
 h3, th { font: 400 15px/1.5 Inter, sans-serif; color: #a89f96; text-align: left; }
 #options section { padding: 12px 0 8px; }
 #options section + section { border-top: 1px solid rgba(255, 255, 255, 0.16); }
+#options section[hidden] + section { border-top: 0; }
+summary { padding: 6px 0; cursor: pointer; color: #c9c0b7; }
+summary h3 { display: inline; margin-left: 2px; }
+@media (pointer: coarse) { summary { padding: 11px 0; } }
 #options button, #options .row a { font-size: 15px; margin-right: 12px; padding: 10px 0; }
 #options .dim, #options .dim a { font-size: 13px; }
 #options .dim, #options .dim a, #options h3, #options th, #options td + td, #options [aria-pressed='false'] { color: #c9c0b7; }
@@ -324,7 +328,7 @@ textarea {
 /* ── at an exhibit ─────────────────────────────────────────────────────── */
 /* No way off the page, and nothing that is only of use at home. */
 .kiosk a[href]:not(.off) { text-decoration: none; cursor: default; }
-.kiosk .file, .kiosk .modes .off, .kiosk .about, .kiosk section:has(> #snippet), .kiosk #save, .kiosk .press { display: none; }
+.kiosk .file, .kiosk .modes .off, .kiosk .about, .kiosk section:has(#snippet), .kiosk #save, .kiosk .press { display: none; }
 .kiosk .touring .enter, .kiosk .running .enter { display: flex; }
 .ride #ar { display: none; }
 .kiosk .touring #explore, .kiosk .running #explore { display: none; }

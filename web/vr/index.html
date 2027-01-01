@@ -122,18 +122,10 @@
         <p id="bad" role="alert"></p>
         <p class="dim colors">Tracks are <i class="plus">positive</i>, <i class="minus">negative</i> or <i class="none">neutral</i>. The blocks are energy in the calorimeters.</p>
         <p class="dim">The ten events are drawings of what such collisions could look like. They are not simulated.</p>
-        <p class="dim about">Each JSON file holds one event: its tracks, calorimeter hits and particles, in mm and GeV. An EDM4hep ROOT file, simulated or reconstructed, has to be <a href="https://github.com/lawrenceleejr/ddgeoviztools#event-files" target="_blank" rel="noopener">converted to JSON</a> first. <a href="./events/event_0000.json" download="MAIA example event.json">Download an example</a>.</p>
-      </section>
-      <section><h3>Cutaway</h3><p class="row" id="cuts"></p></section>
-      <section>
-        <div class="volume"><h3>Volume</h3><input id="volume" type="range" min="0" max="100" value="60" aria-label="Volume" /></div>
-        <div id="sounds" class="checks wide"></div>
-      </section>
-      <section>
-        <h3>Show</h3>
-        <div id="names" class="checks wide"></div>
-        <div id="parts" class="checks"></div>
-        <p class="row"><button id="all">Whole detector</button><button id="none">No detector</button></p>
+        <details class="about">
+          <summary><h3>Format of the Files</h3></summary>
+          <p class="dim">Each JSON file holds one event: its tracks, calorimeter hits and particles, in mm and GeV. An EDM4hep ROOT file, simulated or reconstructed, has to be <a href="https://github.com/lawrenceleejr/ddgeoviztools#event-files" target="_blank" rel="noopener">converted to JSON</a> first. <a href="./events/event_0000.json" download="MAIA example event.json">Download an example</a>.</p>
+        </details>
       </section>
       <section>
         <h3>Look From</h3>
@@ -141,20 +133,35 @@
         <div id="turning" class="checks wide"></div>
       </section>
       <section>
+        <h3>Show</h3>
+        <div id="names" class="checks wide"></div>
+        <div id="parts" class="checks"></div>
+        <p class="row"><button id="all">Whole detector</button><button id="none">No detector</button></p>
+      </section>
+      <section><h3>Cutaway</h3><p class="row" id="cuts"></p></section>
+      <section>
+        <div class="volume"><h3>Volume</h3><input id="volume" type="range" min="0" max="100" value="60" aria-label="Volume" /></div>
+        <div id="sounds" class="checks wide"></div>
+      </section>
+      <section>
         <h3>Picture</h3>
         <div id="picture" class="checks wide"></div>
         <p id="fps" class="dim" title="Frames a second, and the share of the width and height that is drawn"></p>
       </section>
       <section>
-        <h3>Put MAIA on Your Own Page</h3>
-        <textarea id="snippet" readonly rows="6" spellcheck="false" aria-label="HTML to paste into your page"></textarea>
-        <p class="row"><button id="copy">Copy</button><span id="copied" class="dim" role="status"></span></p>
+        <details>
+          <summary><h3>Put MAIA on Your Own Page</h3></summary>
+          <textarea id="snippet" readonly rows="6" spellcheck="false" aria-label="HTML to paste into your page"></textarea>
+          <p class="row"><button id="copy">Copy</button><span id="copied" class="dim" role="status"></span></p>
+        </details>
       </section>
       <section id="exhibit">
-        <h3>Kiosk Mode</h3>
-        <p class="dim">For a stand or a museum. The page gives the tour and a physics run by itself, on a screen or in a headset, invites people to take over, and starts again when they have left.</p>
-        <p class="dim">The ride is for children, and for anyone new to VR. It starts by itself when the headset is put on, explains everything in short captions, takes about four minutes and needs no controllers. Afterwards people can explore by themselves.</p>
-        <p class="row"><a class="on" href="?kiosk">Start kiosk mode</a><a class="on" href="?kiosk=ride">Start the ride</a><a class="off" href="./">Leave kiosk mode</a></p>
+        <details>
+          <summary><h3>Kiosk Mode</h3></summary>
+          <p class="dim">For a stand or a museum. The page gives the tour and a physics run by itself, on a screen or in a headset, invites people to take over, and starts again when they have left.</p>
+          <p class="dim">The ride is for children, and for anyone new to VR. It starts by itself when the headset is put on, explains everything in short captions, takes about four minutes and needs no controllers. Afterwards people can explore by themselves.</p>
+          <p class="row"><a class="on" href="?kiosk">Start kiosk mode</a><a class="on" href="?kiosk=ride">Start the ride</a><a class="off" href="./">Leave kiosk mode</a></p>
+        </details>
       </section>
       <section>
         <p class="row"><a href="https://arxiv.org/abs/2502.00181" target="_blank" rel="noopener">The MAIA paper</a></p>
