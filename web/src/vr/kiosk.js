@@ -11,6 +11,7 @@ import { Ride } from './ride.js';
 const RUN = 45; // s of data taking in the show
 const ASK = 15; // s that the invitation stays
 const AWAY = 90; // s without a touch, or a press in a headset, until the visitor is taken to be gone
+const WARN = 20; // s before that, in which they are asked
 const QUIET = 8; // s without a movement of the head, after the ride
 const HERE = { stand: [5.0, 0, 3.25], look: [0, 0, 0], up: 3.1 }; // where the ride ends, so that nothing jumps
 const DOWN = 30; // s that a headset hardly moves: nobody has it on
@@ -29,6 +30,7 @@ const ASKS = {
   ride: 'Press the headset icon once. After that, the ride starts for everyone who puts the headset on.',
   enter: 'Press the headset icon to stand beside the detector.', // the page as a headset shows it in a window
 };
+const STILL = { controllers: 'Press any button', pinch: 'Pinch your fingers', mouse: 'Move the mouse' }; // and elsewhere, touch the screen
 const $ = (id) => document.getElementById(id);
 const OWN = '#tour, #run, #inside, footer, #options, .enter'; // pressing these is not leaving the show
 
@@ -44,6 +46,8 @@ export class Kiosk {
   lies = false; // nobody has the headset on
   above = 0; // m, where it is when someone has
   worn = 0; // s that it has looked like that
+  doubt = false; // whether anyone is there: they are being asked
+  had = false; // the menu was there before that
 
   /** `eyes`: buttons are pressed by looking and pinching. `count`: there is another visitor. */
   constructor(app, { quiet, ride, eyes, count }) {
@@ -78,12 +82,12 @@ export class Kiosk {
     return matchMedia('(pointer: coarse)').matches ? 'touch' : matchMedia('(any-pointer: coarse)').matches ? 'both' : 'mouse';
   }
 
-  get asking() { return this.phase === 'ask' ? ASKS[this.way] : ''; }
+  get asking() { return this.doubt ? `Still there? ${STILL[this.way] ?? 'Touch the screen'} to continue.` : this.phase === 'ask' ? ASKS[this.way] : ''; }
 
   /** From the start, for whoever is next. */
   show() {
     const { ride, renderer } = this.app;
-    this.guest = this.loose = false;
+    this.guest = this.loose = this.doubt = false;
     ride?.end();
     this.reset();
     if (!ride || !renderer.xr.isPresenting || this.app.roomy) { this.go('tour'); return; }
@@ -136,16 +140,28 @@ export class Kiosk {
   }
 
   tell() {
-    const asks = this.phase === 'ask';
-    document.body.classList.toggle('asking', asks);
-    $('invite').hidden = !this.phase;
-    $('invite').textContent = this.phase ? ASKS[this.way] : '';
+    document.body.classList.toggle('asking', !!this.asking);
+    document.body.classList.toggle('wondering', this.doubt);
+    $('invite').textContent = this.asking || (this.phase ? ASKS[this.way] : '');
+    $('invite').hidden = !$('invite').textContent;
     this.app.changed();
+  }
+
+  /** Ask whether someone is still there, or stop asking. In a headset that is on the menu. */
+  wonder(on) {
+    if (on === this.doubt) return;
+    const { app } = this;
+    this.doubt = on;
+    if (app.renderer.xr.isPresenting) {
+      if (on) { this.had = app.panel.visible; app.togglePanel(true); } else if (!this.had) app.togglePanel(false);
+    }
+    this.tell();
   }
 
   /** Someone does something. `own`: with the buttons of what is on, which then goes on. */
   touch(own = false) {
     this.idle = 0;
+    this.wonder(false);
     if (this.loose) this.land();
     if (this.guest || !this.phase || this.phase === 'ride') return;
     this.take(own);
@@ -177,11 +193,13 @@ export class Kiosk {
     if (xr && (passed > OFF || this.feel(dt))) { this.welcome(); return; }
     if (this.guest) {
       this.idle = app.tour.on && app.tour.playing ? 0 : this.idle + dt;
-      if (!app.ride || !xr) { if (this.idle > AWAY || this.still > DOWN) this.show(); return; }
+      const late = this.idle > AWAY - WARN;
+      if (!app.ride || !xr) { if (this.idle > AWAY || this.still > DOWN) this.show(); else this.wonder(late); return; }
       // After the ride one may just look around. The menu comes with the controllers.
       app.ride.appear(dt);
-      if (this.loose && this.picked()) { this.land(); app.togglePanel(true); }
-      if (this.idle > AWAY && this.still > QUIET && !this.lies) this.show(); // someone who still looks around is not gone
+      if (this.loose && this.picked()) { this.touch(); app.togglePanel(true); return; }
+      // Someone who still looks around is not gone.
+      if (this.idle > AWAY && this.still > QUIET + WARN && !this.lies) this.show(); else this.wonder(late && this.still > QUIET && !this.lies);
       return;
     }
     if (this.phase === 'ride') {

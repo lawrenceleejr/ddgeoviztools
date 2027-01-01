@@ -1660,6 +1660,21 @@ const tests = {
       return now;
     });
     check(JSON.stringify(left) === JSON.stringify({ kept: true, tour: true, guest: false, open: false, shown: true, lattice: true, labels: true, event: 0, sound: true, cut: 90 }), JSON.stringify(left));
+    // Before that they are asked for 20 seconds, and whatever they do keeps it theirs.
+    await page.mouse.click(400, 150);
+    const asked = (idle) => page.evaluate(async (idle) => {
+      app.kiosk.idle = idle;
+      await new Promise((ok) => { setTimeout(ok, 150); });
+      const invite = document.getElementById('invite');
+      return [app.kiosk.guest, invite.hidden ? '' : invite.textContent, getComputedStyle(document.querySelector('footer')).opacity].join('|');
+    }, idle);
+    check(await asked(60) === 'true||1', `too early: ${await asked(60)}`);
+    check(await asked(71) === 'true|Still there? Move the mouse to continue.|0', `not asked: ${await asked(71)}`);
+    await page.mouse.move(300, 160);
+    await page.waitForFunction(() => document.getElementById('invite').hidden && app.kiosk.guest);
+    check(await asked(0) === 'true||1', 'the question stays');
+    await asked(75);
+    check((await asked(91)).startsWith('false|Use the mouse'), `it does not start over: ${await asked(91)}`);
     // Links do not lead away, but for the one in the options that ends this.
     await page.evaluate(() => document.querySelector('.title a').click());
     await page.waitForTimeout(100);
@@ -1708,6 +1723,12 @@ const tests = {
       t.point(right, { x: 0.2, y: 1.2, z: 0 }, { x: 0.2, y: 1.2, z: 5 }); await t.frames();
       await t.tap('right', 'trigger');
       out.press = k.guest && !app.tour.on;
+      // Left alone they are asked on the menu, which goes again if it was not there.
+      app.togglePanel(false);
+      k.idle = 71; await t.frames(4);
+      out.asked = [k.guest, k.asking, app.panel.visible, app.panel.targets.map((b) => b.id).join()].join('|');
+      await t.tap('left', 'x-button');
+      out.stays = k.guest && !k.asking && !app.panel.visible && k.idle < 5; app.inside.immerse.leave();
       // Put down on the table: nothing moves any more.
       await t.frames(4); k.still = 1e3; await t.frames(4);
       out.down = !k.guest && app.tour.on && k.lies && came === 1;
@@ -1734,6 +1755,7 @@ const tests = {
       return out;
     });
     check(r.tour && r.goes && r.run && r.ask && r.lies && r.up && r.next && r.one && r.press && r.down && r.pushed && r.hands && r.worn && r.laid && r.swapped && r.same, JSON.stringify(r));
+    check(r.asked === 'true|Still there? Press any button to continue.|true|begin' && r.stays, `asked: ${JSON.stringify(r)}`);
     check(r.words.join() === 'controllers,true,begin' && r.free === ',false,true,true,true' && r.cut === 90 && r.scale === 'life', JSON.stringify(r));
     clean(page);
   },
@@ -1828,6 +1850,8 @@ const tests = {
       app.run.end(); out.press &&= app.showEvent && !app.run.chart.visible;
       // Left alone for a while, it starts over; and for the next head, who is one more.
       k.lies = false; k.idle = 1e3; k.still = 0; await t.frames(3); const early = !k.guest;
+      k.still = 12; k.idle = 75; await t.frames(3); out.asked = [k.guest, k.asking].join('|');
+      k.idle = 1e3; await t.frames(3); out.asked += `|${k.guest}`; // for as long as 20 s
       k.still = 1e3; await t.frames(3); k.still = 0;
       out.again = !early && ride.t < 2 && ride.on && came === 0 && !app.panel.visible;
       app.last -= 10000; await t.frames(3);
@@ -1838,7 +1862,7 @@ const tests = {
     near(r.child[0], 3.3, 0.02, 'the eyes of a child'); near(r.child[1], 2.2, 0.02, 'the platform under its feet');
     check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.fades && r.arrow && r.aside && r.along && r.soft, `something is missing: ${JSON.stringify(r)}`);
     check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.size > 20 && r.rate < 0.9, `no comfortable ride: ${JSON.stringify(r)}`);
-    check(r.theirs && r.goes === 'true,true,true,true,true' && r.stays && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
+    check(r.theirs && r.goes === 'true,true,true,true,true' && r.stays && r.light && r.menu2 && r.press && r.asked === 'true|Still there? Press any button to continue.|true' && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.exit());
     await page.waitForFunction(() => !app.renderer.xr.isPresenting);
     await page.waitForFunction(() => app.kiosk.phase === 'tour');

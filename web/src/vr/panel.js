@@ -366,7 +366,7 @@ export class Panel extends Group {
   /** To whoever has been watching. */
   drawAsk(c, text, button) {
     const y = this.wrap(c, text, this.app.kiosk.asking, 300, 48, { size: 38, weight: 500 });
-    button('begin', 'Start', L, y + 24, () => {}, { box: true, w: 104 });
+    button('begin', this.app.kiosk.doubt ? 'Continue' : 'Start', L, y + 24, () => {}, { box: true, w: 104 });
     this.credit(text);
     this.finish();
   }

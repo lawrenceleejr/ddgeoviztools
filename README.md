@@ -595,7 +595,7 @@ and the diagram can be moved, turned and scaled like the detector.
 
 **Kiosk mode**, `vr/?kiosk` or from the options, is for a stand or a museum. The page gives
 the tour and a physics run by itself and then asks people to take over. Whoever touches the screen, or presses a button or picks up the controllers in a headset, has it
-for themselves. After 90 seconds without a touch it puts everything back and starts over. In a
+for themselves. After 70 seconds without a touch it asks whether they are still there, and after 90 it puts everything back and starts over. In a
 headset, press the VR or the AR icon once when you set it up: the show then
 starts over for each person who puts it on, and the live site counts each as a visit to
 `vr/kiosk-visitor.html`. Links and downloads are off, and
