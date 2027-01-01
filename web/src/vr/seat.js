@@ -123,7 +123,7 @@ export class Seat {
       this.yaw *= k;
       this.pitch *= k;
     }
-    app.headQuat.setFromEuler(_e.set(this.pitch, this.yaw, 0, 'YXZ'));
+    app.headQuat.setFromEuler(_e.set(this.pitch + this.ride.near * this.down, this.yaw, 0, 'YXZ'));
     this.quiet += dt;
     document.body.classList.toggle('watching', !paused && this.quiet > WATCH && !document.querySelector('#drive :focus-visible, #d-line :focus-visible'));
   }
@@ -141,6 +141,15 @@ export class Seat {
   }
 
   get fov() { return Math.min(TALL[1], Math.max(TALL[0], (Math.atan((Math.tan(rad(ACROSS)) * innerHeight) / innerWidth) * 360) / Math.PI)); }
+
+  /** rad, down to the collision point, as far as it takes to see that in the middle of what title and captions leave free.
+   *  With a headset on one looks there by oneself. */
+  get down() {
+    const { x, y, z } = this.ride.app.camera.position;
+    const at = innerWidth < innerHeight ? 0.56 : 0.47; // of the height, from the top
+    const below = Math.atan((2 * at - 1 + this.covered / innerHeight) * Math.tan(rad(this.fov)));
+    return Math.min(0, below - Math.atan2(y, Math.hypot(x, z)));
+  }
 
   /** How much farther away than in a headset one is, where there are `wide` m to each side to see from 1 m. */
   far(wide, least = 1) { return Math.max(least, wide / (Math.tan(rad(this.fov)) * (innerWidth / innerHeight))); }

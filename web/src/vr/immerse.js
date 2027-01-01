@@ -74,7 +74,7 @@ export class Immerse {
     const { app } = this;
     const head = _v.copy(app.head).applyMatrix4(app.rig.matrixWorld);
     const yaw = app.rig.rotation.y + app.headYaw();
-    const ahead = AHEAD * (app.riding ? app.ride.seat.far(0.5, 1.45) : 1);
+    const ahead = AHEAD * (app.riding ? app.ride.seat.far(0.5, 1.65) : 1);
     _q.setFromAxisAngle(UP, yaw - SIDE);
     _p.set(head.x - Math.sin(yaw) * ahead, head.y - 0.12, head.z - Math.cos(yaw) * ahead);
     this.inside.quanta.matrix.compose(_p, _q, _s.setScalar(SIZE));
