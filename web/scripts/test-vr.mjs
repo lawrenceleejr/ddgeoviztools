@@ -1428,6 +1428,8 @@ const tests = {
       // Put somewhere within reach it stays there.
       app.spots[app.scenery] = [0.3, 1.2, 0]; app.placePanel(); await t.frames();
       out.put = await tap(); out.kept = !!app.spots[app.scenery];
+      app.spots[app.scenery] = [0.3, 2.4, 0]; app.placePanel(); await t.frames();
+      out.away = await tap(); const a = at(); app.run.start(); await t.frames(); out.run = gap(a, at()); app.run.end();
       app.rig.position.x += 3; await t.frames();
       out.walked = await tap(); out.far = far(); out.gone = !app.spots[app.scenery];
       // In the collision it comes farther to the side by itself.
@@ -1435,7 +1437,7 @@ const tests = {
       look(0.05); await t.frames(); out.inside = await tap();
       return out;
     });
-    for (const k of ['near', 'glance', 'again', 'put', 'inside']) check(r[k] < 1e-6, `${k}: it moved: ${JSON.stringify(r)}`);
+    for (const k of ['near', 'glance', 'again', 'put', 'away', 'run', 'inside']) check(r[k] < 1e-6, `${k}: it moved: ${JSON.stringify(r)}`);
     check(r.turned > 0.5 && r.kept && r.walked > 2 && r.gone, JSON.stringify(r));
     near(r.far, 0.95, 0.01, 'how far it is then');
     clean(page);
@@ -1874,6 +1876,26 @@ const tests = {
     clean(page);
   },
 
+  async 'kiosk: a touch that answers the question presses nothing that was there'() {
+    for (const phone of [true, false]) {
+      const page = await open({ headset: false, phone, query: '?nolens&kiosk' });
+      await page.evaluate(() => app.kiosk.take(false));
+      const spots = await page.evaluate(() => Object.fromEntries(['next', 'physics', 'open', 'explore', 'cut'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [id, [r.x + r.width * 0.8, r.y + r.height / 2]]; })));
+      const press = (at) => (phone ? page.touchscreen.tap(...at) : page.mouse.click(...at));
+      const now = () => page.evaluate(() => [app.kiosk.guest, app.kiosk.doubt, app.eventIndex, app.cut, app.tour.on, app.run.on, app.options.isOpen].join());
+      for (const [id, at] of Object.entries(spots)) {
+        await page.evaluate(() => { app.kiosk.idle = 75; });
+        await page.waitForFunction(() => app.kiosk.doubt);
+        await press(at);
+        await page.waitForTimeout(150);
+        check(await now() === 'true,false,0,90,false,false,false', `${phone ? 'touch' : 'mouse'}, ${id}: ${await now()}`);
+      }
+      await press(spots.next); // and the next one does
+      await page.waitForFunction(() => app.eventIndex === 1);
+      clean(page);
+    }
+  },
+
   async 'kiosk in a headset: the show, the controllers picked up, and the next head'() {
     const page = await open({ query: '?nolens&kiosk' });
     check(await page.evaluate(() => app.kiosk.way === 'enter'), 'the page does not ask to enter VR');
@@ -1970,6 +1992,16 @@ const tests = {
     });
     check(r.drew, 'the emulator drew nothing meanwhile');
     check(r.short === '0,true' && r.long === '1,false', JSON.stringify(r));
+    // Whoever had only one controller leaves its stick as it was.
+    const sticks = await page.evaluate(async () => {
+      const { left, right } = xrd.controllers;
+      left.connected = false; await t.frames(4);
+      right.updateButtonValue('thumbstick', 1); await t.frames(); right.updateButtonValue('thumbstick', 0); await t.frames();
+      const was = app.input.swapped;
+      app.kiosk.show(); await t.frames();
+      return [was, app.input.swapped].join();
+    });
+    check(sticks === 'true,false', `the stick: ${sticks}`);
     clean(page);
   },
 
@@ -2481,6 +2513,18 @@ const tests = {
     for (const id of ['vr', 'ar']) {
       await enter(page, id);
       for (const where of ['step', 'draw']) { good(await trip(where), `${id}, ${where}`); logged(1, `${id}, ${where}`); }
+      // While the shadows are drawn, for which the headset's own way of drawing is off.
+      const shadow = await page.evaluate(async () => {
+        const { renderer, shadow } = app; const { render } = renderer;
+        const { update } = shadow;
+        delete shadow.update;
+        let left = 1;
+        renderer.render = function (...a) { if (a[0] === shadow.scene && left-- > 0) throw new Error(`trip ${Math.random()}`); return render.apply(this, a); };
+        shadow.stale = true; await t.frames(5);
+        renderer.render = render; shadow.update = update;
+        return [left, renderer.xr.enabled, app.failed].join();
+      });
+      check(shadow === '0,true,0', `${id}, shadows: ${shadow}`); logged(1, `${id}, shadows`);
       if (id === 'vr') { await page.evaluate(() => app.exit()); await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled); }
     }
     const over = await page.evaluate(async () => {

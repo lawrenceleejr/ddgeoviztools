@@ -1343,6 +1343,7 @@ class App {
   mend(e, target) {
     this.report(e);
     const { renderer, camera } = this;
+    renderer.xr.enabled = true; // off while the shadows and the baked light are drawn
     renderer.setRenderTarget(target);
     renderer.autoClear = true;
     this.scene.background = this.roomy ? null : VOID;
@@ -1712,8 +1713,8 @@ class App {
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
     const { x, z } = _w.copy(this.panel.position).sub(head);
     const off = Math.atan2(-x, -z) - this.rig.rotation.y - this.headYaw();
-    // In some places it comes farther to the side than that by itself.
-    return Math.hypot(x, z) > BEHIND[0] || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > Math.max(BEHIND[1], this.usual(head)[0] + 0.17);
+    // In some places it comes farther to the side than that by itself, and a hand can put it farther away.
+    return Math.hypot(x, z) > Math.max(BEHIND[0], (this.spots[this.scenery]?.[1] ?? 0) + 0.3) || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > Math.max(BEHIND[1], this.usual(head)[0] + 0.17);
   }
 
   /** The histogram beside the detector, on the other side than the menu, facing the user. */
