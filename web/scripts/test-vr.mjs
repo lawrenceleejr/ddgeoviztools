@@ -2654,6 +2654,44 @@ const tests = {
     clean(page);
   },
 
+  async 'words can be read over the bright parts of the picture'() {
+    const page = await open({ headset: false });
+    await page.addStyleTag({ content: '#gl { visibility: hidden; } html, body { background: rgb(150, 142, 132) !important; }' }); // as bright as the calorimeters
+    const low = [];
+    for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      for (const what of ['page', 'tour', 'run', 'inside']) {
+        const words = await page.evaluate(async (what) => {
+          app.tour.end(); app.run.end(); app.inside.leave(true);
+          if (what === 'tour') { app.tour.start(); app.tour.go(5); app.tour.play(false); }
+          if (what === 'run') { app.run.start(); app.run.show(7, true); app.run.play(false); }
+          if (what === 'inside') { app.inside.enter(); app.inside.more(true); }
+          for (const e of document.querySelectorAll('.bare')) e.classList.remove('bare');
+          await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); });
+          return ['#event', '#source', '.cut', '#cutval', 'footer small a', 'footer small span', '#t-head', '#t-text', '#t-facts dt', '#t-facts dd', '#t-end', '#r-head', '#r-note', '#r-clock', '#i-head', '#i-text', '#i-end'].flatMap((q) => {
+            const e = document.querySelector(q);
+            const g = document.createRange(); g.selectNodeContents(e);
+            const color = getComputedStyle(e).color;
+            return [...g.getClientRects()].filter((b) => b.width > 3 && b.height > 3).map((b) => [q, color, b.left, b.top, b.width, b.height]);
+          });
+        }, what);
+        await page.addStyleTag({ content: '.bare, .bare * { color: transparent !important; text-shadow: none !important; }' });
+        await page.evaluate(() => { for (const e of document.querySelectorAll('footer, #tour, #run, #inside')) e.classList.add('bare'); });
+        const png = (await page.screenshot()).toString('base64');
+        low.push(...await page.evaluate(async ([png, words, where]) => {
+          const image = Object.assign(new Image(), { src: `data:image/png;base64,${png}` }); await image.decode();
+          const c = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d'); c.drawImage(image, 0, 0);
+          const light = ([r, g, b]) => [r, g, b].map((v) => (v / 255 <= 0.04045 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+          return words.map(([q, color, x, y, w, h]) => [where, q, Math.min(...[0.02, 0.5, 0.98].map((k) => light(color.match(/[\d.]+/g).map(Number)) / light(c.getImageData(x + k * w, y + 1, 1, 1).data))).toFixed(1)]).filter((v) => !(v[2] >= 4.5));
+        }, [png, words, `${width} ${what}`]));
+        check(words.length > 5, `${what}: ${words.length} words`);
+      }
+    }
+    check(!low.length, `contrast: ${low.map((v) => v.join(' ')).join(' | ')}`);
+    clean(page);
+  },
+
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
     const page = await open({ phone: true, query: '?lens' });
     const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far
