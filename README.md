@@ -555,6 +555,7 @@ one visit it also opens without a network.
 | Panel on, off | Y | tap a pinch to bring it back |
 
 Hold a controller up in front of your face to see what each of its buttons does, or a bare hand to see what it can do.
+With only one controller, press its stick to change between walking and looking around.
 
 Put the controllers down, and the headset follows your hands (WebXR hand tracking). The menu then comes
 within reach, and a forefinger presses its buttons. A pinch at life size pulls the detector along four times as
@@ -600,13 +601,14 @@ and the diagram can be moved, turned and scaled like the detector.
 
 **Kiosk mode**, `vr/?kiosk` or from the options, is for a stand or a museum. The page gives
 the tour and a physics run by itself and then asks people to take over. Whoever touches the screen, or presses a button or picks up the controllers in a headset, has it
-for themselves. After 90 seconds without a touch it puts everything back and starts over. In a
+for themselves. After 70 seconds without a touch it asks whether they are still there, and after 90 it puts everything back and starts over. In a
 headset, press the VR or the AR icon once when you set it up: the show then
 starts over for each person who puts it on, and the live site counts each as a visit to
 `vr/kiosk-visitor.html`. Links and downloads are off, and
 **Options → Leave kiosk mode** ends it. Browsers play no sound before the first touch, unless
 Chrome is started with `--autoplay-policy=no-user-gesture-required`; `?kiosk=quiet` never plays any.
-In kiosk mode the reset button, and the R key, start the show over.
+In kiosk mode the reset button, and the R key, start the show over. In a headset, press both sticks in
+and hold them for two seconds; that works during the ride, too.
 
 **The ride**, `vr/?kiosk=ride`, is for children and for anyone who has never held a game
 controller. Press the VR icon once when you set it up. From then on it starts by itself, about two seconds after

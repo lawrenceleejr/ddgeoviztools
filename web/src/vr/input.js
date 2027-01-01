@@ -257,9 +257,16 @@ export class Input {
   pad(h, { gamepad, handedness }, dt) {
     const { app } = this;
     const [x = 0, y = 0] = gamepad.axes.slice(gamepad.axes.length > 2 ? 2 : 0); // a stick, or a trackpad if there is none
+    // Whoever has only one controller presses its stick to change what it does.
+    const stick = !!gamepad.buttons[3]?.pressed;
+    const pressed = stick && !h.was[3];
+    h.was[3] = stick;
+    if (pressed) app.kiosk?.touch(true);
+    this.alone = !this.hands.some((o) => o !== h && o.tracked && !o.source?.hand);
+    this.swapped = this.alone && !!this.swapped !== pressed;
     if (h.menu) { // the stick brings the menu nearer or sends it away
       if (Math.abs(y) > DEAD) h.menu = Math.min(3, Math.max(0.35, h.menu * (1 - 1.2 * y * dt)));
-    } else if (handedness === 'left') {
+    } else if ((handedness === 'left') !== this.swapped) {
       if (Math.hypot(x, y) > DEAD) app.walk(x, y, dt);
     } else {
       // One or the other, so that a turn does not lift the user off the floor.
@@ -279,6 +286,8 @@ export class Input {
       }
       h.was[i] = down;
     }
+    // A button may have put the user elsewhere, after the hands were placed: the grab starts from where they are now.
+    if (this.grabbing < 0) for (const o of this.hands) o.hold.copy(o.pos).applyMatrix4(this.rig.matrixWorld);
   }
 
   point() {

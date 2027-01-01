@@ -78,6 +78,13 @@ export class Inside {
 
   leave(now = this.app.calm.matches) {
     if (this.immerse.on || this.immerse.going) { this.immerse.leave(); return; }
+    if (now && !this.on) { // on the way in, or nearly out
+      this.going = null;
+      this.push = this.pressed = 0;
+      veil(0);
+      this.app.orbit.enableZoom = true;
+      return;
+    }
     if (!this.on || (this.going && !now)) return;
     if (now) { this.depart(); this.going = null; veil(0); this.app.orbit.enableZoom = true; return; }
     this.app.glide = null;

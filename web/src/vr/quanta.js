@@ -597,7 +597,7 @@ export class Quanta extends Group {
 
   /** Draw another process, from its beginning. */
   set(process) {
-    this.process = PROCESSES[process] ?? PROCESSES[''];
+    this.process = PROCESSES[Object.hasOwn(PROCESSES, process) ? process : ''];
     this.t = 0;
     const legs = this.process.legs.map(([id, from, to, t0, t1, o = {}]) => ({ id, from: new Vector3(...from), to: new Vector3(...to), t0, t1, kind: KIND[id] ?? 0, ...o }));
     for (const l of legs) l.others = legs.filter((o) => o !== l && o.from.equals(l.from));

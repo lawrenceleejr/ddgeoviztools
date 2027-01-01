@@ -48,6 +48,7 @@ export class Immerse {
     const { app, inside } = this;
     const { quanta } = inside;
     this.on = inside.on = on;
+    app.input.grabbing = -1; // a hand that holds on takes hold of the other thing
     (on ? inside.scene : app.scene).add(app.rig, app.panel, app.run.chart);
     quanta.dome.visible = !on || !app.roomy;
     quanta.names.setFlat(!on);

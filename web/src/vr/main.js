@@ -71,7 +71,8 @@ const _m = new Matrix4();
 // The detector's opening faces +x.
 const PLACES = {
   life: { scale: 1, world: [0, 0, 0], stand: [9.5, 0, 4], look: [0, 0, 0] },
-  table: { scale: 0.1, world: [0, 1.0, 0], stand: [1.35, 0, 0.5], look: [0, 0, 0] },
+  // Low enough to look into, also for a child or someone sitting, and clear of the floor.
+  table: { scale: 0.1, under: 0.55, between: [0.62, 1.0], stand: [1.35, 0, 0.5], look: [0, 0, 0] },
   // In the user's own room the upper half is off, and they look down on the cut from
   // `under` metres above it, sitting or standing. Near enough to lean over it without
   // a step, which could lead out of the space that the headset has been told is free.
@@ -83,6 +84,7 @@ const PLACES = {
 const SPIN = 1.3; // rad/s, how fast the stick turns the detector at most
 const TURN = 1.9; // rad/s, the same for the user in VR
 const SOFT = 0.12; // s, how softly it starts and stops
+const BEHIND = [1.6, 0.87]; // m, and rad from where one looks, past which the menu was left behind
 const ARRIVE = 2.5; // s from the first sight of the detector in a headset to the collision
 
 class App {
@@ -101,21 +103,14 @@ class App {
     this.renderer.info.autoReset = false; // one frame is several passes
     this.renderer.xr.enabled = true;
     this.renderer.xr.setReferenceSpaceType('local-floor');
+    // three.js gives the canvas its size back only after our own end of the session, and never the camera's angle.
+    this.renderer.xr.addEventListener('sessionend', () => { this.resize(); this.sizeLens(); });
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.renderer.setAnimationLoop(null);
       this.renderer.xr.getSession()?.end().catch(() => {});
       this.fail('The graphics driver reset. Reload the page to continue.');
-      // Nobody may be there to do that. Once a minute at most, or it could go on for ever.
-      const again = () => {
-        if (document.hidden) { document.addEventListener('visibilitychange', again, { once: true }); return; }
-        try {
-          if (Date.now() - Number(sessionStorage.getItem('reset') ?? 0) < 60000) return;
-          sessionStorage.setItem('reset', Date.now());
-        } catch { return; }
-        location.reload();
-      };
-      setTimeout(again, 3000);
+      setTimeout(() => this.startAgain(), 3000); // nobody may be there to do that
     });
 
     this.scene = new Scene();
@@ -301,9 +296,13 @@ class App {
       if (e.key === 'Escape' && this.inside.on && !this.options.isOpen && !document.fullscreenElement) this.inside.leave();
       if (e.target.matches?.('input[type=range], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
       const way = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key]; // the pages are what a presenter's remote sends
-      if (way && !(this.options.isOpen && e.key.startsWith('Page'))) { if (e.key.startsWith('Page')) e.preventDefault(); this.stepEvent(way); }
+      if (way && !(this.options.isOpen && e.key.startsWith('Page'))) {
+        if (e.key.startsWith('Page')) e.preventDefault();
+        if (!e.repeat) this.stepEvent(way); // a key held down would flash many times a second
+      }
     });
-    await this.modes();
+    // A browser that does not answer must not hold up the page: the signs then come later.
+    await Promise.race([this.modes(), new Promise((ok) => setTimeout(ok, 1500))]);
     navigator.xr?.addEventListener?.('devicechange', () => { if (!this.renderer.xr.isPresenting) this.modes(); }); // one was plugged in, or switched on
     this.embed();
   }
@@ -994,17 +993,35 @@ class App {
     $('error').textContent = bad.join(' ');
     if (!added.length) return;
     this.run.end();
-    for (const e of this.events) { this.world.remove(e.view); e.view.dispose(); }
-    this.events = added;
-    this.eventIndex = 0;
+    const { events, eventIndex } = this;
     for (const e of added) this.world.add(e.view);
-    this.showCurrent();
+    let gone = events;
+    try {
+      [this.events, this.eventIndex] = [added, 0];
+      this.showCurrent();
+    } catch (e) { // then the events from before stay
+      console.error(e);
+      $('error').textContent = `${added[0].name}: ${e.message}`;
+      [this.events, this.eventIndex, gone] = [events, eventIndex, added];
+      this.showCurrent();
+    }
+    for (const e of gone) { this.world.remove(e.view); e.view.dispose(); }
   }
 
   fail(message) {
     $('status').textContent = '';
     $('error').textContent = message;
     document.body.dataset.error = 'true';
+  }
+
+  /** Load the page again. Once a minute at most, or it could go on for ever. */
+  startAgain() {
+    if (document.hidden) { document.addEventListener('visibilitychange', () => this.startAgain(), { once: true }); return; }
+    try {
+      if (Date.now() - Number(sessionStorage.getItem('reset') ?? 0) < 60000) return;
+      sessionStorage.setItem('reset', Date.now());
+    } catch { return; }
+    location.reload();
   }
 
   /** The name of the event stays on one line. On a phone a long one is set a little smaller. */
@@ -1121,6 +1138,7 @@ class App {
   exit() { this.renderer.xr.getSession()?.end().catch(() => {}); }
 
   ended() {
+    this.failed = 0; // the page may still do
     this.ride?.end();
     this.inside.leave(true);
     const kept = this.roomy && (this.tour.on ? this.tour.saved.cut : this.cut) === PLACES.room.cut; // not one the user chose there
@@ -1165,6 +1183,54 @@ class App {
     this.pulling = Math.min(0.25, passed); // a focus pull keeps time with its square on a slow machine, too
     this.last = time;
     const session = frame && this.renderer.xr.getSession();
+    const target = this.renderer.getRenderTarget(); // in a session it is the headset's own
+    let whole = true;
+    try { this.advance(time, frame, passed, dt, session); } catch (e) { whole = this.mend(e, target); }
+    this.ring = 0;
+    try {
+      if (session || !this.doze(dt)) this.draw(!session && this.lensOn, dt);
+      if (dt) this.sounds(dt, !!session);
+    } catch (e) { whole = this.mend(e, target); }
+    this.swept = 0;
+    if (whole) this.failed = 0; else this.recover(++this.failed);
+  }
+
+  failed = 0; // frames in a row in which something went wrong
+  faults = new Set(); // what has been reported
+
+  report(e) {
+    const what = String(e?.message ?? e);
+    if (this.faults.has(what)) return;
+    this.faults.add(what);
+    console.error(e);
+  }
+
+  /** One mistake must not stop the picture: an exception would end the loop, without a word. Put back what a drawing changes on its way. */
+  mend(e, target) {
+    this.report(e);
+    const { renderer, camera } = this;
+    renderer.setRenderTarget(target);
+    renderer.autoClear = true;
+    this.scene.background = this.roomy ? null : VOID;
+    camera.layers.set(0);
+    camera.layers.enable(OVERLAY);
+    return false;
+  }
+
+  /** It goes wrong again and again: leave what may be the reason, and in the end give up. */
+  recover(times) {
+    if (times === 3) {
+      for (const leave of [() => this.tour.end(), () => this.run.end(), () => this.inside.leave(true), () => this.ride?.end(), () => this.kiosk?.show()]) {
+        try { leave(); } catch (e) { this.report(e); }
+      }
+    }
+    if (times % 60) return;
+    this.fail('Something went wrong. Reload the page to continue.');
+    if (this.renderer.xr.isPresenting) this.exit(); else if (this.kiosk) this.startAgain();
+  }
+
+  /** Everything that moves, up to the moment of this frame. */
+  advance(time, frame, passed, dt, session) {
     if (session) {
       const space = this.renderer.xr.getReferenceSpace();
       const pose = space && frame.getViewerPose(space);
@@ -1202,7 +1268,9 @@ class App {
       if (this.lensOn && !this.inside.on) this.plate.look(this.camera, this.orbit.getDistance(), dt); else this.plate.rested = 0;
       this.watch(time);
     }
-    if (!session || session.visibilityState === 'visible') this.kiosk?.step(passed, !!session);
+    // A headset that is taken off may go on asking for frames that nobody sees.
+    if (session && session.visibilityState !== 'visible') this.unseen += passed;
+    else { this.kiosk?.step(passed + this.unseen, !!session); this.unseen = 0; }
     if (session) _v.copy(this.head).applyMatrix4(this.rig.matrixWorld); else _v.copy(this.camera.position);
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     light.uNear.value = Math.min(1, _v.length() / 16);
@@ -1219,10 +1287,6 @@ class App {
     if (run.on) this.bib.sparkle(run, !this.inside.on); else this.bib.update(this.shot?.t, this.colliding);
     this.soft.update(run, run.on && !this.inside.on && !calm.matches);
     if (this.inside.on) this.inside.update(dt);
-    this.ring = 0;
-    if (session || !this.doze(dt)) this.draw(!session && this.lensOn, dt);
-    if (dt) this.sounds(dt, !!session);
-    this.swept = 0;
   }
 
   /** Let the camera be heard: the motor in the lens for focus and zoom, the servo for a move of its own.
@@ -1382,6 +1446,7 @@ class App {
     if (this.pace.tick(ms)) this.sizeLens();
   }
 
+  unseen = 0; // s of a session since anyone last saw a frame
   head = new Vector3(0, 1.6, 0); // in rig space
   headQuat = new Quaternion();
 
@@ -1389,6 +1454,7 @@ class App {
 
   /** Set the detector down at a scale and stand the user in front of it. */
   place(name) {
+    this.input.grabbing = -1; // a hand that holds the detector takes hold of it anew
     if (this.inside.immerse.on) { this.inside.immerse.place(); if (this.panel.visible) this.placePanel(); return; }
     if (this.roomy) name = 'table';
     this.setWorld(name);
@@ -1413,7 +1479,7 @@ class App {
   }
 
   setWorld(name) {
-    const { scale, under, world = [0, this.head.y - under, 0] } = PLACES[this.roomy ? 'room' : name];
+    const { scale, under, between: [low, high] = [-Infinity, Infinity], world = [0, Math.min(high, Math.max(low, this.head.y - under)), 0] } = PLACES[this.roomy ? 'room' : name];
     this.scaleName = name;
     this.moveWorld(new Matrix4().makeScale(scale, scale, scale).setPosition(...world));
   }
@@ -1483,12 +1549,24 @@ class App {
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
     // For bare hands it is as large as before to the eye, but near enough to touch.
     const near = this.input.handy ? 0.55 : 1;
-    const [left, far, up, size] = this.spots[this.scenery] ?? [...((this.roomy && this.scenery === 'table' ? PLACES.room.menu : null) ?? [{ tour: 0.74, inside: 1.08 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22]).map((v, i) => (i ? near * v : v)), near];
+    const [left, far, up, size] = this.spots[this.scenery] ?? [...this.usual(head).map((v, i) => (i ? near * v : v)), near];
     const yaw = this.rig.rotation.y + this.headYaw() + left;
     this.panel.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
     this.panel.scale.setScalar(size);
     this.panel.lookAt(head);
     this.panel.updateMatrixWorld();
+  }
+
+  /** Where the menu comes if nobody has moved it. */
+  usual(head) { return (this.roomy && this.scenery === 'table' ? PLACES.room.menu : null) ?? [{ tour: 0.74, inside: 1.08 }[this.scenery] ?? this.besideModel(head), 0.95, -0.22]; }
+
+  /** Whether the user has walked or turned away from the menu, so that it is hard to see. */
+  get leftBehind() {
+    const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
+    const { x, z } = _w.copy(this.panel.position).sub(head);
+    const off = Math.atan2(-x, -z) - this.rig.rotation.y - this.headYaw();
+    // In some places it comes farther to the side than that by itself.
+    return Math.hypot(x, z) > BEHIND[0] || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > Math.max(BEHIND[1], this.usual(head)[0] + 0.17);
   }
 
   /** The histogram beside the detector, on the other side than the menu, facing the user. */
@@ -1551,7 +1629,10 @@ class App {
   get eventName() { return this.events[this.eventIndex]?.name ?? ''; }
 
   togglePanel(on = !this.panel.visible) {
-    if (on && !this.panel.visible) { this.panel.visible = true; this.placePanel(); } else if (!on) this.panel.visible = false;
+    const was = this.panel.visible;
+    this.panel.visible = on;
+    if (on && was && this.leftBehind) delete this.spots[this.scenery]; else if (!on || was) return;
+    this.placePanel();
   }
 
   stepEvent(d) {
