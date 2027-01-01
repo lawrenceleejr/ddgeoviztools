@@ -2118,6 +2118,7 @@ const tests = {
         const { ride, camera } = app;
         const $ = (q) => document.querySelector(q);
         const seen = (q) => { const c = getComputedStyle($(q)); return !$(q).closest('[hidden]') && c.display !== 'none' && $(q).getBoundingClientRect().width > 0; };
+        const phone_ = innerWidth < innerHeight;
         const out = { shows: ['#d-text', '#drive', '#music', '.event', '.cut', '#open', '#explore', '#run'].map(seen).join() };
         out.sits = camera.parent === null && !app.orbit.enabled && Math.abs(camera.position.y - ride.scene.at[1] * ride.seat.far(0.72, 1.2)) < 0.02;
         // All of it, at once. The picture is where the ride is, and the words on the page are the ones of the moment.
@@ -2136,6 +2137,11 @@ const tests = {
           if (app.run.playing) ran += 1 / 10;
           if (app.showEvent && !app.run.on && !app.inside.immerse.on) events.add(app.eventIndex);
           if (ride.line.id === 'onion') cut = app.cut;
+          // At the collision there is nothing in front of it, the detector is dark, and it is in the middle of what is free.
+          if (ride.line.id === 'watch' && ride.t > ride.line.read + 1 && !out.crash) {
+            const at = camera.position.clone().set(0, 0, 0).project(camera);
+            out.crash = [$('#d-text').style.opacity, Math.max(...ride.lit) < 0.2, Math.abs(at.x) < 0.02, Math.abs((0.5 - at.y / 2) - (phone_ ? 0.56 : 0.47)) < 0.04].join();
+          }
           if (ride.line.id === 'yours') app.run.time = 300;
         }
         Object.assign(out, { said: said.size, words: words.size, events: [...events].join(), inside, ran, jump, size, ticks, cut, wide, last: $('#d-text').textContent });
@@ -2149,6 +2155,7 @@ const tests = {
       });
       check(r.shows === 'true,true,true,false,false,false,false,false' && r.sits, `not as it should begin: ${JSON.stringify(r)}`);
       check(r.said === lines.length && r.words > lines.length && r.events === '0,2' && r.inside > 15 && r.ran > 20 && r.size > 20 && r.ticks >= r.words - 2 && r.cut === 90 && r.wide && !/controllers/.test(r.last), `something is missing: ${JSON.stringify(r)}`);
+      check(r.crash === '0,true,true,true', `the collision is not to be seen: ${r.crash}`);
       check(r.jump > 0.3 && r.jump < 3, `no even way: ${r.jump}`);
       check(r.after === 'false,true,true,true,true,true,0,1,true,false,true,true,true' && r.light, `not the page afterwards: ${JSON.stringify(r)}`);
       clean(page);
