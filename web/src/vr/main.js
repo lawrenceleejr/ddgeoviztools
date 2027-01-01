@@ -213,6 +213,7 @@ class App {
     this.pinching(canvas);
     addEventListener('pointerdown', () => { this.touched = true; }, { capture: true, once: true });
     for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'input']) addEventListener(type, () => { this.awake = AWAKE; }, { capture: true, passive: true });
+    for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { this.keyed = type === 'keydown'; }, { capture: true, passive: true });
     this.options = new Options(this);
     this.setCut(90);
     this.setWorld('life');
@@ -416,6 +417,14 @@ class App {
     fill($('volume'));
   }
 
+  keyed = false; // the last thing touched was a key
+
+  /** Where the keyboard goes on when what it was on has gone. */
+  refocus(id) {
+    const { activeElement: on } = document;
+    if (on !== document.body && !on?.getClientRects().length) $(id).focus({ preventScroll: true, focusVisible: this.keyed });
+  }
+
   /** A physics run begins or ends. */
   running(on) {
     document.body.classList.toggle('running', on);
@@ -423,6 +432,7 @@ class App {
     if (on && this.renderer.xr.isPresenting) this.togglePanel(true);
     this.resize();
     this.changed();
+    this.refocus(on ? 'r-head' : 'physics');
   }
 
   // ── tour ─────────────────────────────────────────────────────────────────
@@ -470,6 +480,7 @@ class App {
     }
     this.resize();
     this.changed();
+    this.refocus(on ? 't-head' : 'explore');
   }
 
   /** The surroundings: the magnets come and go, and the floor makes room for the pieces. */

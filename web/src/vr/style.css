@@ -76,6 +76,7 @@ button:hover { text-decoration-color: #fff; }
 @media (max-width: 1200px) { #source .hits { display: none; } } /* so that the row at the bottom stays one row */
 .key:active:enabled { background: rgba(245, 238, 230, 0.26); }
 @media (hover: hover) { .key:hover:enabled { border-color: #f5eee6; } }
+h2:focus { outline: none; }
 :focus-visible, .file:focus-within { outline: 2px solid #f5eee6; outline-offset: 4px; }
 .enter button { font-size: 24px; }
 .enter { display: flex; flex-wrap: wrap; align-items: center; }

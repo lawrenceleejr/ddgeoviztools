@@ -2824,6 +2824,38 @@ const tests = {
     clean(page);
   },
 
+  async 'the keyboard goes on where the page does'() {
+    const page = await open({ headset: false });
+    const on = () => page.evaluate(() => document.activeElement.id);
+    const press = async (id, then) => {
+      await page.focus(`#${id}`);
+      await page.keyboard.press('Enter');
+      await page.waitForFunction((then) => document.activeElement.id === then, then, { timeout: 5000 }).catch(() => {});
+      check(await on() === then, `after ${id} the focus is on "${await on()}", not ${then}`);
+    };
+    await press('explore', 't-head');
+    await press('t-end', 'explore');
+    await press('physics', 'r-head');
+    await page.evaluate(() => { app.run.show(1, true); app.run.play(false); });
+    await press('r-inside', 'i-head');
+    await press('i-end', 'open');
+    await press('r-end', 'physics');
+    // Someone with a mouse sees no frame around the cross, and someone with keys does.
+    const framed = () => page.evaluate(() => document.activeElement.matches(':focus-visible'));
+    await press('open', 'close');
+    check(await framed(), 'no frame for the keyboard');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('options').hidden);
+    await page.click('#open');
+    check(await on() === 'close' && !await framed(), 'a frame for the mouse');
+    await page.click('#close');
+    // What was not on something that went stays where it is.
+    await page.focus('#music');
+    await page.evaluate(() => app.tour.start());
+    check(await on() === 'music', `moved to ${await on()}`);
+    clean(page);
+  },
+
   async 'a tap pulls the focus to what was tapped, and the camera can be reset'() {
     const page = await open({ phone: true, query: '?lens' });
     const spot = (p) => page.evaluate((q) => { // where a point of the detector is on the screen, and how far

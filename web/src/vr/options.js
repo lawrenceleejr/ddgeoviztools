@@ -164,7 +164,7 @@ export class Options {
     $('open').setAttribute('aria-expanded', on);
     $('copied').textContent = '';
     if (!on) $('bad').textContent = '';
-    (on ? $('close') : $('open')).focus({ preventScroll: true, focusVisible: false });
+    (on ? $('close') : $('open')).focus({ preventScroll: true, focusVisible: this.app.keyed });
   }
 
   /** The sheet, the row at the bottom and the detector go together. */
