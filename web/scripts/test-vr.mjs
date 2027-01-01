@@ -2284,6 +2284,47 @@ const tests = {
     return `at most ${(r.bend * 57.3).toFixed(1)}° from piece to piece, ${(r.miss * 1000).toFixed(1)} mm off`;
   },
 
+  async 'labels can be read on a small phone, and none touches the next'() {
+    const page = await open({ headset: false });
+    for (const [width, height] of [[360, 640], [390, 844], [844, 390], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      const r = await page.evaluate(() => {
+        const { renderer, labels, scene, camera } = app;
+        renderer.setAnimationLoop(null);
+        app.events.forEach((e) => { e.view.visible = false; });
+        for (const m of [app.detector, app.studio, app.lattice, app.beams, app.bib]) m.visible = false;
+        renderer.setSize(innerWidth, innerHeight, false);
+        app.setCut(90);
+        camera.position.set(13.6, 7.2, 10.2).setLength(app.fitting());
+        camera.lookAt(0, 0, 0);
+        camera.updateMatrixWorld();
+        for (let i = 0; i < 40; i++) labels.update(camera.position, 0.05);
+        renderer.render(scene, camera);
+        const [w, h] = [innerWidth, innerHeight];
+        const gl = renderer.getContext();
+        const d = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
+        const on = (x, y) => d[(y * w + x) * 4 + 1] > 70;
+        let right = 0;
+        for (let y = 0; y < h; y++) for (let x = right; x < w; x++) if (on(x, y)) right = x;
+        // How high each name is, from the bottom up, as far to the left as the widest one goes.
+        const wide = Math.round(5.6 * Math.max(11, (0.0135 * h) / 2 / Math.tan((camera.fov * Math.PI) / 360)));
+        const lines = [];
+        for (let y = 0, was = false; y < h; y++) {
+          let is = false;
+          for (let x = right - wide; x < right; x++) is ||= on(x, y);
+          if (is && !was) lines.push(0);
+          if (is) lines[lines.length - 1]++;
+          was = is;
+        }
+        return { lines, right };
+      });
+      check(r.lines.length === 7 && r.lines.every((n) => n >= 8) && r.right < width - 2, `${width} × ${height}: ${JSON.stringify(r)}`);
+    }
+    clean(page);
+  },
+
   async 'every example hit is inside the detector, every track starts at the collision'() {
     const page = await open();
     const r = await page.evaluate(() => app.events.map(({ view: { event: e } }) => ({

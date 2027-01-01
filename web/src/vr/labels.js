@@ -77,7 +77,7 @@ export class Labels extends Mesh {
     const g = new BufferGeometry();
     for (const [name, size] of [['aAt', 2], ['aEnd', 2], ['aCorner', 4], ['aLook', 3], ['aText', 2]]) g.setAttribute(name, new BufferAttribute(new Float32Array(data[name]), size));
     g.setIndex(index);
-    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uInk: { value: 1 }, uFlat: { value: 1 }, uEnd: { value: 1 }, uAxis: { value: 0 }, uFade: { value: 1 }, uEye: { value: new Vector3(10, 5, 10) } };
+    const uniforms = { map: { value: tex }, uPhi: { value: Math.PI / 2 }, uShow: { value: null }, uInk: { value: 1 }, uFlat: { value: 1 }, uLeast: { value: 0 }, uEnd: { value: 1 }, uAxis: { value: 0 }, uFade: { value: 1 }, uEye: { value: new Vector3(10, 5, 10) } };
     super(g, new ShaderMaterial({
       uniforms,
       transparent: true,
@@ -89,6 +89,7 @@ attribute vec2 aAt, aEnd, aText;
 attribute vec4 aCorner; // corner, uv
 attribute vec3 aLook; // part, kind (0 text, 1 line, 2 dot), near
 uniform float uPhi, uFlat;
+uniform float uLeast; // the size of 11 px on the page, for each metre of distance
 uniform float uEnd, uFade; // 1 when the column is at the -z end, -1 at the other
 uniform float uAxis; // 1 in a view along the beam: a column beside the rings, inside out
 uniform vec3 uEye; // between the eyes, in the detector's coordinates, so both eyes agree
@@ -126,6 +127,8 @@ void main() {
     up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
   }
   float em = min((uFlat > 0.5 ? 0.0135 : 0.018) * far, aLook.z > 0.5 ? 0.08 : 0.40);
+  if (uFlat > 0.5) em = max(em, uLeast * far);
+  float apart = max(1.0, 1.25 * em / (close ? 0.1 : 0.56)); // larger type needs its rows further apart
   float hair = 0.0007 * far;
   // Which way the text runs: away from the detector, to whichever side that is.
   vec3 along = mat3(modelMatrix) * (uAxis > 0.5 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, -uEnd));
@@ -141,7 +144,7 @@ void main() {
   }
   // The rows of a column are stacked upright as you see it, so they keep their
   // distance from any side and at any cutaway.
-  #define ROW(rz) (middle + up * (uAxis > 0.5 ? 2.05 - rz.x : rz.x - centre.x) * scale - along * (rz.y - centre.y))
+  #define ROW(rz) (middle + up * (uAxis > 0.5 ? 2.05 - rz.x : rz.x - centre.x) * apart * scale - along * (rz.y - centre.y))
   // Along the beam the points are on a ray through the quarter that is never cut away.
   vec3 on = uAxis > 0.5 ? vec3(0.82 * aAt.x, -0.57 * aAt.x, 0.0) : face(aAt, uPhi);
   vec3 a = aText.y > 0.5 ? (modelMatrix * vec4(on, 1.0)).xyz : ROW(aAt);

@@ -1038,6 +1038,7 @@ class App {
     }
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.fov = innerWidth < innerHeight ? 50 : 40;
+    this.labels.uniforms.uLeast.value = (22 * Math.tan((this.camera.fov * Math.PI) / 360)) / innerHeight;
     if (this.shift[0] || this.shift[1]) this.camera.setViewOffset(innerWidth, innerHeight, ...this.shift, innerWidth, innerHeight);
     this.makeRoom();
     if (this.tour.on) this.tour.look();
