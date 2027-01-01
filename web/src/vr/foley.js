@@ -90,7 +90,10 @@ export class Foley {
   }
 
   /** There is something new to read. Loud enough to be heard over the music, as it calls for a look. */
-  tick(loud = 0.5) { this.hit(this.note, this.ctx.currentTime + 0.005, loud, 1); }
+  tick(loud = 0.34) { this.hit(this.note, this.ctx.currentTime + 0.005, loud, 1); }
+
+  /** A part of the detector is put in its place, or taken away: low and soft. */
+  place(up) { this.hit(this.note, this.ctx.currentTime + 0.005, 0.16, up ? 0.5 : 0.36); }
 
   /** A collision: a drum's falling note, with the knock that starts it. */
   thud(t = this.ctx.currentTime + 0.005) {
@@ -119,7 +122,7 @@ export class Foley {
     if (!this.load) {
       const hum = new GainNode(ctx, { gain: 0 });
       hum.connect(this.out);
-      const notes = [41, 61.9].map((f, i) => { const o = new OscillatorNode(ctx, { type: 'sine', frequency: f }); o.connect(new GainNode(ctx, { gain: i ? 0.35 : 1 })).connect(hum); o.start(t); return [o, f]; });
+      const notes = [41, 61.9, 123].map((f, i) => { const o = new OscillatorNode(ctx, { type: 'sine', frequency: f }); o.connect(new GainNode(ctx, { gain: [1, 0.35, 0.12][i] })).connect(hum); o.start(t); return [o, f]; });
       this.load = { hum, notes };
     }
     this.load.hum.gain.setTargetAtTime(0.16 * p * p, t, 0.05);

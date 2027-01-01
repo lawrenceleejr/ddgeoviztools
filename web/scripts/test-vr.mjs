@@ -1665,7 +1665,7 @@ const tests = {
       const h = xrd.hands.right;
       const out = { near: [panel.scale.x, panel.position.distanceTo(app.head.clone().applyMatrix4(rig.matrixWorld))] };
       let clicks = 0;
-      app.music.foley = { ...app.music.foley, tick: () => { clicks++; }, thud() {}, strain() {}, move() {}, hum() {}, out: app.music.foley?.out };
+      app.music.foley = { ...app.music.foley, tick: () => { clicks++; }, thud() {}, strain() {}, place() {}, move() {}, hum() {}, out: app.music.foley?.out };
       // Each bone is where the headset has the joint.
       const bone = k.skin.bones['index-finger-tip'];
       const V = panel.position.constructor;
@@ -2101,7 +2101,7 @@ const tests = {
       let [fast, turned, inside, ran, open, jumps, size, rate] = [0, 0, 0, 0, 0, 0, 1, 0]; // rate: how fast it grows, 1/s
       const dt = 1 / 30;
       let clicks = 0; let told = null; let faint = 1; const shifts = [];
-      app.music.foley = { ...app.music.foley, tick: () => { clicks++; } , thud() {}, strain() {}, move() {}, hum() {}, out: app.music.foley?.out };
+      app.music.foley = { ...app.music.foley, tick: () => { clicks++; } , thud() {}, strain() {}, place() {}, move() {}, hum() {}, out: app.music.foley?.out };
       while (!ride.over) {
         const [at, yaw, dark] = [app.rig.position.clone(), app.rig.rotation.y, veil.material.opacity];
         step(dt);
@@ -2114,6 +2114,16 @@ const tests = {
         const ink = car.words.material.opacity;
         if (car.told !== told) { if (told) shifts.push([faint, ink]); told = car.told; }
         faint = ink;
+        // The story: two photons in the dark and again afterwards, a detector that is taken away and comes back.
+        const { uShow, uLit } = app.detector.uniforms;
+        const parts = app.groups.map((_, i) => uShow.value[i] * uLit.value[i]);
+        const story = (out.story ??= { home: '', least: 9, back: [], quiet: false, music: [] });
+        if (!story.music.includes(app.music.part)) story.music.push(app.music.part);
+        if (ride.line.id === 'home' && ride.t > ride.line.t + 4) story.home = [app.run.on, app.showEvent, app.eventIndex, app.shot.event.title, app.shot.front > 1e8, Math.max(...parts) < 0.2].join();
+        if (ride.line.id === 'caught' && ride.t > ride.line.t + 4) story.caught = app.groups.filter((_, i) => parts[i] > 0.5).map((g) => g.id).join();
+        if (ride.line.id === 'plan') { story.least = Math.min(story.least, parts.filter((v) => v > 0).length); story.quiet = !app.run.playing && app.run.on; }
+        if (ride.line.id === 'help') story.back.push(parts.filter((v) => v > 0).length);
+        if (ride.line.id === 'yours') story.whole = [parts.every((v) => Math.abs(v - 1) < 0.01), app.run.playing].join();
         said.add(ride.line?.id); words.add(ride.car.told);  read[ride.car.told] = (read[ride.car.told] ?? 0) + dt;
         const d = app.rig.position.distanceTo(at);
         if (app.panel.visible) out.menu = true;
@@ -2138,6 +2148,7 @@ const tests = {
       // Then it is theirs. The menu waits for the controllers.
       ride.step = step;
       await t.frames(3);
+      out.loud = app.music.part;
       out.stays = ride.car.visible && !ride.car.sign.visible && Math.abs(eye().y - 3.1) < 0.02 && Math.abs(eye().x - 5) < 0.1;
       const { time } = app.run;
       out.goes = [app.run.on, app.run.playing, time >= 300 && time < 310, app.run.chart.visible, app.showEvent].join();
@@ -2163,6 +2174,10 @@ const tests = {
     near(r.child[0], 3.3, 0.02, 'the eyes of a child'); near(r.child[1], 2.2, 0.02, 'the platform under its feet');
     check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.fades && r.arrow && r.aside && r.along && r.soft, `something is missing: ${JSON.stringify(r)}`);
     check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.size > 20 && r.rate < 0.9, `no comfortable ride: ${JSON.stringify(r)}`);
+    const { home, caught, least, back, quiet, whole, music } = r.story;
+    check(home === 'false,true,2,Two Photons,true,true' && caught === 'ecal' && least === 0 && quiet && whole === 'true,true', `the story: ${JSON.stringify(r.story)}`);
+    check(back[0] === 0 && back.at(-1) === 9 && new Set(back).size === 10 && back.every((n, i) => !i || n >= back[i - 1]), `it does not come back part by part: ${JSON.stringify(r.story)}`);
+    check(music.length > 4 && Math.max(...music) <= 1 && r.loud === 1, `the music: ${music}, then ${r.loud}`);
     const { muons, higgs, light, run: going, crash } = r.rail;
     check(crash.wave > 0.8 && light.wave > 0.8 && muons.wave === 0 && muons.high < 0.5 && higgs.high > 0.8 && going.high > 0.7 && going.low < 0.45 && going.wave > 0.8, `the lights in the rail: ${JSON.stringify(r.rail)}`);
     check(r.theirs && r.goes === 'true,true,true,true,true' && r.stays && r.light && r.menu2 && r.press && r.asked === 'true|Still there? Press any button to continue.|true' && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
@@ -2190,7 +2205,7 @@ const tests = {
         // All of it, at once. The picture is where the ride is, and the words on the page are the ones of the moment.
         const step = ride.step.bind(ride); ride.step = () => {};
         const said = new Set(); const words = new Set(); const events = new Set(); let [inside, ran, jump, size, ticks, cut] = [0, 0, 0, 1, 0, 0]; let wide = true;
-        app.music.foley = { ...app.music.foley, tick: () => { ticks++; }, thud() {}, strain() {}, move() {}, hum() {}, out: app.music.foley?.out };
+        app.music.foley = { ...app.music.foley, tick: () => { ticks++; }, thud() {}, strain() {}, place() {}, move() {}, hum() {}, out: app.music.foley?.out };
         const veil = $('#d-dark');
         while (!ride.over) {
           const at = camera.position.clone(); const dark = Number(veil.style.opacity);
@@ -2249,17 +2264,17 @@ const tests = {
     await page.evaluate(async () => { app.ride.seat.free = 9; for (let i = 0; i < 200; i++) app.ride.step(0.05); });
     check(Math.abs((await now()).yaw) < 0.01, 'it does not turn back');
     // To another line, with what has happened before it.
-    for (let i = 0; i < 4; i++) await page.click('#d-next');
-    const onion = await now(); check(onion.i === 4 && onion.cut === 90 && onion.paused, JSON.stringify(onion));
-    await page.keyboard.press('ArrowLeft'); const open_ = await now(); check(open_.i === 3 && open_.cut === 0, JSON.stringify(open_));
-    await page.evaluate(() => document.querySelectorAll('#d-line button')[14].click());
+    for (let i = 0; i < 5; i++) await page.click('#d-next');
+    const onion = await now(); check(onion.i === 5 && onion.cut === 90 && onion.paused, JSON.stringify(onion));
+    await page.keyboard.press('ArrowLeft'); const open_ = await now(); check(open_.i === 4 && open_.cut === 0, JSON.stringify(open_));
+    await page.evaluate(() => document.querySelectorAll('#d-line button')[15].click());
     const small = await page.evaluate(() => [app.ride.line.id, app.inside.immerse.on, app.world.matrix.elements[0]].join()); check(small === 'shrink,true,1', small);
-    await page.evaluate(() => document.querySelectorAll('#d-line button')[12].click());
+    await page.evaluate(() => document.querySelectorAll('#d-line button')[13].click());
     const crash = await page.evaluate(() => [app.ride.line.id, app.inside.immerse.on, app.eventIndex, app.cut, app.showEvent].join()); check(crash === 'another,false,2,90,true', crash);
     await page.keyboard.press('o'); await page.keyboard.press('p');
     check(await page.evaluate(() => !app.options.isOpen), 'the options came');
     // The physics run that it shows has the same key. It must not stop with the ride, or it would stay stopped.
-    await page.evaluate(() => [...document.querySelectorAll('#d-line button')].at(-3).click()); await page.evaluate(() => document.activeElement.blur());
+    await page.evaluate(() => [...document.querySelectorAll('#d-line button')].at(-4).click()); await page.evaluate(() => document.activeElement.blur());
     const run = () => page.evaluate(() => [app.run.on, app.run.playing, app.ride.paused].join());
     const one = await run(); await page.keyboard.press('Space'); const two = await run();
     check(one === 'true,true,true' && two === 'true,true,false', `Space: ${one} ${two}`);
@@ -2309,7 +2324,7 @@ const tests = {
       const { veil } = app.inside.immerse;
       const out = { begins: [app.studio.visible, app.scene.background === null, ride.car.visible || ride.t < 2, app.panel.visible].join() };
       const step = ride.step.bind(ride); ride.step = () => {};
-      app.music.foley = { ...app.music.foley, tick() {}, thud() {}, strain() {}, move() {}, hum() {}, out: app.music.foley?.out };
+      app.music.foley = { ...app.music.foley, tick() {}, thud() {}, strain() {}, place() {}, move() {}, hum() {}, out: app.music.foley?.out };
       const words = new Set(); const sizes = {}; const room = {}; let [black, away, early, grows, most, inside] = [0, 0, 0, 0, 0, 0]; const dt = 1 / 30;
       while (!ride.over) {
         const was = size();
@@ -2356,10 +2371,11 @@ const tests = {
     check(left === '1,false,false,false,true,1,90', `left behind: ${left}`);
     // Ended in the middle, or before the controllers are taken: the page is as it was before.
     await page.evaluate(() => { app.setCut(45); app.toggleLabels(); });
-    for (const where of ['early', 'loose']) {
+    for (const where of ['early', 'gone', 'loose']) {
       await enter(page, 'ar');
       const done = await page.evaluate(async (where) => {
-        app.startRide(); await t.frames(3); app.ride.go(where === 'early' ? 1 : 15); await t.frames(3);
+        app.startRide(); await t.frames(3); app.ride.go(app.ride.lines.findIndex((l) => l.id === { early: 'big', gone: 'plan', loose: 'shrink' }[where])); await t.frames(3);
+        if (where === 'gone') { for (let i = 0; i < 40; i++) app.ride.step(0.1); return app.groups.filter((_, i) => app.detector.uniforms.uShow.value[i]).length; }
         if (where === 'early') return '';
         app.ride.over = true; await t.frames(3);
         // Recentered, it is the usual model with the menu; the diagram does not get in the way of that, and nor does a hand.
@@ -2372,11 +2388,12 @@ const tests = {
         app.startRide(); await t.frames(2); app.ride.over = true; await t.frames(3); said.push(app.ride.loose);
         return said.join(' | ');
       }, where);
+      if (where === 'gone') check(done === 0, `${done} parts are there`);
       if (where === 'loose') check(done === 'false,false,false,false,true,180,0.10 | false,false,false,false,true,180,0.10 | true', `after the ride: ${done}`);
       await page.evaluate(() => app.exit());
       await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled);
-      const page_ = await page.evaluate(() => [app.cut, app.showLabels, app.showEvent, app.run.on, app.studio.floor.scale.x].join());
-      check(page_ === '45,false,true,false,1', `${where}: the page is not as it was: ${page_}`);
+      const page_ = await page.evaluate(() => [app.cut, app.showLabels, app.showEvent, app.run.on, app.studio.floor.scale.x, app.groups.every((_, i) => app.detector.uniforms.uShow.value[i] * app.detector.uniforms.uLit.value[i] === 1), app.music.part].join());
+      check(page_ === '45,false,true,false,1,true,1', `${where}: the page is not as it was: ${page_}`);
     }
     await page.goto(page.url().replace('&ride', '&kiosk=ride'));
     await page.waitForFunction(() => document.body.dataset.ready && app.kiosk?.phase === 'ride');

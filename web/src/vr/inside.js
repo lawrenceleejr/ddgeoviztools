@@ -245,7 +245,7 @@ export class Inside {
       // It trembles when it is about to give.
       if (!app.calm.matches && p > 0.55) camera.rotateZ(0.012 * (p - 0.55) * Math.sin(performance.now() * 0.071));
     }
-    app.music.foley?.strain(this.going ? 0 : this.pressed);
+    if (!app.ride?.on) app.music.foley?.strain(this.going ? 0 : this.pressed); // the ride has its own use for it
     this.ring(!this.going && this.near > 0.25);
     if (!this.going && this.pressed > 0.97) this.enter();
   }
