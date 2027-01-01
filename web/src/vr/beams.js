@@ -15,6 +15,7 @@ const QUADS = 5;
 
 export class Beams extends Group {
   steady = { value: 0 };
+  long = { value: 9 }; // m of it on each side
 
   constructor() {
     super();
@@ -30,12 +31,12 @@ export class Beams extends Group {
     g.setAttribute('aQuad', new BufferAttribute(new Float32Array(quad), 1));
     g.setIndex(index);
     const material = (depthFunc, share) => new ShaderMaterial({
-      uniforms: { ...light, uShare: { value: share }, uSteady: this.steady },
+      uniforms: { ...light, uShare: { value: share }, uSteady: this.steady, uLong: this.long },
       depthFunc,
       side: DoubleSide, // a trail faces either way, depending on which way its beam goes
       vertexShader: /* glsl */ `
 attribute float aQuad;
-uniform float uFront, uSteady;
+uniform float uFront, uSteady, uLong;
 varying vec2 vQ;
 varying float vQuad, vTrail;
 ${CAMERA_LOCAL}
@@ -54,7 +55,7 @@ void main() {
   // What a shutter would see: the faster, the longer.
   vTrail = 0.10 * (uFront < 0.0 ? sqrt(36.0 - 60.0 * uFront) : 6.0);
   if (aQuad < 1.5) {
-    p.z += way * (uSteady > 0.0 ? position.y * 9.0 : (position.y * 0.5 - 0.5) * vTrail * 4.0);
+    p.z += way * (uSteady > 0.0 ? position.y * uLong : (position.y * 0.5 - 0.5) * vTrail * 4.0);
     vec3 side = cross(vec3(0.0, 0.0, 1.0), eye - p);
     p += normalize(side + vec3(1e-5, 0.0, 0.0)) * position.x * wide;
   }
@@ -69,7 +70,7 @@ void main() {
 }`,
       fragmentShader: /* glsl */ `
 ${LIGHT}
-uniform float uShare, uSteady;
+uniform float uShare, uSteady, uLong;
 varying vec2 vQ;
 varying float vQuad, vTrail;
 void main() {
@@ -97,7 +98,7 @@ void main() {
     c *= left;
   }
   // Without the lens there is no glow around bright things, and no film to hold them.
-  gl_FragColor = vec4((uPost > 0.5 ? c : 0.8 * (1.0 - exp(-0.5 * c))) * uShare, 0.0);
+  gl_FragColor = vec4((uPost > 0.5 ? c : 0.8 * (1.0 - exp(-0.5 * c))) * min(1.0, uLong > 9.0 ? 3.0 * uShare : uShare), 0.0); // from beside the magnets one would hardly see it in them
 }`,
       transparent: true,
       depthWrite: false,

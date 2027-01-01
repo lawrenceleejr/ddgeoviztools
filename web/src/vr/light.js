@@ -102,6 +102,7 @@ export const light = {
   uEnds: { value: 0 }, // 1 when both ends of the detector are out of the way, for the view along the beam
   uPaint: { value: 0 }, // 1 to draw only what surfaces make of light from the collision (plate.js)
   uTime: { value: 0 },
+  uLamp: { value: 0 }, // 1 when whoever looks carries a light down the tunnel (ride.js)
 };
 
 /** Vertex helper: the camera in detector coordinates (rotation + uniform scale). */
@@ -136,7 +137,7 @@ const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})
 export const LIGHT = /* glsl */ `
 uniform highp sampler2DShadow uShadow;
 uniform highp sampler2D uBlock, uGrid;
-uniform float uBaked, uWedge, uOuter, uHaze, uFine, uPost, uFront, uKick, uNear, uEnds, uPaint, uTime;
+uniform float uBaked, uWedge, uOuter, uHaze, uFine, uPost, uFront, uKick, uNear, uEnds, uPaint, uTime, uLamp;
 
 uniform vec3 uKey;
 uniform mat3 uKeyFrame;

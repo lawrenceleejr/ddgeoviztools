@@ -298,6 +298,7 @@ textarea {
 .kiosk a[href]:not(.off) { text-decoration: none; cursor: default; }
 .kiosk .file, .kiosk .modes .off, .kiosk .about, .kiosk section:has(> #snippet), .kiosk #save, .kiosk .press { display: none; }
 .kiosk .touring .enter, .kiosk .running .enter { display: flex; }
+.ride #ar { display: none; }
 .kiosk .touring #explore, .kiosk .running #explore { display: none; }
 #invite { text-wrap: balance; font-size: 17px; color: #d9cfc4; margin-top: 10px; }
 .asking #explore { display: none; }

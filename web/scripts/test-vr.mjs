@@ -1455,7 +1455,7 @@ const tests = {
     await page.evaluate(() => document.querySelector('#exhibit .off').click());
     await page.waitForURL((u) => !u.search);
     await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 45000 });
-    check(await page.evaluate(() => !app.kiosk) && await ways() === 'Start kiosk mode', 'still in kiosk mode');
+    check(await page.evaluate(() => !app.kiosk) && await ways() === 'Start kiosk mode,Start the ride', 'still in kiosk mode');
     clean(page);
   },
 
@@ -1521,6 +1521,70 @@ const tests = {
     });
     check(r.tour && r.goes && r.run && r.ask && r.lies && r.up && r.next && r.one && r.press && r.down && r.pushed && r.hands && r.worn && r.laid && r.swapped && r.same, JSON.stringify(r));
     check(r.words.join() === 'controllers,true,begin' && r.free === ',false,true,true,true' && r.cut === 90 && r.scale === 'life', JSON.stringify(r));
+    clean(page);
+  },
+
+  async 'the ride: put the headset on, and it goes by itself, in less than five minutes'() {
+    // As long as the words say that they are (64 kbit/s).
+    const lines = JSON.parse(readFileSync(new URL('../src/vr/ride.json', import.meta.url)));
+    for (const { id, seconds } of lines) near(readFileSync(new URL(`../public/vr/voice/ride-${id}.mp3`, import.meta.url)).length / 8000, seconds + 0.25, 0.25, `the length of ${id}`);
+    const page = await open({ query: '?nolens&kiosk=ride', motion: 'no-preference' });
+    check(await page.evaluate(() => app.kiosk.way === 'ride' && getComputedStyle(document.getElementById('ar')).display === 'none' && app.ride.takes < 290), 'not ready for a ride');
+    await page.click('#vr');
+    await page.waitForFunction(() => app.ride.on && app.ride.scene && app.kiosk.phase === 'ride');
+    const r = await page.evaluate(async () => {
+      const { ride, kiosk: k } = app;
+      let came = 0;
+      k.count = () => { came++; };
+      k.feel = () => false;
+      const out = {};
+      const { body } = ride.car;
+      out.seen = [app.panel.visible, app.run.chart.visible, ride.car.visible, body.visible, app.input.hands.some((h) => h.ray.visible || h.real.visible), app.labels.visible].join();
+      // Whatever is pressed, it goes on.
+      const was = app.rig.position.clone();
+      const { left, right } = xrd.controllers;
+      left.updateAxes('thumbstick', 0, -1); right.updateAxes('thumbstick', 1, 0);
+      await t.tap('right', 'trigger'); await t.tap('right', 'squeeze'); await t.tap('left', 'x-button'); await t.tap('left', 'y-button'); await t.tap('right', 'a-button');
+      left.updateAxes('thumbstick', 0, 0); right.updateAxes('thumbstick', 0, 0);
+      out.alone = ride.on && k.phase === 'ride' && !k.guest && !app.panel.visible && !app.inside.immerse.on && app.eventIndex === 0 && app.rig.position.distanceTo(was) < 0.5;
+      // All of it, at once.
+      const step = ride.step.bind(ride);
+      ride.step = () => {};
+      const veil = app.inside.immerse.veil;
+      const said = new Set(); const events = new Set(); const words = new Set();
+      let [fast, turned, inside, ran, open, jumps] = [0, 0, 0, 0, 0, 0];
+      const dt = 1 / 30;
+      while (!ride.over) {
+        const [at, yaw, dark] = [app.rig.position.clone(), app.rig.rotation.y, veil.material.opacity];
+        step(dt);
+        if (ride.over) break;
+        said.add(ride.line?.id); words.add(ride.car.told);
+        const d = app.rig.position.distanceTo(at);
+        if (dark < 0.9 && veil.material.opacity < 0.9) { fast = Math.max(fast, d / dt); turned += Math.abs(app.rig.rotation.y - yaw); } else if (d > 0.1) jumps++;
+        if (app.inside.immerse.on) inside += dt;
+        if (app.run.playing) ran += dt;
+        if (app.showEvent && !app.run.on && !app.inside.immerse.on) events.add(app.eventIndex);
+        if (ride.line?.id === 'onion') open = app.cut;
+      }
+      Object.assign(out, { said: said.size, events: [...events].join(), fast, turned, inside, ran, open, jumps, words: words.size, t: ride.t });
+      out.dark = veil.visible && veil.material.opacity === 1 && !app.run.on && !app.inside.immerse.on;
+      // Whoever stays sees it again. The next head is one more.
+      ride.step = step;
+      k.t = 1e3; await t.frames(3);
+      out.again = ride.t < 2 && !ride.over && came === 0;
+      app.last -= 10000; await t.frames(3);
+      out.next = came === 1 && ride.t < 2 && ride.on;
+      return out;
+    });
+    check(r.seen === 'false,false,true,true,false,false' && r.alone, `it does not go by itself: ${JSON.stringify(r)}`);
+    check(r.said === lines.length && r.events === '0,4' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 2 && r.words > lines.length, `something is missing: ${JSON.stringify(r)}`);
+    check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0, `no comfortable ride: ${JSON.stringify(r)}`);
+    check(r.dark && r.again && r.next, `it does not start over: ${JSON.stringify(r)}`);
+    await page.evaluate(() => app.exit());
+    await page.waitForFunction(() => !app.renderer.xr.isPresenting);
+    await page.waitForFunction(() => app.kiosk.phase === 'tour');
+    const left = await page.evaluate(() => [app.ride.on, app.ride.car.visible, app.inside.immerse.veil.visible, app.detector.uniforms.uLit.value.every((x) => x >= 0), app.beams.long.value, app.inside.quanta.rate].join());
+    check(left === 'false,false,false,true,9,1', `left behind: ${left}`);
     clean(page);
   },
 

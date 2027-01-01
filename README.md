@@ -603,6 +603,16 @@ Chrome is started with `--autoplay-policy=no-user-gesture-required`; `?kiosk=qui
 The spoken lines come from `web/scripts/make-voice.py`.
 In kiosk mode the reset button, and the R key, start the show over.
 
+**The ride**, `vr/?kiosk=ride`, is for children and for anyone who has never held a game
+controller. Press the VR icon once when you set it up. From then on it starts by itself, about two seconds after
+someone puts the headset on, and takes three minutes. The visitor stands or sits on a
+platform with a rail, which goes slowly along the magnets, up to the detector and into it. They see a
+collision, the same kind of thing smaller than an atom, and a physics run. A voice explains it
+in simple words, which are also shown as captions. Controllers do nothing. At the end it asks to
+hand on the headset, and goes dark until the next person has it on, or for 20 seconds if the
+same one stays. `?kiosk=ride,quiet` is the ride without sound. The words are in `web/src/vr/ride.json`; after changing
+them, run `make-voice.py` again, which also measures how long each line takes.
+
 On Apple Vision Pro, look at a button and pinch to press it; hold a pinch to move the detector, and pinch
 with both hands to scale it. Its browser has VR and no view over the room.
 

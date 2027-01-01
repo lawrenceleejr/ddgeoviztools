@@ -64,14 +64,17 @@ export class Input {
   }
 
   attach(session) {
+    const { app } = this;
     this.reset();
     const hand = (e) => this.hands.find((h) => h.source === e.inputSource);
+    const idle = () => app.ride?.on; // nothing that is pressed does anything
     session.addEventListener('selectstart', (e) => {
+      if (idle()) return;
       if (brief(e.inputSource)) this.begin(e); // it points only now
       this.press(hand(e));
     });
     session.addEventListener('selectend', (e) => this.release(hand(e)));
-    session.addEventListener('squeezestart', (e) => { const h = hand(e); this.app.kiosk?.touch(!!h && !!this.meet(h)); if (h && !this.take(h)) h.squeeze = true; });
+    session.addEventListener('squeezestart', (e) => { if (idle()) return; const h = hand(e); this.app.kiosk?.touch(!!h && !!this.meet(h)); if (h && !this.take(h)) h.squeeze = true; });
     session.addEventListener('squeezeend', (e) => { const h = hand(e); if (h) { h.squeeze = false; h.menu = 0; } });
     session.addEventListener('inputsourceschange', ({ added = [], removed = [] }) => {
       if (![...added, ...removed].every(brief)) { this.reset(); return; }
@@ -180,6 +183,7 @@ export class Input {
 
   update(dt, frame, space, session) {
     const { app } = this;
+    if (app.ride?.on) return;
     for (const h of this.hands) if (h.brief) this.pose(h, frame, space);
     let n = 0;
     for (const source of session.inputSources) {

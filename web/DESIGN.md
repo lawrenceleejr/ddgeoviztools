@@ -159,6 +159,14 @@ draw twice, 90 times a second.
   by **Recenter**, so it is right for someone sitting, too. The model is 0.8 m away, within
   reach without a step out of the headset's boundary.
 
+- **The ride moves people** (`src/vr/ride.js`), which nothing else here does. So that it stays
+  comfortable they stand on a platform with a rail, which keeps still around them. It
+  goes straight ahead at about 1 m/s, starts and stops over 2.5 s, and never turns: where the
+  view has to turn it goes dark for 0.8 s and comes back the way they look. Its floor is the floor
+  of the room, and the rail is set by the height of the eyes, so it fits a child, or someone in a
+  chair. The plan is made from the lengths of the spoken lines, and the diagram of the
+  collision is slowed down to keep time with them. For people who asked for less motion it jumps.
+
 Budgets, checked by `npm run vr:test`: at most 9 draw calls and 200 k triangles
 a view of the page, 68 draw calls for both eyes of a headset, 24 of them for the controllers, and under 2 ms of script a frame. The emulator (Meta's IWER) covers
 sessions, poses, buttons and hands. It cannot measure the headset's GPU.

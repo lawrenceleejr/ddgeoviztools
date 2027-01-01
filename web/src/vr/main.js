@@ -231,7 +231,7 @@ class App {
     document.body.dataset.ready = 'true';
     countVisit();
     this.music.greet();
-    if (query.has('kiosk') && !embedded) this.kiosk = new Kiosk(this, { quiet: query.get('kiosk') === 'quiet', eyes: SAFARI, base: BASE, count: () => countVisitor(BASE) });
+    if (query.has('kiosk') && !embedded) this.kiosk = new Kiosk(this, { ...Object.fromEntries(query.get('kiosk').split(',').map((k) => [k, true])), eyes: SAFARI, base: BASE, count: () => countVisitor(BASE) });
     else if (query.has('tour') && !embedded) this.tour.start(); else this.open();
   }
 
@@ -1072,6 +1072,7 @@ class App {
   exit() { this.renderer.xr.getSession()?.end().catch(() => {}); }
 
   ended() {
+    this.ride?.end();
     this.inside.leave(true);
     const kept = this.roomy && (this.tour.on ? this.tour.saved.cut : this.cut) === PLACES.room.cut; // not one the user chose there
     this.roomy = false;
@@ -1159,7 +1160,9 @@ class App {
     const met = !run.on && this.shot?.update(dt, !!session && light.uFine.value > 0);
     if (met && this.colliding) this.collide();
     const { steady } = this.beams;
-    steady.value = run.on && !calm.matches ? Math.min(1, Math.max(0, steady.value + (run.playing ? dt : -dt) * 1.4)) : 0;
+    const far = this.ride?.beam;
+    steady.value = (run.on || far) && !calm.matches ? Math.min(1, Math.max(0, steady.value + (run.playing || far ? dt : -dt) * 1.4)) : 0;
+    this.beams.long.value = far || 9;
     this.beams.visible = !calm.matches && !this.inside.on && ((this.colliding && light.uFront.value < 1e8) || steady.value > 0);
     if (run.on) this.bib.sparkle(run, !this.inside.on); else this.bib.update(this.shot?.t, this.colliding);
     this.soft.update(run, run.on && !this.inside.on && !calm.matches);
@@ -1415,6 +1418,7 @@ class App {
   spinning = 0;
   swept = 0; // rad/s, how fast the detector was turned in this frame
 
+  ride = null; // ride.js, in a kiosk that gives it
   roomy = false; // the user's own room is around the detector
   spots = {}; // where the user has put the menu, for each scenery: [to the left, m from the head, up]
 
