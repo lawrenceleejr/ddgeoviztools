@@ -31,7 +31,7 @@ function shade() {
   return ball;
 }
 
-function material(map) {
+export function material(map) {
   // Labels have no depth and the panel is transparent, so this is drawn after them, among the
   // transparent things. It is solid all the same: nothing is blended, and it hides its own far side.
   const m = new MeshMatcapMaterial({ matcap: shade(), map, toneMapped: false, transparent: true });

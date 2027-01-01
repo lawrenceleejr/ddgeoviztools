@@ -1415,6 +1415,76 @@ const tests = {
     clean(page);
   },
 
+  async 'bare hands can be seen, press the menu with a fingertip, and tell what they can do'() {
+    const page = await open();
+    await page.evaluate(() => { xrd.primaryInputMode = 'hand'; });
+    await enter(page);
+    await page.waitForFunction(() => app.input.hands.every((h) => h.skin.visible), null, { timeout: 20000 });
+    const r = await page.evaluate(async () => {
+      const { panel, input, rig } = app;
+      const [, k] = input.hands;
+      const h = xrd.hands.right;
+      const out = { near: [panel.scale.x, panel.position.distanceTo(app.head.clone().applyMatrix4(rig.matrixWorld))] };
+      let clicks = 0;
+      app.music.foley = { ...app.music.foley, tick: () => { clicks++; }, thud() {}, strain() {}, move() {}, hum() {}, out: app.music.foley?.out };
+      // Each bone is where the headset has the joint.
+      const bone = k.skin.bones['index-finger-tip'];
+      const V = panel.position.constructor;
+      rig.updateMatrixWorld(true);
+      out.bone = new V().setFromMatrixPosition(bone.matrixWorld).distanceTo(k.skin.tip.clone().applyMatrix4(rig.matrixWorld));
+      // The fingertip so many m in front of a button.
+      h.quaternion.set(0, 0, 0, 1);
+      const to = async (id, far) => {
+        const b = panel.targets.find((q) => q.id === id);
+        const want = new V((b.x + b.w / 2 - 280) / 1000, (395 - b.y - b.h / 2) / 1000, far / panel.scale.x).applyMatrix4(panel.matrixWorld).applyMatrix4(rig.matrixWorld.clone().invert());
+        for (let i = 0; i < 2; i++) { const p = k.skin.tip; h.position.set(h.position.x + want.x - p.x, h.position.y + want.y - p.y, h.position.z + want.z - p.z); await t.frames(2); }
+      };
+      await to('next', 0.05);
+      out.over = [k.near, panel.hover?.id, k.ray.visible, app.eventIndex];
+      await to('next', 0.002); await to('next', -0.01); await to('next', 0.005); // pressed once, however long it stays
+      out.once = app.eventIndex;
+      await to('next', 0.03); await to('next', 0.002);
+      out.twice = [app.eventIndex, clicks];
+      await to('next', 0.3); await to('next', -0.1); await to('next', 0.002); // from behind it presses nothing
+      out.behind = app.eventIndex;
+      await to('cut45', 0.05); await to('cut45', 0.003);
+      out.cut = app.cut;
+      await to('next', 0.3);
+      // At life size a pinch that is held pulls the detector along.
+      h.position.set(0.3, 1.0, -0.3); await t.frames(3);
+      h.updatePinchValue(1); await new Promise((ok) => { setTimeout(ok, 400); }); await t.frames(3);
+      const was = app.world.matrix.elements[13];
+      for (let i = 1; i <= 10; i++) { h.position.set(0.3, 1.0 + 0.01 * i, -0.3); await t.frames(); }
+      for (let i = 0; i < 40; i++) await t.frames();
+      out.pull = app.world.matrix.elements[13] - was;
+      h.updatePinchValue(0); await t.frames();
+      // Held up in front of the face.
+      app.togglePanel(false);
+      h.quaternion.set(0.5, 0, 0, 0.866); h.position.set(0.13, 1.5, -0.33);
+      for (let i = 0; i < 300 && k.tips.show < 1; i++) await t.frames();
+      out.tips = [k.tips.visible, k.tips.words.length, k.tips.geometry.drawRange.count];
+      app.togglePanel(true);
+      // The controllers again: the menu goes back to where a ray is at ease.
+      xrd.primaryInputMode = 'controller'; await t.frames(5);
+      out.back = [input.hands.some((o) => o.skin.visible), panel.scale.x, k.tips.words.length];
+      return out;
+    });
+    const all = JSON.stringify(r);
+    check(r.near[0] === 0.55 && r.near[1] < 0.58 && r.bone < 1e-4, `where things are: ${all}`);
+    check(r.over.join() === 'true,next,false,0' && r.once === 1 && r.twice.join() === '2,2' && r.behind === 2 && r.cut === 45, `a fingertip: ${all}`);
+    near(r.pull, 0.4, 0.05, `pulled along: ${all}`);
+    check(r.tips.join() === 'true,4,96' && r.back.join().startsWith('false,1,'), `tips, and back: ${all}`);
+    clean(page);
+    await page.context().close();
+    // In one's own room the real hands are seen, through a hole in the picture.
+    const room = await open();
+    await room.evaluate(() => { xrd.primaryInputMode = 'hand'; });
+    await enter(room, 'ar');
+    await room.waitForFunction(() => app.input.hands.every((h) => h.skin.visible), null, { timeout: 20000 });
+    check(await room.evaluate(() => app.input.hands.every(({ skin }) => skin.mesh.material === skin.hole && skin.hole.opacity === 0)), 'a drawn hand over the real one');
+    clean(room);
+  },
+
   async 'look and pinch: a pointer that is there only while it is pressed'() {
     const page = await open();
     await enter(page);
@@ -1600,6 +1670,10 @@ const tests = {
     check(await page.evaluate(() => app.kiosk.way === 'ride' && getComputedStyle(document.getElementById('ar')).display === 'none' && app.ride.takes < 290), 'not ready for a ride');
     await page.click('#vr');
     await page.waitForFunction(() => app.ride.on && app.ride.scene && app.kiosk.phase === 'ride');
+    // Nothing to press, but one's own hands are there.
+    await page.evaluate(() => { xrd.primaryInputMode = 'hand'; });
+    await page.waitForFunction(() => app.input.hands.every((h) => h.skin.visible && !h.ray.visible));
+    await page.evaluate(async () => { xrd.primaryInputMode = 'controller'; await t.frames(3); });
     const r = await page.evaluate(async () => {
       const { ride, kiosk: k } = app;
       let came = 0;
@@ -1607,7 +1681,7 @@ const tests = {
       k.feel = () => false;
       const out = {};
       const { body } = ride.car;
-      out.seen = [app.panel.visible, app.run.chart.visible, ride.car.visible, body.visible, app.input.hands.some((h) => h.ray.visible || h.real.visible), app.labels.visible].join();
+      out.seen = [app.panel.visible, app.run.chart.visible, ride.car.visible, body.visible, app.input.hands.some((h) => h.ray.visible || h.real.visible || h.skin.visible), app.labels.visible].join();
       // Whatever is pressed, it goes on.
       // The captions stay where they are for a glance to the side, and come along with a look around.
       const { car } = ride;

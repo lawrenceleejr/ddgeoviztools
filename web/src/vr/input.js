@@ -1,22 +1,33 @@
 // Headset input, read straight from the WebXR input sources each frame.
-// Works with controllers and with bare hands (a pinch is a trigger).
+// Works with controllers and with bare hands: a pinch is a trigger, and a forefinger can press the
+// buttons of the menu itself, which is then within its reach.
 //
 // Some devices tell only of the moment of a pinch or a touch, and nothing in between: Apple
 // Vision Pro, where the ray goes from the eyes to what they look at, and phones, where it goes from
 // the camera through the finger. Such a source is there from the pinch to its end, without a ray to see.
 import { Vector3, Quaternion, Matrix4, Mesh, MeshBasicMaterial, CylinderGeometry, SphereGeometry, Group } from 'three';
 import { Controller, expected } from './controller.js';
+import { HandModel } from './hand.js';
 import { Tips } from './tips.js';
 
 const TAP_MS = 300;
 const DEAD = 0.15;
 const UP = new Vector3(0, 1, 0);
+const [REACH, BEHIND] = [0.08, 0.04]; // m before and behind the menu where a fingertip means its buttons
+const [TOUCH, FREE] = [0.007, 0.018]; // m from it, where a fingertip presses, and where it can press again
+const PULL = 4; // how much further than a bare hand the detector goes at life size, as a hand has no stick to walk with
+const CALM = 20; // 1/s, how soon what is held follows a bare hand, which trembles
 
 const brief = (source) => source.targetRayMode !== 'tracked-pointer';
+/** There is a controller for this side, too. */
+const held = (session, side) => { for (const s of session.inputSources) if (!s.hand && !brief(s) && s.handedness === side) return true; return false; };
 
 class Hand {
-  constructor(real) {
+  constructor(real, skin) {
     this.real = real; // the model of the controller
+    this.skin = skin; // and of the bare hand
+    this.near = false; // its fingertip is at the menu
+    this.armed = false; // and has been off it since it last pressed
     this.tips = new Tips(real.side);
     this.source = null;
     this.tracked = false;
@@ -52,8 +63,9 @@ export class Input {
     this.app = app;
     this.rig = rig;
     const ready = (model) => app.renderer.compileAsync(model, app.camera, app.scene);
-    this.hands = ['left', 'right'].map((side) => new Hand(new Controller(side, base, ready)));
-    for (const h of this.hands) rig.add(h.ray, h.real, h.tips);
+    this.hands = ['left', 'right'].map((side) => new Hand(new Controller(side, `${base}controllers/`, ready), new HandModel(side, `${base}hands/`, ready)));
+    this.handy = false; // without controllers
+    for (const h of this.hands) rig.add(h.ray, h.real, h.skin, h.tips);
     this.grabbing = 0;
     this.grab = { p: new Vector3(), yaw: 0, d: 1, world: new Matrix4() };
     this.now = { p: new Vector3(), yaw: 0, d: 1 };
@@ -101,7 +113,7 @@ export class Input {
 
   drop(h) {
     h.source = null; h.tracked = false; h.select = 0; h.squeeze = false; h.moved = false; h.brief = false;
-    h.was.length = 0; h.menu = 0; h.ray.visible = h.real.visible = h.tips.visible = false; h.tips.show = h.tips.since = 0;
+    h.was.length = 0; h.menu = 0; h.near = h.armed = false; h.ray.visible = h.real.visible = h.skin.visible = h.tips.visible = false; h.tips.show = h.tips.since = 0;
   }
 
   reset() {
@@ -121,10 +133,10 @@ export class Input {
   }
 
   press(h) {
-    if (!h) return;
+    if (!h || h.near) return;
     const hit = this.meet(h);
     this.app.kiosk?.touch(!!hit);
-    if (hit?.target) hit.target.run();
+    if (hit?.target) { if (h.source.hand) this.app.music?.foley?.tick(0.2); hit.target.run(); } // a hand feels nothing
     else if (hit) this.take(h);
     else { h.select = performance.now(); h.moved = false; }
   }
@@ -149,8 +161,24 @@ export class Input {
     h.select = 0;
   }
 
+  /** A fingertip at the menu lights up what is under it, and presses it. */
+  touch(h) {
+    const { app } = this;
+    const at = h.source.hand && h.skin.sure && !h.menu && !h.select && app.panel.under(_v.copy(h.skin.tip).applyMatrix4(this.rig.matrixWorld));
+    h.near = !!at && at.far < REACH && at.far > -BEHIND;
+    if (!h.near) { h.armed = !!at && at.far >= REACH; return null; }
+    h.ray.visible = false;
+    if (at.far > FREE) h.armed = true;
+    else if (at.far < TOUCH && h.armed) {
+      h.armed = false;
+      app.kiosk?.touch(true);
+      if (at.target) { app.music?.foley?.tick(0.2); at.target.run(); }
+    }
+    return at;
+  }
+
   /** Where a hand is and where it points. */
-  pose(h, frame, space) {
+  pose(h, frame, space, dt = 1) {
     const { rig } = this;
     const pose = frame.getPose(h.source.targetRaySpace, space);
     h.tracked = !!pose;
@@ -163,7 +191,7 @@ export class Input {
     h.ray.quaternion.copy(h.quat);
     h.origin.copy(h.pos).applyMatrix4(rig.matrixWorld);
     h.dir.set(0, 0, -1).applyQuaternion(h.quat).transformDirection(rig.matrixWorld);
-    h.hold.copy(h.origin);
+    if (h.source.hand && !h.brief) h.hold.lerp(h.origin, 1 - Math.exp(-dt * CALM)); else h.hold.copy(h.origin);
     if (h.brief) {
       const grip = h.source.gripSpace && frame.getPose(h.source.gripSpace, space);
       if (grip) h.hold.set(grip.transform.position.x, grip.transform.position.y, grip.transform.position.z).applyMatrix4(rig.matrixWorld);
@@ -186,26 +214,44 @@ export class Input {
 
   update(dt, frame, space, session) {
     const { app } = this;
-    if (app.ride?.on) return;
+    if (app.ride?.on) { this.bare(frame, space, session); return; }
     for (const h of this.hands) if (h.brief) this.pose(h, frame, space);
     let n = 0;
     for (const source of session.inputSources) {
       if (n === 2) break;
-      if (source.targetRayMode !== 'tracked-pointer') continue;
+      if (source.targetRayMode !== 'tracked-pointer' || (source.hand && held(session, source.handedness))) continue;
       // Hold on to a hand's slot, so a press and its release always pair up.
       const h = this.hands[source.handedness === 'right' ? 1 : 0];
       n++;
       if (h.brief) continue;
       if (h.source !== source && !source.hand) h.real.load(source.profiles);
+      if (h.source !== source) h.hold.set(0, 0, 0);
       h.source = source;
-      this.pose(h, frame, space);
+      this.pose(h, frame, space, h.hold.lengthSq() ? dt : 1);
       this.grip(h, frame, space);
-      if (source.gamepad) this.pad(h, source, dt);
+      if (source.hand) { h.skin.load(); h.skin.pose(source.hand, frame, space, app.roomy); } else h.skin.visible = h.skin.sure = false;
+      if (this.handy !== !!source.hand) { // the menu comes within reach, or goes back to where a ray is at ease
+        this.handy = !!source.hand;
+        app.panel.draw();
+        if (app.panel.visible && !app.spots[app.scenery]) app.placePanel();
+      }
+      if (source.gamepad && !source.hand) this.pad(h, source, dt);
     }
-    for (const h of this.hands) h.tips.update(dt, h, app, h.brief || h.select || h.squeeze || h.menu);
+    for (const h of this.hands) h.tips.update(dt, h.source?.hand ? h.skin : h.real, app, h.brief || h.select || h.squeeze || h.menu || h.near);
     this.point();
     for (const h of this.hands) if (h.menu && h.tracked) app.carryPanel(h.origin, h.dir, h.menu, h.at, h.what);
     this.drag();
+  }
+
+  /** On the ride there is nothing to press, but one's own hands are there. */
+  bare(frame, space, session) {
+    for (const { skin } of this.hands) skin.visible = false;
+    for (const source of session.inputSources) {
+      if (!source.hand) continue;
+      const { skin } = this.hands[source.handedness === 'right' ? 1 : 0];
+      skin.load();
+      skin.pose(source.hand, frame, space, false);
+    }
   }
 
   pad(h, { gamepad, handedness }, dt) {
@@ -238,8 +284,11 @@ export class Input {
   point() {
     let hover = null;
     let bar = null;
+    let press = 0;
     for (const h of this.hands) {
       if (!h.tracked) continue;
+      const at = this.touch(h);
+      if (h.near) { hover = at.target ?? hover; h.dot.visible = false; press = 1 - Math.max(0, at.far) / REACH; continue; }
       const hit = h.select || h.squeeze || h.menu ? null : this.meet(h);
       h.dot.visible = !!hit;
       if (hit) {
@@ -251,12 +300,16 @@ export class Input {
     }
     for (const m of this.app.menus) m.setBar(bar === m, this.hands.some((h) => h.menu && h.what === m));
     this.app.panel.setHover(hover);
+    this.app.panel.glow.material.opacity = 0.13 + 0.2 * press;
   }
 
   /** One hand moves and turns the detector; two hands also scale it. */
   drag() {
     const held = this.hands.filter((h) => h.tracked && (h.squeeze || (h.select && performance.now() - h.select >= TAP_MS)));
     const { now, grab, app } = this;
+    const micro = app.inside.immerse.on;
+    // At life size a bare hand pulls it along, and does not turn it: the far end would swing with each tremble.
+    const pull = held.length === 1 && held[0].source.hand && !held[0].brief && !micro && app.world.matrix.getMaxScaleOnAxis() > 0.5;
     if (held.length) {
       const [a, b] = held;
       if (b) {
@@ -265,7 +318,7 @@ export class Input {
         now.d = Math.max(0.02, a.hold.distanceTo(b.hold));
       } else {
         now.p.copy(a.hold);
-        now.yaw = a.brief ? 0 : 2 * Math.atan2(a.quat.y, a.quat.w); // eyes that look elsewhere turn nothing
+        now.yaw = a.brief || pull ? 0 : 2 * Math.atan2(a.quat.y, a.quat.w); // eyes that look elsewhere turn nothing
         now.d = 1;
       }
       for (const h of held) h.moved = true;
@@ -279,9 +332,9 @@ export class Input {
     }
     if (!held.length) return;
     const from = Math.hypot(grab.world.elements[0], grab.world.elements[1], grab.world.elements[2]);
-    const micro = app.inside.immerse.on;
     const s = Math.min(app.roomy && !micro ? 0.25 : 2, Math.max(micro ? 0.1 : 0.02, (from * now.d) / grab.d)) / from;
     _q.setFromAxisAngle(UP, now.yaw - grab.yaw);
+    if (pull) now.p.sub(grab.p).multiplyScalar(PULL).add(grab.p);
     _m.compose(now.p, _q, _s.setScalar(s)).multiply(_t.makeTranslation(-grab.p.x, -grab.p.y, -grab.p.z)).multiply(grab.world);
     if (micro) app.inside.quanta.matrix.copy(_m); else app.moveWorld(_m);
   }

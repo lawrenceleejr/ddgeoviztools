@@ -281,7 +281,8 @@ export class Panel extends Group {
   }
 
   credit(text) {
-    if (this.app.input?.hands.some((h) => h.real.visible)) text('Hold up a controller to see its buttons', L, H - 17, { size: 13, color: DIM });
+    if (this.app.input?.handy) text('Hold up a hand to see what it can do', L, H - 17, { size: 13, color: DIM });
+    else if (this.app.input?.hands.some((h) => h.real.visible)) text('Hold up a controller to see its buttons', L, H - 17, { size: 13, color: DIM });
     text('arXiv:2502.00181 · Lawrence Lee (UTK)', W - L, H - 17, { size: 11, color: DIM, align: 'right' });
   }
 
@@ -421,6 +422,17 @@ export class Panel extends Group {
     this.glow.position.set((x + w / 2 - W / 2) * M, (H / 2 - y - h / 2) * M, 0.0006);
   }
 
+  /** What is under a point in the world: { target, far }, with the m from there to the panel, or null. */
+  under(p) {
+    if (!this.visible) return null;
+    const { x, y, z } = this.worldToLocal(p);
+    const [u, v] = [x / M + W / 2, H / 2 - y / M];
+    if (u < 0 || u > W || v < 0 || v > H) return null;
+    return { far: z * this.scale.x, target: this.at(u, v) };
+  }
+
+  at(x, y) { return this.targets.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) ?? null; }
+
   /** Distance to the panel along a world ray (or Infinity), and what it hits. */
   hit(origin, dir) {
     if (!this.visible) return null;
@@ -436,7 +448,7 @@ export class Panel extends Group {
     _hit.bar = Math.abs(x - W / 2) < 120 && y > H && y < H + 62;
     if (!_hit.bar && (x < 0 || x > W || y < 0 || y > H)) return null;
     _hit.distance = t * this.scale.x;
-    _hit.target = this.targets.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) ?? null;
+    _hit.target = this.at(x, y);
     return _hit;
   }
 }
