@@ -17,7 +17,7 @@ const HERE = { stand: [5.0, 0, 3.25], look: [0, 0, 0], up: 3.1 }; // where the r
 const DOWN = 30; // s that a headset hardly moves: nobody has it on
 const LAID = 2; // s that it does not move at all, as no head can
 const RAISED = 0.25; // m that one is then lifted to be put on
-const OFF = 2; // s without a frame: it was taken off
+const OFF = 2; // s without a frame that anyone could see: it was taken off
 const DON = 2; // s that it is upright and moves, until it is on a head
 const PICKED = 0.1; // m that a controller moves when it is picked up
 
@@ -184,7 +184,7 @@ export class Kiosk {
     this.tell();
   }
 
-  /** `passed`: s since the last frame, however many. */
+  /** `passed`: s since the last frame that could be seen, however many. */
   step(passed, xr) {
     const { app } = this;
     if (app.starting || app.pending || app.arriving) return;

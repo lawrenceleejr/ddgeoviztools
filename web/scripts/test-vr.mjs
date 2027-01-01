@@ -1760,6 +1760,33 @@ const tests = {
     clean(page);
   },
 
+  async 'kiosk in a headset: taken off, it may go on drawing for nobody'() {
+    const page = await open({ query: '?nolens&kiosk' });
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const k = app.kiosk;
+      let came = 0;
+      k.count = () => { came++; };
+      await t.frames(3); k.take(false); await t.frames(2);
+      const out = {};
+      const away = async (ms) => {
+        const from = app.last;
+        xrd.updateVisibilityState('hidden');
+        await new Promise((ok) => { setTimeout(ok, ms); });
+        out.drew = app.last > from + 200;
+        xrd.updateVisibilityState('visible');
+        await t.frames(3);
+        return [came, k.guest].join();
+      };
+      out.short = await away(700);
+      out.long = await away(2300);
+      return out;
+    });
+    check(r.drew, 'the emulator drew nothing meanwhile');
+    check(r.short === '0,true' && r.long === '1,false', JSON.stringify(r));
+    clean(page);
+  },
+
   async 'the ride: put the headset on, and it goes by itself, in less than five minutes'() {
     const lines = JSON.parse(readFileSync(new URL('../src/vr/ride.json', import.meta.url)));
     const page = await open({ query: '?nolens&kiosk=ride', motion: 'no-preference' });

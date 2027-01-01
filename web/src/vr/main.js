@@ -1266,7 +1266,9 @@ class App {
       if (this.lensOn && !this.inside.on) this.plate.look(this.camera, this.orbit.getDistance(), dt); else this.plate.rested = 0;
       this.watch(time);
     }
-    if (!session || session.visibilityState === 'visible') this.kiosk?.step(passed, !!session);
+    // A headset that is taken off may go on asking for frames that nobody sees.
+    if (session && session.visibilityState !== 'visible') this.unseen += passed;
+    else { this.kiosk?.step(passed + this.unseen, !!session); this.unseen = 0; }
     if (session) _v.copy(this.head).applyMatrix4(this.rig.matrixWorld); else _v.copy(this.camera.position);
     this.labels.update(_v.applyMatrix4(_m.copy(this.world.matrix).invert()), dt);
     light.uNear.value = Math.min(1, _v.length() / 16);
@@ -1442,6 +1444,7 @@ class App {
     if (this.pace.tick(ms)) this.sizeLens();
   }
 
+  unseen = 0; // s of a session since anyone last saw a frame
   head = new Vector3(0, 1.6, 0); // in rig space
   headQuat = new Quaternion();
 
