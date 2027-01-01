@@ -134,6 +134,30 @@ async function enter(page, id = 'vr') {
 }
 const clean = (page) => check(!page.errors.length, `console errors: ${page.errors.join(' | ')}`);
 
+/** For the tests of what happens when something throws. */
+const mistakes = (page) => ({
+  /** `n` times: in a step, or in the middle of a drawing. */
+  trip: (where, n = 1) => page.evaluate(async ([where, n]) => {
+    const { renderer, camera, scene, labels, plate } = app;
+    const now = () => [renderer.xr.isPresenting, scene.background, camera.layers.mask, renderer.autoClear, renderer.getRenderTarget(), plate.back.visible, ...plate.parts.map((p) => p.visible)];
+    const was = now();
+    const name = `trip ${Math.random()}`; // each is reported once
+    let left = n;
+    const boom = () => { if (left > 0) { left--; throw new Error(name); } };
+    const { update } = labels; const { render } = renderer;
+    if (where === 'step') labels.update = function (...a) { boom(); return update.apply(this, a); };
+    else renderer.render = function (...a) { if (a[1] === camera) boom(); return render.apply(this, a); };
+    const until = async (f) => { for (let i = 0; i < 400 && !f(); i++) { app.awake = 1; await new Promise((ok) => { setTimeout(ok, 10); }); } };
+    await until(() => !left);
+    const from = renderer.info.render.frame;
+    await until(() => renderer.info.render.frame > from + 4 && !app.failed);
+    labels.update = update; renderer.render = render;
+    return { left, goes: renderer.info.render.frame > from + 4, same: now().map((x, i) => x === was[i]), failed: app.failed, error: document.getElementById('error').textContent };
+  }, [where, n]),
+  good: (r, what) => check(!r.left && r.goes && r.same.every(Boolean) && !r.failed && !r.error, `${what}: ${JSON.stringify(r)}`),
+  logged(n, what) { const all = page.errors.splice(0); check(all.length === n && all.every((e) => /trip/.test(e)), `${what}: ${n} expected, logged ${JSON.stringify(all)}`); },
+});
+
 async function labelsWhole(cut, least) {
   const page = await open({ phone: true, full: true });
   const seen = await page.evaluate((cut) => {
@@ -1863,40 +1887,28 @@ const tests = {
     check(await page.evaluate(() => window.before && document.getElementById('error').textContent.includes('Reload')), 'it would reload for ever');
   },
 
-  async 'one mistake in a frame does not stop the picture, on the page and in a session'() {
+  async 'one mistake in a frame does not stop the page'() {
     const page = await open({ query: '?' });
-    await page.waitForTimeout(300);
-    /** Something throws `n` times: in a step, or in the middle of a drawing. */
-    const trip = (where, n = 1) => page.evaluate(async ([where, n]) => {
-      const { renderer, camera, scene, labels, beams } = app;
-      const was = [renderer.xr.isPresenting, scene.background, camera.layers.mask, app.detector.visible, renderer.getRenderTarget()];
-      const again = Math.random(); // each is reported once
-      let left = n;
-      const boom = () => { if (left > 0) { left--; throw new Error(`trip ${where} ${again}`); } };
-      const { update } = labels; const { render } = renderer;
-      if (where === 'step') labels.update = function (...a) { boom(); return update.apply(this, a); };
-      else renderer.render = function (...a) { if (a[1] === camera) boom(); return render.apply(this, a); };
-      const until = async (f) => { for (let i = 0; i < 400 && !f(); i++) { app.awake = 1; await new Promise((ok) => { setTimeout(ok, 10); }); } };
-      await until(() => !left);
-      const from = renderer.info.render.frame;
-      await until(() => renderer.info.render.frame > from + 4 && !app.failed);
-      labels.update = update; renderer.render = render;
-      const now = [renderer.xr.isPresenting, scene.background, camera.layers.mask, app.detector.visible, renderer.getRenderTarget()];
-      return { left, goes: renderer.info.render.frame > from + 4, same: now.every((x, i) => x === was[i]), failed: app.failed, error: document.getElementById('error').textContent };
-    }, [where, n]);
-    const good = (r, what) => check(!r.left && r.goes && r.same && !r.failed && !r.error, `${what}: ${JSON.stringify(r)}`);
-    const logged = (n, what) => { const all = page.errors.splice(0); check(all.length === n && all.every((e) => /trip/.test(e)), `${what}: ${n} expected, logged ${JSON.stringify(all)}`); };
-    for (const where of ['step', 'draw']) { good(await trip(where), `page, ${where}`); logged(1, where); }
+    const { trip, good, logged } = mistakes(page);
+    good(await trip('step'), 'in a step'); logged(1, 'in a step');
+    // In the middle of a drawing, with half of it done over the copy of the detector.
+    await page.waitForFunction(() => { app.awake = 1; return app.plate.using; });
+    good(await trip('draw'), 'in a drawing'); logged(1, 'in a drawing');
     // Three in a row, each the same: said once, and the tour is over.
     await page.evaluate(() => app.tour.start());
     good(await trip('step', 3), 'three in a row'); logged(1, 'three in a row');
     check(await page.evaluate(() => !app.tour.on), 'the tour goes on');
+    clean(page);
+  },
+
+  async 'one mistake in a frame does not stop a session, and many end it'() {
+    const page = await open();
+    const { trip, good, logged } = mistakes(page);
     for (const id of ['vr', 'ar']) {
       await enter(page, id);
       for (const where of ['step', 'draw']) { good(await trip(where), `${id}, ${where}`); logged(1, `${id}, ${where}`); }
       if (id === 'vr') { await page.evaluate(() => app.exit()); await page.waitForFunction(() => !app.renderer.xr.isPresenting && app.orbit.enabled); }
     }
-    // For good: the session ends, and the page says so and still works.
     const over = await page.evaluate(async () => {
       const { update } = app.labels;
       app.labels.update = () => { throw new Error('trip for good'); };
@@ -1911,10 +1923,10 @@ const tests = {
 
   async 'a kiosk that keeps failing starts its show over, and then loads itself again'() {
     const page = await open({ headset: false, query: '?nolens&kiosk' });
-    await page.evaluate(() => { window.before = true; app.kiosk.go('ask'); window.broken = true; const { update } = app.labels; app.labels.update = function (...a) { if (window.broken) throw new Error('trip'); return update.apply(this, a); }; });
+    await page.evaluate(() => { window.before = true; app.kiosk.go('ask'); app.labels.update = () => { throw new Error('trip'); }; });
     await page.waitForFunction(() => app.kiosk.phase === 'tour' && app.tour.on);
     await page.waitForFunction(() => !window.before && document.body.dataset.ready, null, { timeout: 60000 });
-    check(page.errors.length === 1 && page.errors[0] === 'trip' || /trip/.test(page.errors.join()), page.errors.join());
+    check(page.errors.length === 1 && /trip/.test(page.errors[0]), page.errors.join());
   },
 
   async 'the page says what is wrong when it cannot start, and does without what it can miss'() {
