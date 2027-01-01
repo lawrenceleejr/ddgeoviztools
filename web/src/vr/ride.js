@@ -134,14 +134,15 @@ export class Ride {
   }
 
   /** Everything as the rest of the app expects it; `dark`: to come into view by and by. */
-  end(dark = false) {
+  /** `go`: the physics run of the last scene goes on. */
+  end(dark = false, go = false) {
     const { app } = this;
     this.dark = dark ? 1 : 0;
     this.veil(this.dark);
     this.car.visible = false;
     if (!this.on) return;
     this.on = false;
-    this.leave();
+    this.leave(go);
     this.shine(() => 1, 1);
   }
 
@@ -255,13 +256,15 @@ export class Ride {
     rig.updateMatrixWorld();
   }
 
-  leave() {
+  leave(go = false) {
     const { app } = this;
     app.inside.immerse.leave();
     app.inside.quanta.rate = 1;
-    app.run.end();
-    app.showEvent = false;
-    app.showCurrent();
+    if (!go) {
+      app.run.end();
+      app.showEvent = false;
+      app.showCurrent();
+    }
     this.beam = this.arrow.visible = false;
     this.grow(1);
     this.due = 0;
@@ -442,7 +445,7 @@ const ASIDE = 0.45; // rad that one can look away from the words before they com
 const SPRING = 3.4; // 1/s, how stiff: they are there after about a second and a half
 
 const [GROWS, FLOWS] = [1.5, 0.6]; // s in which the arrow reaches the middle, and in which it then runs into it
-const [NEAR, SHORT] = [1.5, 0.3]; // m from the eyes where it starts, and from the collision point where it ends
+const [NEAR, SHORT] = [1.5, 0.35]; // m from the eyes where it starts, and from the collision point where it ends
 const [SHAFT, HEAD, ROUNDS] = [64, 28, 14]; // rings along the two, and sides
 
 const LEAD = new ShaderMaterial({
@@ -457,7 +460,7 @@ varying vec3 vN, vP;
 varying vec2 vAt; // along all of it, glow
 vec3 curve(float t) { return mix(mix(uA, uB, t), mix(uB, uC, t), t); }
 /** Thinner with the distance, but not as much as it looks: the far end is the one that matters. */
-float girth(vec3 p) { return 0.0075 * pow(distance(p, uEyes), 0.65); }
+float girth(vec3 p) { return 0.0125 * pow(distance(p, uEyes), 0.65); }
 void main() {
   vec3 tip = curve(uSpan.y);
   float whole = max(length(uB - uA) + length(uC - uB), 0.1);
@@ -472,7 +475,7 @@ void main() {
   float u = clamp((t - uSpan.x) / max(uSpan.y - uSpan.x, 1e-4), 0.0, 1.0);
   float h = aWhere.y;
   float wide = h > 0.0 ? (1.0 + 1.9 * smoothstep(0.0, 0.16, h)) * pow(1.0 - h, 0.85) : smoothstep(0.0, 0.5, u);
-  float r = girth(p) * wide * (aWhere.w > 0.5 ? 3.4 : 1.0);
+  float r = girth(p) * wide * (aWhere.w > 0.5 ? 3.0 : 1.0);
   vec3 n = cos(aWhere.z) * side + sin(aWhere.z) * up;
   vec4 at = modelMatrix * vec4(p + n * r, 1.0);
   vN = mat3(modelMatrix) * n;
@@ -488,9 +491,9 @@ varying vec2 vAt;
 void main() {
   float face = clamp(dot(normalize(vN), normalize(cameraPosition - vP)), 0.0, 1.0);
   float beat = exp(-pow((vAt.x - uBeat) * 7.0, 2.0)); // a pulse that runs to the point
-  vec3 c = mix(vec3(0.80, 0.44, 0.18), vec3(1.0, 0.87, 0.70), smoothstep(0.1, 0.9, face)) * (0.8 + 0.9 * beat);
+  vec3 c = mix(vec3(1.3, 0.72, 0.38), vec3(3.4, 2.9, 2.35), smoothstep(0.0, 0.75, face)) * (1.0 + 1.2 * beat);
   float a = smoothstep(0.0, 0.45, vAt.x);
-  if (vAt.y > 0.5) { c = vec3(1.0, 0.70, 0.40); a *= (0.16 + 0.22 * beat) * face * face * face; }
+  if (vAt.y > 0.5) { c = vec3(2.2, 1.5, 0.9); a *= (0.2 + 0.25 * beat) * face * face * face; }
   gl_FragColor = vec4(expose(c) + grain(), a * uInk);
 }`,
 });
@@ -538,7 +541,7 @@ class Lead extends Mesh {
     aside.y = 0.45;
     aside.lerp(gaze, smooth((off - 0.35) / 0.4));
     aside.addScaledVector(to, -aside.dot(to)).normalize();
-    const turn = Math.max(0.42, off - 0.12);
+    const turn = Math.max(0.62, off - 0.12);
     const way = (angle, out) => out.copy(to).multiplyScalar(Math.cos(angle)).addScaledVector(aside, Math.sin(angle));
     way(turn, _d);
     if (was) this.from.lerp(_d, 1 - Math.exp(-dt * 1.5)).normalize(); else this.from.copy(_d);

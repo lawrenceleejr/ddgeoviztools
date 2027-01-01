@@ -1666,18 +1666,21 @@ const tests = {
         if (app.showEvent && !app.run.on && !app.inside.immerse.on) events.add(app.eventIndex);
         if (ride.line?.id === 'onion') open = app.cut;
       }
-      Object.assign(out, { said: said.size, events: [...events].join(), fast, turned, inside, ran, open, jumps, words: words.size, hasty: Object.entries(read).filter(([s, t]) => t < 0.33 * s.split(' ').length + 0.5).map(([s]) => s).join(), size, rate, clicks, fades: shifts.length > 40 && shifts.every(([a, b], i) => a === 0 && b <= 1) && shifts.filter(([, b]) => b === 1).length > shifts.length - 4, arrow: arrow.length > 60 && arrow[0] > 3 && arrow.at(-1) < 0.35 && arrow.every((d, i) => !i || d <= arrow[i - 1] + 1e-6), zoomed: still?.event?.title ?? still?.constructor.name, t: ride.t });
+      Object.assign(out, { said: said.size, events: [...events].join(), fast, turned, inside, ran, open, jumps, words: words.size, hasty: Object.entries(read).filter(([s, t]) => t < 0.33 * s.split(' ').length + 0.5).map(([s]) => s).join(), size, rate, clicks, fades: shifts.length > 40 && shifts.every(([a, b], i) => a === 0 && b <= 1) && shifts.filter(([, b]) => b === 1).length > shifts.length - 4, arrow: arrow.length > 60 && arrow[0] > 3 && arrow.at(-1) < 0.4 && arrow.every((d, i) => !i || d <= arrow[i - 1] + 1e-6), zoomed: still?.event?.title ?? still?.constructor.name, t: ride.t });
       // Then it is theirs. The menu waits for the controllers.
       ride.step = step;
       await t.frames(3);
       out.stays = ride.car.visible && !ride.car.sign.visible && Math.abs(eye().y - 3.1) < 0.02 && Math.abs(eye().x - 5) < 0.1;
-      out.theirs = k.guest && !ride.on && !app.run.on && !app.inside.immerse.on && app.showLabels && app.scaleName === 'life' && app.world.matrix.elements[0] === 1 && app.studio.floor.scale.x === 1 && !app.panel.visible;
+      const { time } = app.run;
+      out.goes = app.run.playing && time > 20 && app.run.chart.visible && app.showEvent && app.beams.visible;
+      out.theirs = k.guest && !ride.on && !app.inside.immerse.on && app.showLabels && app.scaleName === 'life' && app.world.matrix.elements[0] === 1 && app.studio.floor.scale.x === 1 && !app.panel.visible;
       ride.appear(5);
       out.light = !veil.visible;
       right.position.set(0.2, 1.0, -0.2); await t.frames(4); right.position.set(0.2, 1.3, -0.2); await t.frames(4);
       out.menu2 = app.panel.visible && !ride.car.visible && app.rig.position.y === 0;
       await t.tap('right', 'a-button');
-      out.press = app.eventIndex === 1;
+      out.press = app.run.on && !app.run.playing && app.run.chart.visible;
+      app.run.end(); out.press &&= app.showEvent && !app.run.chart.visible;
       // Left alone for a while, it starts over; and for the next head, who is one more.
       k.lies = false; k.idle = 1e3; k.still = 0; await t.frames(3); const early = !k.guest;
       k.still = 1e3; await t.frames(3); k.still = 0;
@@ -1690,7 +1693,7 @@ const tests = {
     near(r.child[0], 3.3, 0.02, 'the eyes of a child'); near(r.child[1], 2.2, 0.02, 'the platform under its feet');
     check(r.said === lines.length && r.events === '0,2' && r.open === 90 && r.inside > 15 && r.ran > 20 && r.jumps >= 1 && r.words > lines.length && !r.hasty && r.clicks >= r.words - 2 && r.fades && r.arrow && r.aside && r.along && r.soft, `something is missing: ${JSON.stringify(r)}`);
     check(r.fast > 0.5 && r.fast < 1.4 && r.turned === 0 && r.size > 20 && r.rate < 0.9, `no comfortable ride: ${JSON.stringify(r)}`);
-    check(r.theirs && r.stays && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
+    check(r.theirs && r.goes && r.stays && r.light && r.menu2 && r.press && r.again && r.next, `it is not theirs, or does not start over: ${JSON.stringify(r)}`);
     await page.evaluate(() => app.exit());
     await page.waitForFunction(() => !app.renderer.xr.isPresenting);
     await page.waitForFunction(() => app.kiosk.phase === 'tour');
