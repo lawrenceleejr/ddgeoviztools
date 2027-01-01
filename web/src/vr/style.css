@@ -268,10 +268,10 @@ textarea {
   #inside { right: 24px; width: auto; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
-  #inside { bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--foot, 44px) + 4px); width: max(36vw, 300px); }
+  #inside { bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--foot, 44px) + 4px); width: 36vw; }
   #inside h2 { font-size: 19px; margin: 0 0 2px; }
   #i-formula { font-size: 15px; margin-bottom: 2px; line-height: 1.4; }
-  #i-text { font-size: 12px; line-height: 1.4; }
+  #i-text { width: max(36vw, 300px); font-size: 12px; line-height: 1.4; }
 }
 .embed #inside, .embed #run { display: none; }
 
