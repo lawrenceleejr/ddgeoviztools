@@ -1670,6 +1670,10 @@ const tests = {
     check(await page.evaluate(() => app.kiosk.way === 'ride' && getComputedStyle(document.getElementById('ar')).display === 'none' && app.ride.takes < 290), 'not ready for a ride');
     await page.click('#vr');
     await page.waitForFunction(() => app.ride.on && app.ride.scene && app.kiosk.phase === 'ride');
+    // Nothing to press, but one's own hands are there.
+    await page.evaluate(() => { xrd.primaryInputMode = 'hand'; });
+    await page.waitForFunction(() => app.input.hands.every((h) => h.skin.visible && !h.ray.visible));
+    await page.evaluate(async () => { xrd.primaryInputMode = 'controller'; await t.frames(3); });
     const r = await page.evaluate(async () => {
       const { ride, kiosk: k } = app;
       let came = 0;
@@ -1677,7 +1681,7 @@ const tests = {
       k.feel = () => false;
       const out = {};
       const { body } = ride.car;
-      out.seen = [app.panel.visible, app.run.chart.visible, ride.car.visible, body.visible, app.input.hands.some((h) => h.ray.visible || h.real.visible), app.labels.visible].join();
+      out.seen = [app.panel.visible, app.run.chart.visible, ride.car.visible, body.visible, app.input.hands.some((h) => h.ray.visible || h.real.visible || h.skin.visible), app.labels.visible].join();
       // Whatever is pressed, it goes on.
       // The captions stay where they are for a glance to the side, and come along with a look around.
       const { car } = ride;
