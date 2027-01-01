@@ -1839,10 +1839,15 @@ const tests = {
   async 'a lost graphics context ends the session with a message, and the page starts again'() {
     const page = await open();
     await enter(page);
-    await page.evaluate(() => { window.before = true; });
-    await page.evaluate(() => app.renderer.getContext().getExtension('WEBGL_lose_context').loseContext());
-    await page.waitForFunction(() => document.getElementById('error').textContent.includes('Reload') && !app.renderer.xr.getSession());
+    // The message is there for three seconds only, which a slow machine can miss: the page notes it as it goes.
+    await page.evaluate(() => {
+      window.before = true;
+      addEventListener('pagehide', () => { sessionStorage.setItem('said', `${document.getElementById('error').textContent} ${!!app.renderer.xr.getSession()}`); });
+      app.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();
+    });
     await page.waitForFunction(() => !window.before && document.body.dataset.ready, null, { timeout: 60000 });
+    const said = await page.evaluate(() => sessionStorage.getItem('said'));
+    check(/Reload.* false$/.test(said), `before it started again: ${said}`);
     // Not for ever: a second time within a minute it waits for someone.
     await page.evaluate(() => { window.before = true; app.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); });
     await page.waitForTimeout(3600);
