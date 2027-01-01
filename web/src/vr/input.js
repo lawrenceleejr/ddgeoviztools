@@ -208,7 +208,7 @@ export class Input {
     this.drag();
   }
 
-  pad(h, { gamepad, handedness }, dt) {
+  pad(h, { gamepad, handedness, hand }, dt) {
     const { app } = this;
     const [x = 0, y = 0] = gamepad.axes.slice(gamepad.axes.length > 2 ? 2 : 0); // a stick, or a trackpad if there is none
     // Whoever has only one controller presses its stick to change what it does.
@@ -216,8 +216,10 @@ export class Input {
     const pressed = stick && !h.was[3];
     h.was[3] = stick;
     if (pressed) app.kiosk?.touch(true);
-    this.alone = !this.hands.some((o) => o !== h && o.tracked && !o.source?.hand);
-    this.swapped = this.alone && !!this.swapped !== pressed;
+    if (!hand) {
+      this.alone = !this.hands.some((o) => o !== h && o.tracked && !o.source?.hand);
+      this.swapped = this.alone && !!this.swapped !== pressed;
+    }
     if (h.menu) { // the stick brings the menu nearer or sends it away
       if (Math.abs(y) > DEAD) h.menu = Math.min(3, Math.max(0.35, h.menu * (1 - 1.2 * y * dt)));
     } else if ((handedness === 'left') !== this.swapped) {
