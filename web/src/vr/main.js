@@ -123,7 +123,8 @@ class App {
     this.logo = await logo.decode().then(() => logo, () => null);
     this.detector = new Detector(model);
     this.groups = model.info.groups;
-    this.shown = this.groups.map(() => true);
+    this.shown = this.groups.map(() => true); // the parts that are chosen
+    this.showDetector = true; // or none of them, whatever is chosen
     this.labels = new Labels(this.groups);
     this.labels.uniforms.uShow = this.detector.uniforms.uShow;
     this.labels.material.uniforms.uShow = this.detector.uniforms.uShow;
@@ -753,7 +754,7 @@ class App {
     camera.updateProjectionMatrix();
   }
 
-  nameParts() { this.labels.visible = this.showLabels && (this.cut > 0 || this.labels.axis > 0) && !this.tour?.on; }
+  nameParts() { this.labels.visible = this.showLabels && this.showDetector && (this.cut > 0 || this.labels.axis > 0) && !this.tour?.on; }
 
   setLens(on) { this.lensOn = on; this.changed(); }
   setFine(on) { this.fine = on; this.sizeLens(); this.changed(); }
@@ -1533,10 +1534,21 @@ class App {
 
   toggleEvent() { this.showEvent = !this.showEvent; this.showCurrent(); }
 
-  toggleGroup(i) {
-    this.shown[i] = !this.shown[i];
-    this.detector.setVisible(i, this.shown[i]);
+  /** Is this part there to be seen? */
+  sees(i) { return this.showDetector && this.shown[i]; }
+
+  /** One part. With the detector hidden, the one that is asked for comes back. */
+  toggleGroup(i) { this.choose(this.shown.map((on, k) => (k === i ? !this.sees(i) : on)), true); }
+
+  /** The detector as a whole. It comes back with the parts that were chosen. */
+  toggleDetector(on = !this.showDetector) { this.choose(this.shown.some(Boolean) || !on ? this.shown : this.shown.map(() => true), on); }
+
+  choose(parts, on = true) {
+    this.shown = [...parts];
+    this.showDetector = on;
+    this.groups.forEach((_, i) => this.detector.setVisible(i, this.sees(i)));
     this.shadow.stale = true;
+    this.nameParts();
     this.changed();
   }
 

@@ -87,6 +87,14 @@ export const STOPS = [
     event: true,
     size: [6.4, 5.4], at: [0, 0, 0], from: [54, 25],
   },
+  {
+    // The numbers are 865 fb and 3.25 fb from arXiv:2508.06239, for 10 inverse attobarns.
+    name: 'Why Collide Muons',
+    text: 'Muons are fundamental particles, so all of their energy goes into the collision. They are 207 times heavier than electrons and lose far less energy in a ring, so one ring could reach 10 TeV. Higgs bosons that come in pairs show how the Higgs interacts with itself, and could help explain why it exists.',
+    facts: [['Higgs bosons', 'almost 9 million'], ['In pairs', 'about 30,000']],
+    event: true,
+    size: [6.4, 5.4], at: [0, 0, 0], from: [54, 25],
+  },
 ];
 
 /** Long enough to read, then a little to look, s. */
@@ -132,7 +140,7 @@ export class Tour {
     this.on = true;
     this.i = 0;
     this.jump = true;
-    this.now = app.groups.map((_, i) => [0, app.shown[i] ? 1 : 0]);
+    this.now = app.groups.map((_, i) => [0, app.sees(i) ? 1 : 0]);
     app.setCut(90);
     app.showEvent = false;
     app.showCurrent();
@@ -145,7 +153,7 @@ export class Tour {
     const { app, saved } = this;
     if (!this.on) return;
     this.on = this.playing = false;
-    app.groups.forEach((_, i) => app.detector.setVisible(i, app.shown[i]));
+    app.groups.forEach((_, i) => app.detector.setVisible(i, app.sees(i)));
     app.shadow.stale = true;
     app.showEvent = saved.event;
     app.setCut(saved.cut);

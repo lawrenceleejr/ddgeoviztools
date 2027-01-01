@@ -1,21 +1,22 @@
 // The ride: for children, and for anyone who has never held a game controller (vr/?kiosk=ride).
 // Put the headset on, and after a moment in the dark it starts: in front of the detector, into
-// it, a collision, down a roller coaster into the next one until all of it is far smaller than an
+// it, two collisions, straight into the middle of the second until all of it is far smaller than an
 // atom, and back. Captions tell all of it, and stay in front of whoever looks around. Nothing has to be pressed,
 // and nothing that is pressed does anything. Afterwards they can explore by themselves.
 //
 // People are moved here, which the rest of the app never does. So that it agrees with them, they
 // stand on a platform with a rail, which keeps still around them; it goes slowly, straight
 // ahead, and does not turn. Wherever the view has to turn, it goes dark for a moment instead,
-// and comes back in the direction they are looking. The coaster is the exception, and short.
-import { BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, Group, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, TorusGeometry, Vector3 } from 'three';
+// and comes back in the direction they are looking.
+import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, Group, LatheGeometry, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, ShaderMaterial, Vector2, Vector3 } from 'three';
+import { light, LIGHT } from './light.js';
 import LINES from './ride.json';
 
 const DARK = 1.5; // s before it starts
 const FADE = 0.8; // s to go dark, and again to see
 const [GLANCE, WORD] = [0.8, 0.36]; // s to find a caption, and for each word of it: the pace of a child
 const CUT = 90; // degrees
-const OPENING = 0.7; // s: the pieces go one by one, so fast that it is one movement
+const OPENING = 0.35; // s: the pieces go one by one, so fast that it is one movement
 
 const SILICON = ['beampipe', 'vertex', 'inner', 'outer'];
 const all = null;
@@ -23,49 +24,21 @@ const all = null;
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
 
-// The coaster, as the eyes go, m. It starts high above the opening and ends at the collision.
-const TRACK = new CatmullRomCurve3([[8.8, 6.0, 6.6], [7.6, 5.95, 5.9], [6.4, 4.1, 4.4], [5.2, 3.1, 3.6], [4.5, 3.7, 2.7], [3.8, 2.5, 2.1], [3.0, 2.6, 1.45], [1.75, 1.2, 0.78], [0.25, 0.135, 0.11]].map((p) => new Vector3(...p)), false, 'centripetal');
-/** How many times smaller one is at `p`: the last of the way takes no less for being shorter. */
-const shrunk = (p) => (1 + (4.5 / p.length()) ** 4) ** 0.25;
-/** The whole of it, a place for each 1/90 s. A car without a motor: what it loses in height it gains in speed. */
-const COASTER = (() => {
-  const n = 1500;
-  const at = TRACK.getSpacedPoints(n);
-  const step = TRACK.getLength() / n;
-  const places = [];
-  let way = 0;
-  while (way < n) {
-    const p = at[Math.floor(way)].clone().lerp(at[Math.min(n, Math.floor(way) + 1)], way % 1);
-    const ahead = at[Math.min(n, Math.floor(way) + 60)].clone().sub(p);
-    const speed = Math.min(0.5 + places.length / 90, 1) * Math.sqrt(0.5 + 4.2 * Math.max(0, at[0].y - p.y)) * 0.95;
-    // It looks along the track, and from the last hill on at where it ends.
-    const near = smooth((8 - p.length()) / 4);
-    places.push({ p, size: shrunk(p), yaw: Math.atan2(-ahead.x, -ahead.z) * (1 - near) + Math.atan2(p.x, p.z) * near, pitch: Math.atan2(ahead.y, Math.hypot(ahead.x, ahead.z)), speed });
-    way += speed / shrunk(p) / 90 / step;
-  }
-  // The view turns later and less than the track does.
-  const first = Math.atan2(at[0].x, at[0].z); // one starts with the collision straight ahead
-  let yaw = first;
-  for (const q of places) { yaw += (q.yaw - yaw) / 45; q.turn = yaw - first; }
-  return places;
-})();
-const DOWN = COASTER.length / 90; // s
+const ZOOM = 6.5; // s, into the middle of a collision that has happened
+const DEEP = 24; // times larger everything is at the end of it: 5.6 m from the middle become 23 cm
 
 // Where the eyes are, m, and where they look; then line by line: `rest` s of quiet after it, `to`
-// where they get to, `lit` the parts it is about, `event` the collision at its end, `count` s for each of its words.
+// where they get to, `lit` the parts it is about, `event` the collision at its end, `wait` s
+// after it is read, `point` at the middle until then, `zoom` into it after the line.
 const SCENES = [
   {
-    at: [9.8, 3.3, 6.4], look: [0, 0, 0], cut: 0,
+    at: [9.8, 3.3, 6.4], look: [0, 0, 0], cut: 0, fade: 0.5,
     lines: [
       ['hello', { rest: 1 }], ['big', { rest: 0.9 }], ['beams', { rest: 0.9, beam: true }], ['open', { rest: OPENING + 1.3, opens: true, beam: false }], ['onion', { rest: 0.5 }],
       ['tracker', { rest: 0.8, lit: SILICON }], ['magnet', { rest: 0.8, lit: ['solenoid'] }], ['catch', { rest: 0.8, lit: ['ecal', 'hcal'] }], ['muons', { rest: 0.9, lit: ['yoke'] }],
       ['float', { rest: 7.5, lit: all, to: [4.1, 2.7, 2.68] }],
-      ['watch', { rest: 0.5 }], ['count', { rest: 3.2, event: 0, count: 1 }], ['crash', { rest: 1 }], ['another', { rest: 4.5, event: 4 }],
+      ['watch', { rest: 3.2, event: 0, point: true, wait: 1 }], ['crash', { rest: 1 }], ['another', { rest: 4, event: 2 }], ['zoom', { rest: ZOOM, zoom: true }],
     ],
-  },
-  {
-    at: COASTER[0].p.toArray(), look: [0, 0, 0], cut: CUT, coaster: true, fade: 0.3,
-    lines: [['hold', { rest: DOWN - 0.3, beam: true }]],
   },
   {
     at: [0, 1.6, 0], look: [0, 0, -1], inside: 2, // a Higgs boson to two photons
@@ -75,7 +48,7 @@ const SCENES = [
   },
   {
     at: [5.0, 3.1, 3.25], look: [0, 0, 0], run: true, cut: CUT,
-    lines: [['many', { rest: 1.2 }], ['search', { rest: 1 }], ['plan', { rest: 1.2 }], ['yours', { rest: 0.6 }]],
+    lines: [['many', { rest: 1.2 }], ['search', { rest: 1 }], ['muon', { rest: 1 }], ['pairs', { rest: 1 }], ['plan', { rest: 1.2 }], ['yours', { rest: 0.6 }]],
   },
 ];
 
@@ -88,10 +61,10 @@ const travel = (t, time, soft = 2.5) => {
 };
 
 /** A line in captions that fit. Short sentences share one: nobody can read a word and look at the same time. */
-const captions = (text, apart) => {
+const captions = (text) => {
   const parts = [];
   for (const s of text.match(/[^.!?]+[.!?]+/g).map((p) => p.trim())) {
-    if (!apart && parts.length && `${parts.at(-1)} ${s}`.length < 62) parts[parts.length - 1] += ` ${s}`; else parts.push(s);
+    if (parts.length && `${parts.at(-1)} ${s}`.length < 62) parts[parts.length - 1] += ` ${s}`; else parts.push(s);
   }
   return parts;
 };
@@ -104,7 +77,8 @@ export const PLAN = (() => {
     const from = t;
     const lines = scene.lines.map(([id, o], i) => {
       let read = i ? t : t + 0.5; // when one can see again
-      const parts = captions(words[id].text, o.count).map((text) => { const from = read; read += o.count ?? GLANCE + WORD * text.split(' ').length; return { text, from }; });
+      const parts = captions(words[id].text).map((text) => { const from = read; read += GLANCE + WORD * text.split(' ').length; return { text, from }; });
+      read += o.wait ?? 0;
       const line = { id, parts, ...o, t, read, first: i === 0 };
       t = read + o.rest;
       return line;
@@ -133,11 +107,9 @@ export class Ride {
     this.car = new Car();
     this.car.visible = false;
     app.rig.add(this.car);
-    this.track = new Mesh(rails(), RAILS);
-    this.track.frustumCulled = false;
-    this.track.visible = false;
-    app.world.add(this.track);
-    for (const it of [this.car, this.track]) app.renderer.compile(it, app.camera, app.scene); // nothing may hitch later
+    this.arrow = new Arrow();
+    app.rig.add(this.arrow);
+    for (const it of [this.car, this.arrow]) app.renderer.compile(it, app.camera, app.scene); // nothing may hitch later
   }
 
   start() {
@@ -146,7 +118,7 @@ export class Ride {
     this.on = true;
     this.over = this.lost = false;
     this.t = 0;
-    this.scene = this.line = null;
+    this.scene = this.line = this.part = null;
     this.lit = app.groups.map(() => 1);
     app.input.reset();
     app.showLabels = app.showEvent = false;
@@ -194,7 +166,11 @@ export class Ride {
     const line = scene.lines.findLast((l) => t >= l.t);
     if (line !== this.line) this.say(line);
     this.move();
-    this.car.tell(line.parts.findLast((p) => t >= p.from) ?? line.parts[0], t, scene.coaster ? line.read + 0.6 : scene.until - scene.fade);
+    const part = line.parts.findLast((p) => t >= p.from) ?? line.parts[0];
+    this.car.tell(part, t, line.zoom ? line.read + 0.6 : scene.until - scene.fade);
+    if (part !== this.part && t >= part.from) { this.part = part; app.music.foley?.tick(); } // there is something to read
+    this.race(line, dt);
+    this.arrow.step(dt, app, line.point && t >= line.parts.at(-1).from && t < line.read - 0.4);
     this.car.follow(app.headYaw(), dt);
     if (this.due && t >= this.due) this.opening();
     // The parts that a line is about are bright, and the others are not.
@@ -204,6 +180,19 @@ export class Ride {
     this.veil(Math.max(1 - smooth((t - scene.from) / FADE), smooth((t - scene.until + scene.fade) / scene.fade)));
   }
 
+  /** The two beams in the handrail. They go around as long as the line about them lasts, and before a
+   *  collision they come from behind, one on each side, and meet in front when it happens. */
+  race(line, dt) {
+    const pulse = METAL.uniforms.uPulse.value;
+    const { t, app } = this;
+    const last = line.event === undefined ? 0 : line.read - t;
+    let want = 0;
+    if (app.calm.matches) { pulse.y = 0; return; }
+    if (line.event !== undefined) { pulse.x = Math.PI * (1 - Math.max(0, last) / Math.min(3, line.read - line.t)); want = last > 0 && pulse.x > 0 ? 1 : 0; }
+    else if (line.beam) { pulse.x = (pulse.x + dt * 3.4) % (2 * Math.PI); want = 1; }
+    pulse.y += (want - pulse.y) * (1 - Math.exp(-dt * (want ? 8 : 5)));
+  }
+
   enter(scene) {
     const { app } = this;
     this.scene = scene;
@@ -211,7 +200,6 @@ export class Ride {
     this.settle();
     this.move();
     if (scene.cut !== undefined) app.cutTo(scene.cut);
-    this.track.visible = !!scene.coaster;
     if (scene.run) { app.run.start(); app.togglePanel(false); app.run.chart.visible = false; }
     if (scene.inside !== undefined) this.micro();
   }
@@ -242,9 +230,9 @@ export class Ride {
   }
 
   /** Put the eyes, or where they were, at a place. */
-  stand([x, y, z], turn = 0) {
+  stand([x, y, z]) {
     const { rig } = this.app;
-    rig.rotation.y = this.front + turn;
+    rig.rotation.y = this.front;
     _v.copy(this.headAt).applyAxisAngle(rig.up, rig.rotation.y);
     rig.position.set(x - _v.x, y - _v.y, z - _v.z);
     rig.updateMatrixWorld();
@@ -257,10 +245,8 @@ export class Ride {
     app.run.end();
     app.showEvent = false;
     app.showCurrent();
-    app.music.foley?.rush(0);
-    this.track.visible = this.beam = false;
+    this.beam = this.arrow.visible = false;
     this.grow(1);
-    this.car.tilt(0);
     this.due = 0;
   }
 
@@ -293,33 +279,24 @@ export class Ride {
   /** Where the platform is now. */
   move() {
     const { app, scene, t } = this;
-    if (scene.coaster) { this.slide(); return; }
     if (scene.inside !== undefined) return;
     const leg = scene.lines.find((l) => l.to);
     const k = !leg ? 0 : app.calm.matches ? (t >= leg.t ? 1 : 0) : travel(t - leg.t, leg.there - leg.t);
     this.stand(scene.at.map((v, i) => v + (leg ? leg.to[i] - v : 0) * k));
-  }
-
-  /** Down the coaster. The detector grows, which to the eye is the same as if one got smaller. */
-  slide() {
-    const { app } = this;
-    const since = app.calm.matches ? 0 : Math.max(0, this.t - this.scene.lines[0].read);
-    const { p, size, turn, pitch, speed } = COASTER[Math.min(COASTER.length - 1, Math.floor(since * 90))];
-    this.grow(size);
-    this.stand(_w.copy(p).multiplyScalar(size).toArray(), turn);
-    this.car.tilt(since ? Math.max(-0.22, Math.min(0.12, pitch * 0.4)) * Math.min(1, since) : 0);
-    app.music.foley?.rush(since ? Math.min(1, speed / 5) : 0);
-    if (since && !this.hit && this.t > this.scene.until - 0.35) { this.hit = true; app.collide(); }
-    if (!since) this.hit = false;
+    // Everything grows around the collision, which to the eye is the same as getting smaller on the way
+    // there. At an even pace each second makes it larger by the same factor.
+    const zoom = scene.lines.at(-1);
+    if (zoom.zoom && !app.calm.matches) this.grow(DEEP ** travel(t - zoom.read, ZOOM + scene.fade, 2));
   }
 
   shine(want, k) {
-    const { detector, groups, shown } = this.app;
+    const { app } = this;
+    const { detector, groups } = app;
     groups.forEach(({ id }, i) => {
       const to = want(id);
       this.lit[i] += (to - this.lit[i]) * k;
       if (Math.abs(to - this.lit[i]) < 0.004) this.lit[i] = to;
-      detector.setPart(i, 0, shown[i] ? this.lit[i] : 0);
+      detector.setPart(i, 0, app.sees(i) ? this.lit[i] : 0);
     });
   }
 
@@ -333,81 +310,84 @@ export class Ride {
   }
 }
 
-const _v = new Vector3();
-const _w = new Vector3();
+const ROUND = 0.85; // m, the radius of the platform
+const RING = 0.82; // m, of the handrail around it
+
+const [_v, _a, _b, _c] = Array.from({ length: 4 }, () => new Vector3());
 const _m = new Matrix4();
 
+// Dark metal in the light of the same room as the detector. What kind of surface it is comes with
+// the vertices: 0 plain, 1 the floor, turned on a lathe 2 the handrail, and 3 the arrow.
 const METAL = new ShaderMaterial({
-  uniforms: { uRail: { value: 1 } },
+  uniforms: { ...light, uRail: { value: 1 }, uPulse: { value: new Vector2() } },
   vertexShader: /* glsl */ `
-attribute vec3 aColor;
 attribute float aUp; // how far up it goes with the rail
+attribute float aKind;
 uniform float uRail;
-varying vec3 vN, vV, vColor;
+varying vec3 vN, vP, vAt;
+varying float vKind;
 void main() {
-  vec4 p = modelViewMatrix * vec4(position + vec3(0.0, aUp * uRail, 0.0), 1.0);
-  vN = normalMatrix * normal;
-  vV = -p.xyz;
-  vColor = aColor;
-  gl_Position = projectionMatrix * p;
+  vec4 p = modelMatrix * vec4(position + vec3(0.0, aUp * uRail, 0.0), 1.0);
+  vN = mat3(modelMatrix) * normal;
+  vP = p.xyz;
+  vAt = position;
+  vKind = aKind;
+  gl_Position = projectionMatrix * viewMatrix * p;
 }`,
   fragmentShader: /* glsl */ `
-varying vec3 vN, vV, vColor;
+${LIGHT}
+uniform vec2 uPulse; // where the beams are in the rail, rad from behind, and how bright
+varying vec3 vN, vP, vAt;
+varying float vKind;
+const vec3 WARM = vec3(1.0, 0.62, 0.30), COOL = vec3(0.42, 0.66, 1.0);
+/** A line of this half width around 0, as much of it as the pixel holds. */
+float line(float x, float w, float px) { return clamp((w + 0.5 * px - abs(x)) / px, 0.0, 1.0) * min(1.0, 2.0 * w / px); }
 void main() {
-  vec3 n = normalize(vN), v = normalize(vV);
-  vec3 up = normalize((viewMatrix * vec4(0.35, 0.85, 0.4, 0.0)).xyz);
-  float shine = pow(max(dot(n, normalize(up + v)), 0.0), 40.0);
-  gl_FragColor = vec4(vColor * (0.16 + 0.55 * max(dot(n, up), 0.0) + 1.1 * shine), 1.0);
-  #include <colorspace_fragment>
+  vec3 n = normalize(vN), v = normalize(cameraPosition - vP);
+  float r = length(vAt.xz);
+  float a = atan(vAt.x, -vAt.z); // 0 in front
+  vec3 out_ = vec3(vAt.x, 0.0, vAt.z) / max(r, 1e-3);
+  float px = max(fwidth(r), 1e-5), pa = max(length(vec2(dFdx(vAt.x), dFdx(vAt.z))) + length(vec2(dFdy(vAt.x), dFdy(vAt.z))), 1e-5);
+  vec3 albedo = vec3(0.066, 0.068, 0.074);
+  float rough = 0.38;
+  vec3 glow = vec3(0.0);
+  if (vKind > 2.5) { albedo = vec3(0.95, 0.60, 0.26); rough = 0.3; glow = albedo * 0.16; }
+  vec3 c;
+  if (vKind > 1.5) {
+    // Marks as on the ring of a lens: every 3 degrees, longer every 15, which is a sector of the detector.
+    float deg = degrees(a);
+    float top = smoothstep(0.7, 0.95, n.y);
+    float one = (fract(deg / 3.0 + 0.5) - 0.5) * 0.05236 * r;
+    float long_ = step(abs(fract(deg / 15.0 + 0.5) - 0.5), 0.1);
+    float mark = line(one, 0.0007 + 0.0003 * long_, 0.7 * pa) * smoothstep(-0.5, 0.5, (r - mix(${(RING - 0.012).toFixed(4)}, ${(RING - 0.02).toFixed(4)}, long_)) / px) * smoothstep(0.5, -0.5, (r - ${(RING - 0.004).toFixed(4)}) / px);
+    albedo = mix(albedo, vec3(0.75, 0.73, 0.70), 0.8 * mark * top);
+    // And a groove with light in it, which is the ring that the muons go around in.
+    float groove = line(r - ${(RING + 0.009).toFixed(4)}, 0.0026, px) * top;
+    float wide = exp(-pow((r - ${(RING + 0.009).toFixed(4)}) / 0.011, 2.0)) * top;
+    float back = 3.14159 - abs(a); // from behind, on both sides
+    vec2 to = vec2(a < 0.0 ? back : 6.28318 - back, a < 0.0 ? 6.28318 - back : back); // on the way of each
+    vec2 late = mod(uPulse.x - to, 6.28318);
+    vec2 tail = exp(-late * 2.2) * uPulse.y;
+    glow = (vec3(1.0, 0.86, 0.68) * 0.34 + 9.0 * (WARM * tail.x + COOL * tail.y)) * groove + 1.1 * (WARM * tail.x + COOL * tail.y) * wide;
+  }
+  if (vKind > 0.5 && vKind < 1.5) {
+    // Turned on a lathe: the fine grooves spread a reflection across them.
+    rough = 0.42;
+    float ring = sin(r * 1400.0) * smoothstep(0.0045, 0.0015, px);
+    n = normalize(n + out_ * 0.05 * ring);
+    albedo *= 1.1;
+    vec3 wide = 0.5 * (studio(reflect(-v, normalize(n + 0.22 * out_)), rough, 0.6) + studio(reflect(-v, normalize(n - 0.22 * out_)), rough, 0.6));
+    c = albedo * (0.25 + wide * 0.9);
+    glow = vec3(1.0, 0.86, 0.68) * 0.3 * line(r - ${(ROUND - 0.03).toFixed(4)}, 0.0016, px);
+    c *= 1.0 - 0.6 * smoothstep(${(ROUND - 0.006).toFixed(4)}, ${ROUND.toFixed(4)}, r);
+  } else {
+    float edge = pow(1.0 - max(dot(n, v), 0.0), 5.0);
+    c = albedo * (mix(GROUND, SKY, 0.5 + 0.5 * n.y) * 2.0 + KEY_C * 0.12 * max(dot(n, uKey), 0.0)) + mix(albedo * 1.3, vec3(1.0), 0.6 * edge) * studio(reflect(-v, n), rough, 0.8);
+  }
+  gl_FragColor = vec4(expose(c + glow) + grain(), 1.0);
 }`,
 });
 
-// The rails of the coaster, in the detector's coordinates. They get thinner as one gets smaller.
-const RAILS = new ShaderMaterial({
-  uniforms: { uRail: { value: 1.6 } }, // m, from the eyes down to them
-  vertexShader: METAL.vertexShader.replace('vec3(0.0, aUp * uRail, 0.0)', 'vec3(0.0, -aUp * uRail, 0.0)'),
-  fragmentShader: METAL.fragmentShader,
-});
-
-function rails() {
-  const [pos, nor, col, up, index] = [[], [], [], [], []];
-  const brass = new Color('#c79a55');
-  const dark = new Color('#4a4038');
-  const UP = new Vector3(0, 1, 0);
-  const tube = (points, radius, color) => { // through [place, how many times smaller]
-    const first = pos.length / 3;
-    points.forEach(([p, size], i) => {
-      const along = points[Math.min(points.length - 1, i + 1)][0].clone().sub(points[Math.max(0, i - 1)][0]).normalize();
-      const side = new Vector3().crossVectors(along, UP).normalize();
-      const over = new Vector3().crossVectors(side, along);
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * 2 * Math.PI;
-        const n = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(over, Math.sin(a));
-        pos.push(...p.clone().addScaledVector(n, radius / size).toArray());
-        nor.push(...n.toArray());
-        col.push(color.r, color.g, color.b);
-        up.push(1 / size);
-        if (i) { const [b, c] = [first + (i - 1) * 6, first + i * 6]; const l = (k + 1) % 6; index.push(b + k, b + l, c + k, b + l, c + l, c + k); }
-      }
-    });
-  };
-  // Evenly along it for whoever is on it.
-  const places = [];
-  for (let u = 0; u < 1; u += 0.12 / shrunk(TRACK.getPointAt(Math.min(1, u))) / TRACK.getLength()) {
-    const p = TRACK.getPointAt(u);
-    const along = TRACK.getTangentAt(u);
-    places.push({ p, size: shrunk(p), side: new Vector3().crossVectors(along, UP).normalize() });
-  }
-  const beside = ({ p, size, side }, x) => [p.clone().addScaledVector(side, x / size), size];
-  for (const x of [-0.45, 0.45]) tube(places.map((q) => beside(q, x)), 0.03, brass);
-  places.forEach((q, i) => { if (i % 5 === 0) tube([beside(q, -0.45), beside(q, 0.45)], 0.02, dark); });
-  const g = new BufferGeometry();
-  for (const [name, data, n] of [['position', pos, 3], ['normal', nor, 3], ['aColor', col, 3], ['aUp', up, 1]]) g.setAttribute(name, new BufferAttribute(new Float32Array(data), n));
-  g.setIndex(index);
-  return g;
-}
-
-const ROUND = 0.85; // m, the radius of the platform
 const BELOW = 0.72; // m, the rail below the eyes
 const W = 1024;
 const H = 168;
@@ -416,34 +396,79 @@ const FAR = 2.1; // m, the words from the eyes
 const WIDE = 2; // m
 const ASIDE = 0.45; // rad that one can look away from the words before they come along
 
+const [AWAY, OVER] = [1.9, 0.17]; // m from the eyes, and rad that its point stays from what it points at
+
+/** An arrow in front of whoever rides, to the collision point. For someone who looks at it, it hangs over it
+ *  and points in. For someone who looks elsewhere it is on that side, and leads the way. */
+class Arrow extends Group {
+  constructor() {
+    super();
+    const g = new LatheGeometry([[0, 0.3], [0.004, 0.298], [0.044, 0.222], [0.046, 0.215], [0.041, 0.211], [0.0165, 0.21], [0.0165, 0.006], [0.0135, 0.001], [0, 0]].reverse().map(([r, y]) => new Vector2(r, y - 0.3)), 40);
+    const n = g.attributes.position.count;
+    g.setAttribute('aKind', new BufferAttribute(new Float32Array(n).fill(3), 1));
+    g.setAttribute('aUp', new BufferAttribute(new Float32Array(n), 1));
+    const mesh = new Mesh(g, METAL);
+    mesh.frustumCulled = false;
+    this.add(mesh);
+    this.visible = false;
+    this.k = this.t = 0;
+    this.from = new Vector3(); // the direction it is in, seen from the eyes
+  }
+
+  step(dt, app, on) {
+    const { head, headQuat, rig, calm } = app;
+    this.k = Math.min(1, Math.max(0, this.k + (on ? dt : -dt) * 4));
+    const was = this.visible;
+    this.visible = this.k > 0;
+    if (!this.visible) return;
+    this.t = was ? this.t + dt : 0;
+    const to = _v.setFromMatrixPosition(app.world.matrix).applyMatrix4(_m.copy(rig.matrixWorld).invert()).sub(head).normalize();
+    const gaze = _a.set(0, 0, -1).applyQuaternion(headQuat);
+    const off = gaze.angleTo(to);
+    // Sideways from the middle, as seen from the eyes: up, or towards where they look.
+    const aside = _b.set(0, 1, 0).lerp(gaze, smooth((off - 0.3) / 0.3));
+    aside.addScaledVector(to, -aside.dot(to)).normalize();
+    const far = Math.max(OVER, off - 0.25) + (calm.matches ? 0 : 0.025 * (1 - Math.cos(this.t * 5.5)));
+    _c.copy(to).multiplyScalar(Math.cos(far)).addScaledVector(aside, Math.sin(far));
+    if (was) this.from.lerp(_c, 1 - Math.exp(-dt * 7)).normalize(); else this.from.copy(_c);
+    this.position.copy(head).addScaledVector(this.from, AWAY);
+    // Along the way to the middle, and a little into the depth.
+    const way = _a.copy(to).addScaledVector(this.from, -to.dot(this.from)).normalize().addScaledVector(this.from, 0.45).normalize();
+    this.quaternion.setFromUnitVectors(_b.set(0, 1, 0), way);
+    this.scale.setScalar(1.5 * smooth(this.k));
+  }
+}
+
 /** The platform, the rail around it, and the words, which stand still in front of whoever rides. */
 class Car extends Group {
   constructor() {
     super();
-    const brass = new Color('#c79a55');
-    const dark = new Color('#2c2a29');
-    const [pos, nor, col, up, index] = [[], [], [], [], []];
-    const add = (g, color, lift) => {
+    const [pos, nor, kind, up, index] = [[], [], [], [], []];
+    const add = (g, of, lift) => {
       const from = pos.length / 3;
       const [p, n] = [g.attributes.position, g.attributes.normal];
       for (let i = 0; i < p.count; i++) {
         pos.push(p.getX(i), p.getY(i), p.getZ(i));
         nor.push(n.getX(i), n.getY(i), n.getZ(i));
-        col.push(color.r, color.g, color.b);
+        kind.push(of);
         up.push(lift(p.getY(i)));
       }
       index.push(...[...g.index.array].map((i) => i + from));
     };
-    const ring = (r, tube) => new TorusGeometry(r, tube, 8, 64).rotateX(Math.PI / 2);
-    add(new CylinderGeometry(ROUND, ROUND, 0.05, 64).translate(0, -0.03, 0), dark, () => 0);
-    add(ring(ROUND, 0.014), brass, () => 0);
-    add(ring(ROUND - 0.03, 0.016), brass, () => 1);
-    for (let i = 0; i < 6; i++) {
-      const a = ((i + 0.5) / 6) * 2 * Math.PI;
-      add(new CylinderGeometry(0.009, 0.009, 0.002, 8).translate((ROUND - 0.03) * Math.cos(a), 0, (ROUND - 0.03) * Math.sin(a)), brass, (y) => (y > 0 ? 1 : 0));
+    // The floor, the handrail, which is flat on top with round edges, and three feet for it, none of them in front.
+    add(new RingGeometry(0.001, ROUND, 96, 8).rotateX(-Math.PI / 2), 1, () => 0);
+    add(new CylinderGeometry(ROUND, ROUND - 0.03, 0.05, 96, 1, true).translate(0, -0.025, 0), 0, () => 0);
+    const profile = Array.from({ length: 29 }, (_, i) => {
+      const a = (i / 28) * 2 * Math.PI;
+      const soft = (x) => Math.sign(x) * Math.abs(x) ** 0.45;
+      return new Vector2(RING + 0.028 * soft(Math.cos(a)), 0.011 * soft(Math.sin(a)));
+    });
+    add(new LatheGeometry(profile, 128), 2, () => 1);
+    for (const a of [1, 3, 5].map((k) => (k * Math.PI) / 3)) {
+      add(new BoxGeometry(0.022, 0.002, 0.007).rotateY(-a).translate((RING) * Math.sin(a), 0, -RING * Math.cos(a)), 0, (y) => (y > 0 ? 0.99 : 0));
     }
     const g = new BufferGeometry();
-    for (const [name, data, n] of [['position', pos, 3], ['normal', nor, 3], ['aColor', col, 3], ['aUp', up, 1]]) g.setAttribute(name, new BufferAttribute(new Float32Array(data), n));
+    for (const [name, data, n] of [['position', pos, 3], ['normal', nor, 3], ['aKind', kind, 1], ['aUp', up, 1]]) g.setAttribute(name, new BufferAttribute(new Float32Array(data), n));
     g.setIndex(index);
     this.body = new Mesh(g, METAL);
     this.body.frustumCulled = false;
@@ -456,7 +481,6 @@ class Car extends Group {
     this.words.renderOrder = 5;
     this.sign = new Group().add(this.words);
     this.add(this.body, this.sign);
-    this.body.rotation.order = 'YXZ';
   }
 
   /** Under the head, and turned the way it looks. The words are above what there is to see, or `below`. */
@@ -467,16 +491,12 @@ class Car extends Group {
     this.position.set(head.x, head.y - tall, head.z);
     this.rotation.y = yaw;
     METAL.uniforms.uRail.value = Math.max(0.3, tall - BELOW);
-    RAILS.uniforms.uRail.value = tall + 0.1;
     const a = below ? -0.5 : 0.3;
     this.sign.rotation.y = 0;
     this.words.position.set(0, tall + FAR * Math.sin(a), -FAR * Math.cos(a));
     this.words.rotation.x = a;
     this.updateMatrixWorld(true);
   }
-
-  /** It leans with the track; whoever stands on it does not. */
-  tilt(angle) { this.body.rotation.x = angle; }
 
   /** The words come along with someone who looks around, slowly, once they are off to the side. */
   follow(yaw, dt) {

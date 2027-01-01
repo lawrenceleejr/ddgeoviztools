@@ -111,6 +111,7 @@ export class Run {
     app.showCurrent();
     app.running(true);
     this.tell();
+    if (app.renderer.xr.isPresenting && !app.ride?.on) app.toggleChart(true); // the numbers, beside the detector
   }
 
   /** Everything as it was before. */

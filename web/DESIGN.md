@@ -159,6 +159,10 @@ draw twice, 90 times a second.
   by **Recenter**, so it is right for someone sitting, too. The model is 0.8 m away, within
   reach without a step out of the headset's boundary.
 
+- **Tips at the controllers** (`src/vr/tips.js`): a controller held within half a meter of the eyes and near the
+  middle of the view gets a few words for each button, with a hairline and one bend to it, as the detector's labels
+  have. The rows are in the order in which the buttons are seen, so that no line crosses another. They go as soon as it
+  is used or lowered.
 - **The ride moves people** (`src/vr/ride.js`), which nothing else here does. So that it stays
   comfortable they stand on a platform with a rail, which keeps still around them. It
   goes straight ahead at about 1 m/s, starts and stops over 2.5 s, and does not turn: where the
@@ -166,10 +170,11 @@ draw twice, 90 times a second.
   the same place in the scene, however tall someone is and wherever the headset takes the floor to be.
   The plan is made from how long the captions take to read, 0.8 s and 0.36 s a word, and the diagram of the
   collision is slowed down to keep time with them. For people who asked for less motion it jumps.
-- **The coaster** in it lasts 8 s. Its speed comes from its height, at most 5 m/s, and the view
-  turns by up to 16° to the side, at less than 30° a second, and never tilts; only the platform
-  leans. From 4.5 m on the detector grows as fast as it comes closer, up to 15 times, so the last
-  centimeters take as long as the meters before.
+- **Into the collision** the visitor does not move: everything grows around the collision point, 24 times
+  in 6.5 s, by the same factor each second after a soft start. The platform keeps still around them.
+- **The platform** is made of the same dark metal and lit by the same room as the detector. The
+  marks on the rail are 3° apart, and the long ones 15°, which is a sector of the detector. Two lights run around in
+  it while the captions are about the beams, and meet in front when the real ones do.
 
 Budgets, checked by `npm run vr:test`: at most 9 draw calls and 200 k triangles
 a view of the page, 68 draw calls for both eyes of a headset, 24 of them for the controllers, and under 2 ms of script a frame. The emulator (Meta's IWER) covers

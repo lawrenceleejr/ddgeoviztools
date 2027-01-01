@@ -6,6 +6,7 @@
 // the camera through the finger. Such a source is there from the pinch to its end, without a ray to see.
 import { Vector3, Quaternion, Matrix4, Mesh, MeshBasicMaterial, CylinderGeometry, SphereGeometry, Group } from 'three';
 import { Controller, expected } from './controller.js';
+import { Tips } from './tips.js';
 
 const TAP_MS = 300;
 const DEAD = 0.15;
@@ -16,6 +17,7 @@ const brief = (source) => source.targetRayMode !== 'tracked-pointer';
 class Hand {
   constructor(real) {
     this.real = real; // the model of the controller
+    this.tips = new Tips(real.side);
     this.source = null;
     this.tracked = false;
     this.pos = new Vector3(); // in rig space
@@ -51,7 +53,7 @@ export class Input {
     this.rig = rig;
     const ready = (model) => app.renderer.compileAsync(model, app.camera, app.scene);
     this.hands = ['left', 'right'].map((side) => new Hand(new Controller(side, base, ready)));
-    for (const h of this.hands) rig.add(h.ray, h.real);
+    for (const h of this.hands) rig.add(h.ray, h.real, h.tips);
     this.grabbing = 0;
     this.grab = { p: new Vector3(), yaw: 0, d: 1, world: new Matrix4() };
     this.now = { p: new Vector3(), yaw: 0, d: 1 };
@@ -99,7 +101,7 @@ export class Input {
 
   drop(h) {
     h.source = null; h.tracked = false; h.select = 0; h.squeeze = false; h.moved = false; h.brief = false;
-    h.was.length = 0; h.menu = 0; h.ray.visible = h.real.visible = false;
+    h.was.length = 0; h.menu = 0; h.ray.visible = h.real.visible = h.tips.visible = false; h.tips.show = h.tips.since = 0;
   }
 
   reset() {
@@ -199,6 +201,7 @@ export class Input {
       this.grip(h, frame, space);
       if (source.gamepad) this.pad(h, source, dt);
     }
+    for (const h of this.hands) h.tips.update(dt, h, app, h.brief || h.select || h.squeeze || h.menu);
     this.point();
     for (const h of this.hands) if (h.menu && h.tracked) app.carryPanel(h.origin, h.dir, h.menu, h.at, h.what);
     this.drag();

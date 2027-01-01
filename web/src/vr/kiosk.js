@@ -221,7 +221,7 @@ export class Kiosk {
     app.run.end();
     app.inside.leave(true);
     app.leaveAxis();
-    app.shown.forEach((on, i) => { if (!on) app.toggleGroup(i); });
+    app.choose(app.groups.map(() => true));
     app.showLabels = app.showEvent = true;
     if (!app.showLattice) app.toggleLattice(true);
     app.lattice.visible = !app.roomy;
