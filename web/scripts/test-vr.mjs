@@ -1998,6 +1998,8 @@ const tests = {
       app.run.end();
       for (const h of app.input.hands) { h.tips.update = () => {}; h.tips.visible = true; }
       await t.frames(3);
+      app.inside.immerse.toggle(true); await t.frames(5);
+      if (!app.inside.immerse.on) throw new Error('not in the collision');
       return links;
     });
     check(late === 0, `${late} compiled in the session`);
