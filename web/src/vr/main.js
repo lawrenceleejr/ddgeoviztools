@@ -1050,7 +1050,7 @@ class App {
     this.awake = AWAKE;
     this.fitName();
     // On a large screen at a stand people read from a few steps away.
-    if (this.kiosk) document.body.style.setProperty('--big', Math.max(1, Math.min(innerWidth / 1600, innerHeight / 900)).toFixed(3));
+    if (this.kiosk) document.body.style.setProperty('--big', Math.max(1, innerWidth < innerHeight ? Math.min(innerWidth / 720, innerHeight / 1280) : Math.min(innerWidth / 1600, innerHeight / 900)).toFixed(3));
     this.foot();
     // A new size means new memory for all that is drawn, which takes a moment.
     const fine = Math.min(devicePixelRatio, 2);

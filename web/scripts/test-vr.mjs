@@ -1529,6 +1529,28 @@ const tests = {
     clean(page);
   },
 
+  async 'a kiosk on a large screen has larger words, upright or not'() {
+    const page = await open({ headset: false, query: '?nolens&kiosk' });
+    for (const [width, height, least] of [[1920, 1080, 19], [1080, 1920, 22], [3840, 2160, 38], [1280, 800, 16], [844, 390, 13]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(([w, h]) => app.camera.aspect === w / h, [width, height]);
+      const r = await page.evaluate(() => {
+        const box = (q) => document.querySelector(q).getBoundingClientRect();
+        const inside = (b) => b.width > 0 && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
+        app.kiosk.show();
+        const e = document.getElementById('t-text');
+        const out = { size: parseFloat(getComputedStyle(e).fontSize) * (e.currentCSSZoom ?? 1), tour: inside(box('#tour')) && box('#tour').bottom <= box('footer').top };
+        app.kiosk.go('run');
+        out.run = inside(box('#run')) && box('#run').bottom <= box('footer').top;
+        app.kiosk.go('ask');
+        out.ask = [inside(box('#invite')), box('#invite').bottom < box('footer').top, box('#invite').top > innerHeight / 2].join();
+        return out;
+      });
+      check(r.size >= least && r.size <= 42 && r.tour && r.run && r.ask === 'true,true,true', `${width} × ${height}: ${JSON.stringify(r)}`);
+    }
+    clean(page);
+  },
+
   async 'kiosk in a headset: the show, the controllers picked up, and the next head'() {
     const page = await open({ query: '?nolens&kiosk' });
     check(await page.evaluate(() => app.kiosk.way === 'enter'), 'the page does not ask to enter VR');
