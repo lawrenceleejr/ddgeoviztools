@@ -257,7 +257,7 @@ textarea {
 .riding footer { justify-content: space-between; }
 .riding :is(.event, .cut, #open, #reset, #save, .press, #run, #inside, #explore, #ar, #session), .riding .modes .off { display: none; }
 .riding .enter, .kiosk .riding .enter { display: flex; }
-footer, #d-line { transition: opacity 0.4s, visibility 0.4s; }
+#d-line { transition: opacity 0.4s; }
 .watching :is(#drive, .icons, #d-line) { opacity: 0; }
 #drive, .icons { transition: opacity 0.4s; }
 .watching, .watching #ride { cursor: none; }
