@@ -246,6 +246,7 @@ export class Ride {
     const { app, flat, ar } = this;
     this.end(true, true);
     app.afresh(true);
+    if (this.saved) app.showLabels = this.saved.labels; // whoever does without them still does
     if (ar) this.keep(); else if (!flat) app.standAt(HERE);
     if (!flat) this.stay();
     app.run.start(); // unless it is on
