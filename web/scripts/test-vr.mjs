@@ -1561,7 +1561,7 @@ const tests = {
       const step = ride.step.bind(ride);
       ride.step = () => {};
       const veil = app.inside.immerse.veil;
-      const said = new Set(); const events = new Set(); const words = new Set(); const read = {};
+      const said = new Set(); const events = new Set(); const words = new Set(); const read = { [car.told]: ride.t - ride.line.parts[0].from };
       let [fast, turned, inside, ran, open, jumps, dive, sway, near, size] = [0, 0, 0, 0, 0, 0, 0, 0, 9, 1];
       const dt = 1 / 30;
       while (!ride.over) {

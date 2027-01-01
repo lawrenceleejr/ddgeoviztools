@@ -231,7 +231,7 @@ class App {
     document.body.dataset.ready = 'true';
     countVisit();
     this.music.greet();
-    if (query.has('kiosk') && !embedded) this.kiosk = new Kiosk(this, { ...Object.fromEntries(query.get('kiosk').split(',').map((k) => [k, true])), eyes: SAFARI, base: BASE, count: () => countVisitor(BASE) });
+    if (query.has('kiosk') && !embedded) this.kiosk = new Kiosk(this, { ...Object.fromEntries(query.get('kiosk').split(',').map((k) => [k, true])), eyes: SAFARI, count: () => countVisitor(BASE) });
     else if (query.has('tour') && !embedded) this.tour.start(); else this.open();
   }
 

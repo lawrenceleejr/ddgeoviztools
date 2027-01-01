@@ -103,7 +103,7 @@ export const PLAN = (() => {
   return SCENES.map((scene) => {
     const from = t;
     const lines = scene.lines.map(([id, o], i) => {
-      let read = t;
+      let read = i ? t : t + 0.5; // when one can see again
       const parts = captions(words[id].text, o.count).map((text) => { const from = read; read += o.count ?? GLANCE + WORD * text.split(' ').length; return { text, from }; });
       const line = { id, parts, ...o, t, read, first: i === 0 };
       t = read + o.rest;
