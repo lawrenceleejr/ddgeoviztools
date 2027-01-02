@@ -263,7 +263,8 @@ class App {
     this.renderer.setAnimationLoop((t, frame) => this.frame(t, frame));
     $('status').textContent = '';
     document.body.dataset.ready = 'true';
-    if (!embedded) this.run.prepare();
+    // Inside another page it makes the events of a run only once someone comes near the button.
+    if (embedded) document.addEventListener('pointerover', () => this.run.prepare(), { once: true }); else this.run.prepare();
     countVisit();
     this.music.greet();
     if (query.has('kiosk') && !embedded) { this.kiosk = new Kiosk(this, { ...Object.fromEntries(query.get('kiosk').split(',').map((k) => [k, true])), eyes: SAFARI, count: () => countVisitor(BASE) }); this.resize(); }
@@ -398,7 +399,7 @@ class App {
       $('full').setAttribute('aria-pressed', on);
       $('full').title = on ? 'Leave full screen (F)' : 'Full screen (F)';
       if (!embedded) return;
-      if (!on) { this.options.toggle(false); this.run.end(); }
+      if (!on) { this.options.toggle(false); this.inside.leave(true); } // a run goes on, as it has its buttons there
       root.classList.toggle('embed', !on);
       this.music.hush(!on);
       this.resize();

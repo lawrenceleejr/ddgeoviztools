@@ -200,6 +200,7 @@ export class Options {
    *  pixels on the right (negative: on the left), at the bottom, and at the top. */
   get covered() {
     const { tour, inside, run } = this.app;
+    if (document.documentElement.classList.contains('embed')) return [0, 0, 0]; // the words there are small
     if (tour.on || ((inside.on || run.on) && !this.isOpen)) {
       const box = $(tour.on ? 'tour' : inside.on ? 'inside' : 'run').getBoundingClientRect();
       return innerWidth > innerHeight ? [-Math.max(box.right, $('i-text').getBoundingClientRect().right), 0, 0] : [0, innerHeight - box.top, document.querySelector('.title').getBoundingClientRect().bottom];

@@ -71,6 +71,29 @@ function inPage() {
   };
 }
 
+/** Press those buttons of the panel one after another. All but those which have tests of their own: the tour, the ride, a run, the collision. */
+async function panelButtons(which, many, want) {
+  const page = await open();
+  await enter(page);
+  const ids = (await page.evaluate(() => app.panel.targets.map((b) => b.id))).filter((id) => !['exit', 'hide', 'tour', 'physics', 'micro', 'ride'].includes(id) && which(id));
+  const r = await page.evaluate(async (ids) => {
+    const press = async (id) => {
+      t.aim('right', id); await t.frames();
+      if (app.panel.hover?.id !== id) throw new Error(`pointing at ${id} found ${app.panel.hover?.id}`);
+      await t.tap('right', 'trigger');
+    };
+    for (const id of ids) await press(id);
+    const after = { shown: app.shown.join(), ev: app.showEvent, lab: app.showLabels, cut: app.cut, scale: app.scaleName, i: app.eventIndex };
+    await press('hide');
+    return { after, hidden: !app.panel.visible };
+  }, ids);
+  check(ids.length >= many, `only ${ids.length} buttons: ${ids}`); // none is forgotten
+  check(JSON.stringify(r.after) === JSON.stringify(want), JSON.stringify(r.after));
+  check(r.hidden, 'panel did not hide');
+  clean(page);
+  return `${ids.length + 1} buttons`;
+}
+
 const here = new AsyncLocalStorage(); // the browser of a test, and what it opened there
 
 async function open({ at = URL_, sw = 'block', route, full = !!shots, query = '?nolens', phone = false, headset = true, motion = 'reduce', agent } = {}) {
@@ -719,26 +742,13 @@ const tests = {
     clean(page);
   },
 
-  async 'every panel button works by pointing'() {
+  // Three, as each press takes ten frames: they can run on different machines.
+  'every panel button works by pointing: the event, the cut, the scale, the sound': () => panelButtons((id) => !/^(whole|all|g\d|lattice|event|labels|home)$/.test(id), 13, { shown: Array(9).fill(true).join(), ev: true, lab: true, cut: 180, scale: 'table', i: 0 }),
+  'every panel button works by pointing: what is shown': () => panelButtons((id) => /^(whole|all|g\d|lattice|event|labels|home)$/.test(id), 15, { shown: Array(9).fill(false).join(), ev: false, lab: false, cut: 90, scale: 'life', i: 0 }),
+
+  async 'pointing at the panel, the whole detector goes and comes back with the parts that were chosen'() {
     const page = await open();
     await enter(page);
-    const r = await page.evaluate(async () => {
-      const press = async (id) => {
-        t.aim('right', id); await t.frames();
-        if (app.panel.hover?.id !== id) throw new Error(`pointing at ${id} found ${app.panel.hover?.id}`);
-        await t.tap('right', 'trigger');
-      };
-      const seen = [];
-      for (const { id } of [...app.panel.targets]) {
-        if (id === 'exit' || id === 'hide' || id === 'tour' || id === 'physics' || id === 'micro' || id === 'ride') continue; // the tour, the ride and the collision have tests of their own
-        await press(id);
-        seen.push(id);
-      }
-      const after = { shown: app.shown.join(), ev: app.showEvent, lab: app.showLabels, cut: app.cut, scale: app.scaleName, i: app.eventIndex };
-      await press('hide');
-      return { after, hidden: !app.panel.visible, n: seen.length };
-    });
-    // The whole detector goes and comes back with the parts that were chosen.
     const whole = await page.evaluate(async () => {
       app.place('life'); app.setCut(90); app.togglePanel(true); await t.frames();
       const press = async (id) => { t.aim('right', id); await t.frames(); await t.tap('right', 'trigger'); };
@@ -753,11 +763,7 @@ const tests = {
       return out.join();
     });
     check(whole === '111111111,111111101,000000000,false,111111101,true,111111111', `the whole detector: ${whole}`);
-    check(r.after.shown === Array(9).fill(false).join(), `parts: ${r.after.shown}`);
-    check(!r.after.ev && !r.after.lab && r.after.cut === 180 && r.after.scale === 'table' && r.after.i === 0, JSON.stringify(r.after));
-    check(r.hidden, 'panel did not hide');
     clean(page);
-    return `${r.n + 1} buttons`;
   },
 
   async 'a physics run keeps the true rates, pauses to one event, and ends as it began'() {
@@ -3119,9 +3125,9 @@ const tests = {
       await page.evaluate(() => { app.renderer.render = () => {}; }); // this is about the page, not about drawing in software
       await page.waitForFunction(() => getComputedStyle(document.getElementById('gl')).opacity === '1');
       const after = await look();
-      const small = query.includes('embed'); // it never has the controls
+      const small = query.includes('embed'); // of the controls it has only the button for a run
       check(/^Loading/.test(before.text) && before.seen === 'false,false,false,false' && (small || Math.abs(before.status - before.explore) < 8), `${query} while loading: ${JSON.stringify(before)}`);
-      check(!after.text && after.seen === (small ? 'true,false,false,false' : query.includes('kiosk') ? 'true,true,false,false' : 'true,true,true,true') && after.title === before.title && (small || query.includes('kiosk') || after.explore === before.explore), `${query} then: ${JSON.stringify([before, after])}`);
+      check(!after.text && after.seen === (small || query.includes('kiosk') ? 'true,true,false,false' : 'true,true,true,true') && after.title === before.title && (small || query.includes('kiosk') || after.explore === before.explore), `${query} then: ${JSON.stringify([before, after])}`);
     }
   },
 
@@ -4577,10 +4583,32 @@ const tests = {
     await frame.evaluate(() => { app.detector.visible = app.studio.visible = app.lattice.visible = false; }); // as in open(): this is not about pixels
     const seen = await frame.evaluate(() => {
       const shown = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; };
-      return { logo: shown('.title img'), link: shown('#credit a'), href: document.querySelector('#credit a').href, credit: shown('#credit small') && document.querySelector('#credit small').textContent, full: shown('#bigger'), controls: shown('footer') || shown('#vr') };
+      return { logo: shown('.title img'), link: shown('#credit a'), href: document.querySelector('#credit a').href, credit: shown('#credit small') && document.querySelector('#credit small').textContent, full: shown('#bigger'), controls: ['#prev', '#next', '#event', '#cut', '#music', '#open', '#full', '#vr'].some((id) => document.querySelector(id).getClientRects().length) };
     });
     check(seen.logo && seen.link && seen.full && !seen.controls, `embed layout: ${JSON.stringify(seen)}`);
     check(seen.href === 'https://maia.muoncollider.us/' && seen.credit === 'Lawrence Lee (UTK)', 'link or credit');
+    // Play, pause and stop, in views of any size.
+    for (const [w, h] of [[620, 465], [300, 225], [640, 300]]) {
+      await page.evaluate(([w, h]) => { document.querySelector('iframe').style.cssText = `width:${w}px;height:${h}px;border:0`; const b = document.querySelector('iframe').getBoundingClientRect(); scrollTo(0, scrollY + b.bottom - innerHeight + 10); }, [w, h]);
+      await frame.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [w, h], { polling: 100 });
+      const look = () => frame.evaluate(() => {
+        const box = (id) => { const e = document.getElementById(id); return e.getClientRects().length ? e.getBoundingClientRect() : null; };
+        const all = ['physics', 'r-play', 'r-end', 'r-head', 'r-formula'].map(box); const low = document.getElementById('credit').getBoundingClientRect().top; const top = document.querySelector('.title').getBoundingClientRect().bottom;
+        const fits = all.every((b) => !b || (b.left >= 0 && b.right <= innerWidth && b.top > top && b.bottom <= low + 1));
+        const words = all[3] && all[3].left >= all[2].right && document.getElementById('r-formula').scrollWidth <= document.getElementById('r-formula').clientWidth + 1;
+        return { there: all.slice(0, 3).map(Boolean).join(), at: [all[0] ?? all[1]].map((b) => `${b.left},${Math.round(b.top)},${b.width}`).join(), fits, words: words !== false, on: app.run.on, playing: app.run.playing, graph: !!box('r-graph') || app.room.some(Boolean) };
+      });
+      const said = [await look()];
+      await frame.click('#physics'); await frame.evaluate(() => app.run.show(1, true)); said.push(await look());
+      await frame.click('#r-play'); said.push(await look());
+      await frame.click('#r-play'); said.push(await look());
+      await frame.click('#r-end'); said.push(await look());
+      check(said.every((o) => o.fits && o.words && !o.graph && o.at === said[0].at), `${w} x ${h}: ${JSON.stringify(said)}`);
+      check(said.map((o) => `${o.there} ${o.on} ${o.playing}`).join(' | ') === 'true,false,false false false | false,true,true true true | false,true,true true false | false,true,true true true | true,false,false false false', JSON.stringify(said));
+    }
+    await page.evaluate(() => { document.querySelector('iframe').style.cssText = 'width:100%;max-width:720px;aspect-ratio:4/3;border:0'; });
+    await frame.evaluate(() => document.getElementById('physics').click());
+    await page.evaluate(() => scrollTo(0, 0));
     const distance = await frame.evaluate(() => app.orbit.getDistance());
     await page.mouse.move(300, 300);
     await page.mouse.wheel(0, 240);
@@ -4594,6 +4622,7 @@ const tests = {
     check(await frame.evaluate(() => document.getElementById('open').getBoundingClientRect().width > 0), 'no options in full screen');
     await frame.evaluate(() => document.exitFullscreen());
     await frame.waitForFunction(() => document.documentElement.classList.contains('embed'));
+    check(await frame.evaluate(() => app.run.playing && document.getElementById('r-play').getClientRects().length > 0), 'the run did not go on after full screen');
     await page.evaluate(() => scrollTo(0, 2000));
     await frame.waitForFunction(() => !app.onScreen, null, { polling: 200 }); // no animation frames out of view
     clean(page);
@@ -4759,7 +4788,7 @@ const shard = opt('shard')?.split('/').map(Number); // --shard 1/3: a third of t
 if (shard && !(shard[0] >= 1 && shard[0] <= shard[1])) throw new Error('--shard wants k/n with 1 ≤ k ≤ n');
 // About how long the slow ones take on GitHub's machines, in seconds. The longest start
 // first, and each goes to the part that has the least to do so far.
-const SLOW = { 'music starts': 67, 'every panel button': 52, 'script time': 50, 'labels are whole': 45, 'charge is conserved': 45, 'the collision waits': 43, 'shadows are redrawn': 40, 'ten sessions': 39, 'two beams meet': 39, 'a tap pulls': 38, 'the flash never': 37, 'opens closed': 36, 'with nothing sharp': 34, 'along the beam is': 31, 'the tour in a headset': 30, 'the options change': 30, 'the menu clears': 30, 'a thumb works': 29, 'opens again without': 28 };
+const SLOW = { 'music starts': 67, 'the menu and the histogram are never': 50, 'every panel button': 30, 'script time': 50, 'labels are whole': 45, 'charge is conserved': 45, 'the collision waits': 43, 'shadows are redrawn': 40, 'ten sessions': 39, 'two beams meet': 39, 'a tap pulls': 38, 'the flash never': 37, 'opens closed': 36, 'with nothing sharp': 34, 'along the beam is': 31, 'the tour in a headset': 30, 'the options change': 30, 'the menu clears': 30, 'a thumb works': 29, 'opens again without': 28 };
 const cost = (n) => SLOW[Object.keys(SLOW).find((l) => n.startsWith(l))] ?? 16;
 const parts = Array.from({ length: shard?.[1] ?? 1 }, () => ({ sum: 0, jobs: [] }));
 for (const job of Object.entries(tests).filter(([n]) => !only || n.includes(only)).sort(([a], [b]) => cost(b) - cost(a))) {
