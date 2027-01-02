@@ -557,6 +557,11 @@ one visit it also opens without a network.
 Hold a controller up in front of your face to see what each of its buttons does, or a bare hand to see what it can do.
 With only one controller, press its stick to change between walking and looking around.
 
+Nobody walks through the detector, the magnets or the floor (`web/src/vr/solid.js`). With the stick one stops 25 cm in front
+of them and goes along them, and steps over what is lower than 65 cm: the nozzles and the magnets beside the
+detector. In VR at life size the head stays outside after a step of one's own, too, as the hall then goes along with it. Hands and
+controllers go through everything, and what is hidden or cut away is not in the way.
+
 Put the controllers down, and the headset follows your hands (WebXR hand tracking). The menu then comes
 within reach, and a forefinger presses its buttons. A pinch at life size pulls the detector along four times as
 far as the hand moves, as there is no stick to walk with. In VR you see a model of your hands. In AR their shape

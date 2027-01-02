@@ -179,6 +179,7 @@ export class Studio extends Group {
 
   /** Close the floor under a detector that hangs in the air. */
   setPit(open) { pit.value = open ? 1 : 0; }
+  get pit() { return pit.value > 0; }
 
   follow(worldMatrix) { toDetector.value.copy(worldMatrix).invert(); }
 }

@@ -9,14 +9,21 @@ import magnets from './lattice.json';
 
 const SIDES = 22;
 const PIPE = 0.07;
-const FLOOR = -5.98;
+export const FLOOR = -5.98;
 const STEEL = [0.17, 0.165, 0.16];
 const PIER = [0.035, 0.034, 0.034];
 // Close in tone, like the detector: cool, neutral, a little warm.
 const SKIN = { focus: [0.085, 0.095, 0.115], defocus: [0.10, 0.10, 0.105], bend: [0.135, 0.10, 0.08] };
 
 const there = { value: 1 };
-const radius = (beam) => 0.3 + 2.6 * beam;
+export const radius = (beam) => 0.3 + 2.6 * beam;
+const PIER_HALF = [0.16, 0.22];
+/** What a magnet stands on: where along the beam, how high, and how wide and long by half. */
+export function piers({ z: [from, to], beam }) {
+  const [a, b] = [from + 0.06, to - 0.06];
+  const n = Math.max(1, Math.round((b - a) / 5));
+  return Array.from({ length: n }, (_, i) => ({ z: a + ((b - a) * (i + 0.5)) / n, top: -radius(beam) * 0.9, half: PIER_HALF }));
+}
 
 /** How far out the machine reaches at `z`: the wider of the magnets on both sides of
  *  a gap; 0 in the detector and past the last one. */
@@ -59,7 +66,7 @@ export class Lattice extends Mesh {
       }
     };
     const pier = (side, z, top) => {
-      const [w, d] = [0.16, 0.22];
+      const [w, d] = PIER_HALF;
       const at = [[w, d], [-w, d], [-w, -d], [w, -d]];
       const n = [[0, 0, 1], [-1, 0, 0], [0, 0, -1], [1, 0, 0]];
       at.forEach(([x, dz], i) => {
@@ -70,7 +77,8 @@ export class Lattice extends Mesh {
 
     for (const side of [1, -1]) {
       turn(side, [[5.97, PIPE], [magnets.at(-1).z[1] + 6, PIPE]], STEEL);
-      for (const { kind, z: [from, to], beam } of magnets) {
+      for (const magnet of magnets) {
+        const { kind, z: [from, to], beam } = magnet;
         const R = radius(beam);
         const [a, b] = [from + 0.06, to - 0.06];
         const neck = [a + 0.22, b - 0.22];
@@ -83,8 +91,7 @@ export class Lattice extends Mesh {
           const z = neck[0] + 0.05 + ((neck[1] - neck[0] - 0.1) * i) / n;
           turn(side, [[z - 0.035, R], [z - 0.035, R + 0.035], [z + 0.035, R + 0.035], [z + 0.035, R]], STEEL);
         }
-        const piers = Math.max(1, Math.round((b - a) / 5));
-        for (let i = 0; i < piers; i++) pier(side, a + ((b - a) * (i + 0.5)) / piers, -R * 0.9);
+        for (const { z, top } of piers(magnet)) pier(side, z, top);
       }
     }
     const g = new BufferGeometry();
