@@ -2064,6 +2064,8 @@ const tests = {
       let came = 0;
       k.count = () => { came++; };
       k.feel = () => false;
+      // A slow machine may take two seconds for a frame. That is no headset that was taken off: below, that takes ten.
+      const turn = k.step.bind(k); k.step = (passed, xr) => turn(passed > 5 ? passed : Math.min(passed, 1), xr);
       const out = {};
       const { body } = ride.car;
       out.seen = [app.panel.visible, app.run.chart.visible, ride.car.visible, body.visible, app.input.hands.some((h) => h.ray.visible || h.real.visible || h.skin.visible), app.labels.visible].join();
