@@ -4788,7 +4788,7 @@ const shard = opt('shard')?.split('/').map(Number); // --shard 1/3: a third of t
 if (shard && !(shard[0] >= 1 && shard[0] <= shard[1])) throw new Error('--shard wants k/n with 1 ≤ k ≤ n');
 // About how long the slow ones take on GitHub's machines, in seconds. The longest start
 // first, and each goes to the part that has the least to do so far.
-const SLOW = { 'music starts': 67, 'every panel button': 52, 'script time': 50, 'labels are whole': 45, 'charge is conserved': 45, 'the collision waits': 43, 'shadows are redrawn': 40, 'ten sessions': 39, 'two beams meet': 39, 'a tap pulls': 38, 'the flash never': 37, 'opens closed': 36, 'with nothing sharp': 34, 'along the beam is': 31, 'the tour in a headset': 30, 'the options change': 30, 'the menu clears': 30, 'a thumb works': 29, 'opens again without': 28 };
+const SLOW = { 'music starts': 67, 'the menu and the histogram are never': 50, 'every panel button': 30, 'script time': 50, 'labels are whole': 45, 'charge is conserved': 45, 'the collision waits': 43, 'shadows are redrawn': 40, 'ten sessions': 39, 'two beams meet': 39, 'a tap pulls': 38, 'the flash never': 37, 'opens closed': 36, 'with nothing sharp': 34, 'along the beam is': 31, 'the tour in a headset': 30, 'the options change': 30, 'the menu clears': 30, 'a thumb works': 29, 'opens again without': 28 };
 const cost = (n) => SLOW[Object.keys(SLOW).find((l) => n.startsWith(l))] ?? 16;
 const parts = Array.from({ length: shard?.[1] ?? 1 }, () => ({ sum: 0, jobs: [] }));
 for (const job of Object.entries(tests).filter(([n]) => !only || n.includes(only)).sort(([a], [b]) => cost(b) - cost(a))) {
