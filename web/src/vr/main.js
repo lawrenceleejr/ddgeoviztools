@@ -24,6 +24,7 @@ import { Lens, Still } from './lens.js';
 import { Plate } from './plate.js';
 import { Lattice, girth } from './lattice.js';
 import { Solid } from './solid.js';
+import { Clear } from './clear.js';
 import { Beams } from './beams.js';
 import { Bib } from './bib.js';
 import { Soft } from './soft.js';
@@ -179,6 +180,7 @@ class App {
     this.scene.add(this.panel);
     this.input = new Input(this, this.rig, `${BASE}vr/`);
     this.solid = new Solid(this);
+    this.clear = new Clear(this);
     this.stats = new FrameStats();
     this.music = new Music(() => this.changed());
     this.music.hushed = embedded;
@@ -1402,6 +1404,7 @@ class App {
         this.solid.lean();
         if (session.visibilityState === 'visible') this.input.update(dt, frame, space, session);
         this.solid.note();
+        this.clear.step(dt);
       }
       if (this.stats.tick(time, session, this.renderer, (this.bake.busy && !this.inside.on) || (this.run.on && this.run.todo.length > 0)) && this.panel.visible) this.panel.setFps(this.stats.fps);
     } else if (this.riding) {
@@ -1721,6 +1724,7 @@ class App {
     this.panel.scale.setScalar(size);
     this.panel.lookAt(head);
     this.panel.updateMatrixWorld();
+    this.clear.place(this.panel);
   }
 
   /** Where the menu comes if nobody has moved it. */
@@ -1739,11 +1743,13 @@ class App {
   placeChart() {
     const { chart } = this.run;
     const head = this.head.clone().applyMatrix4(this.rig.matrixWorld);
-    const [left, far, up] = this.spots[`${this.scenery} chart`] ?? [-Math.max(this.scaleName === 'life' ? 1.05 : 0, this.besideModel(head, -1) + 0.12), 1.3, this.roomy ? -0.02 : 0.05];
+    const [left, far, up, size = 1] = this.spots[`${this.scenery} chart`] ?? [-Math.max(this.scaleName === 'life' ? 1.05 : 0, this.besideModel(head, -1) + 0.12), 1.3, this.roomy ? -0.02 : 0.05];
     const yaw = this.rig.rotation.y + this.headYaw() + left;
     chart.position.set(head.x - Math.sin(yaw) * far, head.y + up, head.z - Math.cos(yaw) * far);
+    chart.scale.setScalar(size);
     chart.lookAt(head);
     chart.updateMatrixWorld();
+    this.clear.place(chart);
   }
 
   toggleChart(on = !this.run.chart.visible) {
@@ -1780,6 +1786,7 @@ class App {
       panel.position.copy(to).sub(_v.copy(at).multiply(panel.scale).applyQuaternion(panel.quaternion));
     }
     panel.updateMatrixWorld();
+    this.clear.put(panel);
     const { x, y, z } = _v.copy(panel.position).sub(head);
     const left = Math.atan2(-x, -z) - this.rig.rotation.y - this.headYaw();
     this.spots[panel === this.panel ? this.scenery : `${this.scenery} chart`] = [left, Math.hypot(x, z), y, panel.scale.x];
