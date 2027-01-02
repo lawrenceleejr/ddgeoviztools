@@ -1721,6 +1721,55 @@ const tests = {
     check(page.errors.every((e) => /404/.test(e)), page.errors.join(' | '));
   },
 
+  async 'a controller or a hand out of sight leaves no blob behind'() {
+    const page = await open();
+    await enter(page);
+    await page.waitForFunction(() => app.input.hands.every((h) => h.real.visible));
+    const r = await page.evaluate(async () => {
+      const out = {};
+      const { update } = app.input;
+      let fake = {};
+      app.input.update = function (dt, frame, space, session) {
+        const f = {
+          getPose: (a, b) => { const p = frame.getPose(a, b); return p && [...session.inputSources].some((q) => q.gripSpace === a) && fake.grip ? fake.grip(p) : p; },
+          getJointPose: (...a) => frame.getJointPose(...a),
+          fillPoses: (joints, s, at) => { const ok = frame.fillPoses(joints, s, at); return fake.joints ? fake.joints(at) ?? true : ok; },
+        };
+        return update.call(this, dt, f, space, session);
+      };
+      const now = () => app.input.hands.map((h) => [h.real.visible, h.body.visible, h.skin.visible].join()).join(' ');
+      const after = async (f, n = 12) => { fake = f; await t.frames(n); return now(); };
+      const until = async (s) => { for (let i = 0; i < 200 && now() !== s; i++) await t.frames(); return now(); };
+      const both = 'true,false,false true,false,false'; const drawn = 'false,false,true false,false,true';
+      const moved = (p, x, y, z, emulatedPosition = false) => ({ emulatedPosition, transform: { position: { x, y, z }, orientation: p.transform.orientation } });
+      // The grip is not known; it is only guessed for a while, and for a moment; it is in the face.
+      out.none = await after({ grip: () => null }); out.back = await after({});
+      // The emulator says of all it knows that it guessed.
+      const guess = { grip: (p) => ({ emulatedPosition: true, transform: p.transform }) };
+      const sight = { grip: (p) => ({ emulatedPosition: false, transform: p.transform }) };
+      await after(sight, 3);
+      out.moment = await after(guess, 2); out.guess = await until('false,false,false false,false,false'); out.again = await after(sight, 2);
+      out.face = await after({ grip: (p) => moved(p, app.head.x, app.head.y, app.head.z - 0.05) });
+      // One that only ever guesses is still drawn.
+      app.input.reset(); fake = guess; await t.frames(); while (app.input.hands.some((h) => h.lost < 0.5)) await t.frames(); out.never = now();
+      fake = {}; xrd.primaryInputMode = 'hand'; out.hands = await until(drawn);
+      out.lump = await after({ joints: (at) => { for (let i = 1; i < 25; i++) at.copyWithin(16 * i, 0, 16); } });
+      out.touch = app.input.hands.some((h) => h.skin.sure || h.near);
+      fake = {}; out.hands2 = await until(drawn);
+      out.one = await after({ joints: (at) => { at.set([0, 0, 0], 16 * 9 + 12); } }); // a single joint on the floor
+      out.nan = await after({ joints: (at) => { at.fill(NaN, 16 * 20); } });
+      out.floor = await after({ joints: (at) => { for (let i = 0; i < 25; i++) at[16 * i + 13] -= 2; } });
+      fake = {}; out.hands3 = await until(drawn);
+      out.zero = await after({ joints: (at) => { at.fill(0); } });
+      fake = {}; xrd.primaryInputMode = 'controller'; out.end = await until(both);
+      return out;
+    });
+    const gone = 'false,false,false false,false,false'; const both = 'true,false,false true,false,false'; const drawn = 'false,false,true false,false,true';
+    check([r.none, r.guess, r.face].every((s) => s === gone) && [r.back, r.moment, r.again, r.never, r.end].every((s) => s === both), `the controllers: ${JSON.stringify(r)}`);
+    check([r.lump, r.one, r.nan, r.floor, r.zero].every((s) => s === gone) && [r.hands, r.hands2, r.hands3].every((s) => s === drawn) && !r.touch, `the hands: ${JSON.stringify(r)}`);
+    clean(page);
+  },
+
   async 'bare hands: pinch presses and recalls the panel'() {
     const page = await open();
     await page.evaluate(() => { xrd.primaryInputMode = 'hand'; });
