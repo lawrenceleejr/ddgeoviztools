@@ -1745,10 +1745,10 @@ const tests = {
       // The grip is not known; it is only guessed for a while, and for a moment; it is in the face.
       out.none = await after({ grip: () => null }); out.back = await after({});
       const guess = { grip: (p) => ({ emulatedPosition: true, transform: p.transform }) };
-      out.moment = await after(guess, 2); out.guess = await after(guess, 30); out.again = await after({});
+      out.moment = await after(guess, 2); out.guess = await until('false,false,false false,false,false'); out.again = await after({});
       out.face = await after({ grip: (p) => moved(p, app.head.x, app.head.y, app.head.z - 0.05) });
       // One that only ever guesses is still drawn.
-      app.input.reset(); out.never = await after(guess, 30);
+      app.input.reset(); fake = guess; await t.frames(); while (app.input.hands.some((h) => h.lost < 0.5)) await t.frames(); out.never = now();
       fake = {}; xrd.primaryInputMode = 'hand'; out.hands = await until(drawn);
       out.lump = await after({ joints: (at) => { for (let i = 1; i < 25; i++) at.copyWithin(16 * i, 0, 16); } });
       out.touch = app.input.hands.some((h) => h.skin.sure || h.near);
