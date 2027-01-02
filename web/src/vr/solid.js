@@ -8,7 +8,7 @@ import magnets from './lattice.json';
 const TAU = 2 * Math.PI;
 const MIND = 0.26; // m, what is further away than this does not matter
 const BODY = 0.25; // m, kept free around someone who walks with the stick
-const HEAD = 0.12; // ... and around the head, when they lean or take a step of their own
+const HEAD = 0.15; // ... and around the head, when they lean or take a step of their own: an eye sees nothing within 10 cm
 const OVER = 0.65; // m, they step over what is lower: the nozzles and the magnets, at the height of the floor
 const STEP = 0.05; // m, looked at one by one, so that nobody gets through a thin layer
 const JUMP = 0.5; // m in a frame: the headset has found itself elsewhere
