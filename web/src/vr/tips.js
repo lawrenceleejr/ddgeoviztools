@@ -17,6 +17,7 @@ const WAIT = 0.3; // s
 
 const PARTS = ['xr_standard_trigger', 'xr_standard_squeeze', 'xr_standard_thumbstick', 4, 5];
 const JOINTS = ['index-finger-tip', 'thumb-tip', 'middle-finger-metacarpal', 'wrist'];
+const RESIZE = 2; // which of these is not for VR, where the detector keeps its size
 const PINCH = ['Touch a button', 'Pinch to press · hold to drag', 'Pinch with both to resize', 'Quick pinch for the menu'];
 const BUTTON = { left: ['x_button', 'y_button'], right: ['a_button', 'b_button'] };
 
@@ -27,7 +28,7 @@ function says(side, app) {
   const turn = app.roomy ? `Turn the ${micro ? 'diagram' : 'detector'}` : 'Look around';
   const walks = (side === 'left') !== swapped;
   const stick = alone ? (walks ? `Walk · press to ${turn.toLowerCase()}` : `${turn} · press to walk`) : walks ? 'Walk' : app.roomy ? turn : `${turn} · rise`;
-  const grab = ['Press · hold to drag', 'Grab · both to resize', stick];
+  const grab = app.roomy || micro ? ['Press · hold to drag', 'Grab · both to resize', stick] : ['Press', 'Move the menu', stick];
   if (side === 'left') return [...grab, micro ? 'Back to the detector' : 'Into the collision', app.panel.visible ? 'Hide the menu' : 'Show the menu'];
   const [next, last] = app.tour.on ? ['Next stop', 'Previous stop'] : app.run.on ? ['Next collision', 'Previous collision'] : ['Next event', 'Previous event'];
   return [...grab, next, last];
@@ -95,12 +96,13 @@ void main() {
   }
 
   /** The middle of each button, in the node that moves with it. */
-  find(real) {
+  find(real, all) {
     const { model } = real;
-    if (this.of === model) return this.spots;
+    if (this.of === model && this.all === all) return this.spots;
     this.of = model;
+    this.all = all;
     model.updateWorldMatrix(true, true);
-    if (real.isHand) { this.spots = JOINTS.map((name) => ({ node: real.bones[name], at: new Vector3() })); return this.spots; }
+    if (real.isHand) { this.spots = JOINTS.filter((_, i) => all || i !== RESIZE).map((name) => ({ node: real.bones[name], at: new Vector3() })); return this.spots; }
     const nodes = PARTS.map((p) => model.getObjectByName(`${typeof p === 'number' ? BUTTON[this.side][p - 4] : p}_pressed_value`));
     this.spots = nodes.every(Boolean) ? nodes.map((node) => ({ node, at: node.worldToLocal(new Box3().setFromObject(node).getCenter(new Vector3())) })) : null;
     return this.spots;
@@ -116,13 +118,13 @@ void main() {
     this.since = held ? this.since + dt : 0;
     this.show = Math.min(1, Math.max(0, this.show + (held && this.since > WAIT ? dt : -dt) * 6));
     this.material.uniforms.uShow.value = this.show;
-    this.visible = this.show > 0 && !!real.model && !!this.find(real);
+    this.visible = this.show > 0 && !!real.model && !!this.find(real, app.roomy || app.inside.immerse.on);
     if (this.visible) this.draw(real, app);
   }
 
   draw(real, app) {
     const { at, out, order } = this;
-    this.write(real.isHand ? PINCH : says(this.side, app));
+    this.write(real.isHand ? PINCH.filter((_, i) => this.all || i !== RESIZE) : says(this.side, app));
     const rows = this.spots.length;
     this.geometry.setDrawRange(0, rows * 24);
     // Everything here is in the space of the rig, in which the headset and the hands are.

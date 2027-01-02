@@ -544,8 +544,8 @@ one visit it also opens without a network.
 | | Controllers | Bare hands |
 |---|---|---|
 | Press a panel button | point, trigger | touch it, or point and pinch |
-| Move the detector | hold grip | hold a pinch |
-| Scale it | hold both grips, pull apart | pinch with both hands |
+| AR: move the detector | hold grip | hold a pinch |
+| AR: scale it | hold both grips, pull apart | pinch with both hands |
 | Move the menu | point at the bar under it, hold trigger or grip | point at the bar, hold a pinch |
 | VR: look left and right | right stick, left and right | turn around |
 | AR: turn the detector about the collision | right stick, left and right | hold a pinch and turn the hand |
@@ -555,7 +555,8 @@ one visit it also opens without a network.
 | Panel on, off | Y | tap a pinch to bring it back |
 
 Hold a controller up in front of your face to see what each of its buttons does, or a bare hand to see what it can do.
-With only one controller, press its stick to change between walking and looking around.
+With only one controller, press its stick to change between walking and looking around. In VR the detector stays
+where it is and keeps its size. Only bare hands, which have no stick, can pull it along.
 
 Nobody walks through the detector, the magnets or the floor (`web/src/vr/solid.js`). With the stick one stops 25 cm in front
 of them and goes along them, and steps over what is lower than 65 cm: the nozzles and the magnets beside the
