@@ -71,6 +71,29 @@ function inPage() {
   };
 }
 
+/** Press those buttons of the panel one after another. All but those which have tests of their own: the tour, the ride, a run, the collision. */
+async function panelButtons(which, many, want) {
+  const page = await open();
+  await enter(page);
+  const ids = (await page.evaluate(() => app.panel.targets.map((b) => b.id))).filter((id) => !['exit', 'hide', 'tour', 'physics', 'micro', 'ride'].includes(id) && which(id));
+  const r = await page.evaluate(async (ids) => {
+    const press = async (id) => {
+      t.aim('right', id); await t.frames();
+      if (app.panel.hover?.id !== id) throw new Error(`pointing at ${id} found ${app.panel.hover?.id}`);
+      await t.tap('right', 'trigger');
+    };
+    for (const id of ids) await press(id);
+    const after = { shown: app.shown.join(), ev: app.showEvent, lab: app.showLabels, cut: app.cut, scale: app.scaleName, i: app.eventIndex };
+    await press('hide');
+    return { after, hidden: !app.panel.visible };
+  }, ids);
+  check(ids.length >= many, `only ${ids.length} buttons: ${ids}`); // none is forgotten
+  check(JSON.stringify(r.after) === JSON.stringify(want), JSON.stringify(r.after));
+  check(r.hidden, 'panel did not hide');
+  clean(page);
+  return `${ids.length + 1} buttons`;
+}
+
 const here = new AsyncLocalStorage(); // the browser of a test, and what it opened there
 
 async function open({ at = URL_, sw = 'block', route, full = !!shots, query = '?nolens', phone = false, headset = true, motion = 'reduce', agent } = {}) {
@@ -719,26 +742,13 @@ const tests = {
     clean(page);
   },
 
-  async 'every panel button works by pointing'() {
+  // Three, as each press takes ten frames: they can run on different machines.
+  'every panel button works by pointing: the event, the cut, the scale, the sound': () => panelButtons((id) => !/^(whole|all|g\d|lattice|event|labels|home)$/.test(id), 13, { shown: Array(9).fill(true).join(), ev: true, lab: true, cut: 180, scale: 'table', i: 0 }),
+  'every panel button works by pointing: what is shown': () => panelButtons((id) => /^(whole|all|g\d|lattice|event|labels|home)$/.test(id), 15, { shown: Array(9).fill(false).join(), ev: false, lab: false, cut: 90, scale: 'life', i: 0 }),
+
+  async 'pointing at the panel, the whole detector goes and comes back with the parts that were chosen'() {
     const page = await open();
     await enter(page);
-    const r = await page.evaluate(async () => {
-      const press = async (id) => {
-        t.aim('right', id); await t.frames();
-        if (app.panel.hover?.id !== id) throw new Error(`pointing at ${id} found ${app.panel.hover?.id}`);
-        await t.tap('right', 'trigger');
-      };
-      const seen = [];
-      for (const { id } of [...app.panel.targets]) {
-        if (id === 'exit' || id === 'hide' || id === 'tour' || id === 'physics' || id === 'micro' || id === 'ride') continue; // the tour, the ride and the collision have tests of their own
-        await press(id);
-        seen.push(id);
-      }
-      const after = { shown: app.shown.join(), ev: app.showEvent, lab: app.showLabels, cut: app.cut, scale: app.scaleName, i: app.eventIndex };
-      await press('hide');
-      return { after, hidden: !app.panel.visible, n: seen.length };
-    });
-    // The whole detector goes and comes back with the parts that were chosen.
     const whole = await page.evaluate(async () => {
       app.place('life'); app.setCut(90); app.togglePanel(true); await t.frames();
       const press = async (id) => { t.aim('right', id); await t.frames(); await t.tap('right', 'trigger'); };
@@ -753,11 +763,7 @@ const tests = {
       return out.join();
     });
     check(whole === '111111111,111111101,000000000,false,111111101,true,111111111', `the whole detector: ${whole}`);
-    check(r.after.shown === Array(9).fill(false).join(), `parts: ${r.after.shown}`);
-    check(!r.after.ev && !r.after.lab && r.after.cut === 180 && r.after.scale === 'table' && r.after.i === 0, JSON.stringify(r.after));
-    check(r.hidden, 'panel did not hide');
     clean(page);
-    return `${r.n + 1} buttons`;
   },
 
   async 'a physics run keeps the true rates, pauses to one event, and ends as it began'() {
