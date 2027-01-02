@@ -1360,7 +1360,6 @@ const tests = {
     const page = await open();
     await enter(page);
     const r = await page.evaluate(async () => {
-      t.slowClock();
       const L = xrd.controllers.left; const R = xrd.controllers.right; const all = () => app.world.matrix.elements.join();
       const out = {};
       app.togglePanel(false);
@@ -1386,10 +1385,11 @@ const tests = {
       const { left, right } = xrd.hands;
       left.position.set(-0.2, 1.1, -0.4); right.position.set(0.2, 1.1, -0.4); await t.frames(20);
       const pinch = async (h, v) => { h.updatePinchValue(v); await t.frames(2); for (const o of app.input.hands) if (o.select) o.select -= 1000; await t.frames(2); };
-      app.place('table'); await t.frames(2);
+      const settle = async () => { await t.frames(3); while (app.input.hands.some((o) => o.hold.distanceTo(o.origin) > 1e-4)) await t.frames(); await t.frames(2); };
+      app.place('table'); await settle();
       await pinch(right, 1); const a = t.world();
-      right.position.set(0.2, 1.3, -0.4); await t.frames(60); const b = t.world(); out.pull = b.y - a.y;
-      await pinch(left, 1); left.position.set(-0.6, 1.1, -0.4); await t.frames(60); const c = t.world();
+      right.position.set(0.2, 1.3, -0.4); await settle(); const b = t.world(); out.pull = b.y - a.y;
+      await pinch(left, 1); left.position.set(-0.6, 1.1, -0.4); await settle(); const c = t.world();
       out.other = Math.hypot(c.x - b.x, c.y - b.y, c.z - b.z); out.size = c.s / a.s;
       await pinch(right, 0); out.change = (() => { const d = t.world(); return Math.hypot(d.x - c.x, d.y - c.y, d.z - c.z); })();
       await pinch(left, 0);
