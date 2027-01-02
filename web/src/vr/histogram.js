@@ -248,6 +248,9 @@ void main() {
     this.bar.scale.setScalar(near || held ? 1.12 : 1);
   }
 
+  /** How far it reaches from its middle, with the bar: left, right, down, up. m. */
+  get extent() { return [(-W / 2) * M, (W / 2) * M, (-H / 2 - 28) * M, (H / 2) * M]; }
+
   /** Only the bar under it can be taken hold of; the rest is air. */
   hit(origin, dir) {
     if (!this.visible) return null;
@@ -257,7 +260,7 @@ void main() {
     if (Math.abs(d.z) < 1e-6) return null;
     const t = -o.z / d.z;
     if (t <= 0 || Math.abs(o.x + d.x * t - this.bar.position.x) > 0.17 || Math.abs(o.y + d.y * t - this.bar.position.y) > 0.042) return null;
-    this.found.distance = t;
+    this.found.distance = t * this.scale.x;
     return this.found;
   }
 }

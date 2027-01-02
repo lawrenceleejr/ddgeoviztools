@@ -423,6 +423,9 @@ export class Panel extends Group {
     this.glow.position.set((x + w / 2 - W / 2) * M, (H / 2 - y - h / 2) * M, 0.0006);
   }
 
+  /** How far it reaches from its middle, with the bar: left, right, down, up. m. */
+  get extent() { return [(-W / 2) * M, (W / 2) * M, (-H / 2 - 38) * M, (H / 2) * M]; }
+
   /** What is under a point in the world: { target, far }, with the m from there to the panel, or null. */
   under(p) {
     if (!this.visible) return null;

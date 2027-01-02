@@ -1054,6 +1054,94 @@ const tests = {
     clean(page);
   },
 
+  async 'the menu and the histogram are never inside of the detector or behind it'() {
+    const out = [];
+    for (const mode of ['vr', 'ar']) {
+      const page = await open({ query: '?nolens' });
+      await enter(page, mode);
+      const r = await page.evaluate(async (mode) => {
+        const { panel, run: { chart } } = app; const both = [panel, chart]; const out = { bad: [], usual: 0, near: 9, ms: 0, n: 0, hidden: 0 };
+        await t.frames(4);
+        app.run.start(); await t.frames(2); app.togglePanel(true); app.toggleChart(true);
+        const eye = () => app.head.clone().applyMatrix4(app.rig.matrixWorld);
+        const g = app.detector.geometry; const { aPlace, aPart } = g.attributes; const { extent, sectors } = app.detector.info;
+        const at = (i) => [0, 1, 2].map((c) => (aPlace.array[i * 4 + c] / 32767) * extent);
+        const wall = (cut) => { // the triangles that are there
+          const n = (cut / 360) * sectors; const kept = (k) => k >= n; const list = [];
+          for (let k = 0; k < g.index.count; k += 3) {
+            const ids = [0, 1, 2].map((c) => g.index.array[k + c]);
+            const [part, sector, next] = [0, 1, 2].map((c) => aPart.data.array[ids[0] * aPart.data.stride + aPart.offset + c]);
+            if (app.groups[part].id !== 'nozzle' && (!kept(sector & 31) || (next !== 255 && kept(next)))) continue;
+            const [a, b, c] = ids.map(at); list.push(...a, b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+          }
+          return new Float32Array(list);
+        };
+        const hits = (T, a, b) => {
+          const [dx, dy, dz] = [b.x - a.x, b.y - a.y, b.z - a.z];
+          for (let i = 0; i < T.length; i += 9) {
+            const px = dy * T[i + 8] - dz * T[i + 7]; const py = dz * T[i + 6] - dx * T[i + 8]; const pz = dx * T[i + 7] - dy * T[i + 6];
+            const det = T[i + 3] * px + T[i + 4] * py + T[i + 5] * pz; if (Math.abs(det) < 1e-12) continue;
+            const sx = a.x - T[i]; const sy = a.y - T[i + 1]; const sz = a.z - T[i + 2];
+            const u = (sx * px + sy * py + sz * pz) / det; if (u < 0 || u > 1) continue;
+            const qx = sy * T[i + 5] - sz * T[i + 4]; const qy = sz * T[i + 3] - sx * T[i + 5]; const qz = sx * T[i + 4] - sy * T[i + 3];
+            const v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue;
+            const w = (T[i + 6] * qx + T[i + 7] * qy + T[i + 8] * qz) / det; if (w >= 0 && w <= 1) return true;
+          }
+          return false;
+        };
+        const back = app.world.matrix.clone();
+        const look = (T, name, count = true) => { // from the eye to points all over them
+          back.copy(app.world.matrix).invert();
+          const from = eye().applyMatrix4(back); let n = 0;
+          for (const p of both) {
+            const [x0, x1, y0, y1] = p.extent; let here = 0;
+            for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) here += hits(T, from, p.localToWorld(eye().set(x0 + ((x1 - x0) * i) / 3, y0 + ((y1 - y0) * j) / 3, 0)).applyMatrix4(back));
+            n += here;
+            if (here && count) out.bad.push(`${name} ${p === panel ? 'menu' : 'histogram'} ${here}`);
+            out.near = Math.min(out.near, p.position.distanceTo(eye()));
+          }
+          return n;
+        };
+        const bare = (f) => { const { clear } = app; app.clear = { place() {}, put() {}, step() {} }; f(); app.clear = clear; return both.map((p) => p.position.toArray().join()).join(); };
+        const set = () => { app.placePanel(); app.placeChart(); };
+        // Where nothing is in the way, they are where they always were.
+        for (const name of mode === 'ar' ? ['table'] : ['life', 'table']) {
+          app.place(name); await t.frames(20);
+          const now = both.map((p) => p.position.toArray().join()).join();
+          if (now === bare(set)) out.usual++; else out.bad.push(`${name}: not in the usual place`);
+        }
+        let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+        for (const name of mode === 'ar' ? ['table'] : ['life', 'table']) for (const cut of [90, 180, 0]) {
+          app.place(name); app.setCut(cut); const T = wall(cut); app.solid.ready();
+          const big = name === 'life' ? 1 : 0.1;
+          for (let k = 0; k < 8;) {
+            const e = eye(); const a = rnd() * 7; const far = big === 1 ? rnd() * 8 : 0.3 + rnd();
+            app.rig.position.x += far * Math.cos(a) - e.x; app.rig.position.z += far * Math.sin(a) - e.z; app.rig.rotation.y = rnd() * 7; app.rig.updateMatrixWorld();
+            if (app.solid.far(eye()) < (big === 1 ? 0.25 : 0.1)) continue; // nobody stands there
+            k++;
+            bare(set); const was = look(T, '', false); out.hidden += was > 0; const t0 = performance.now(); set(); out.ms += performance.now() - t0; out.n++;
+            look(T, `${name} ${cut} at ${eye().toArray().map((x) => x.toFixed(2))}`);
+          }
+        }
+        // The detector closes around them, and they come out by themselves, and so they do after a hand let go of one in it.
+        const T = wall(0); const life = mode === 'vr';
+        app.place(life ? 'life' : 'table'); app.setCut(90); await t.frames(3);
+        if (life) { const e = eye(); app.rig.position.x += 5.2 - e.x; app.rig.position.z += 1 - e.z; app.rig.updateMatrixWorld(); app.setCut(180); set(); app.setCut(0); const f = eye(); app.rig.position.x += 7 - f.x; app.rig.updateMatrixWorld(); } else { app.setCut(0); for (const p of both) { p.position.setFromMatrixPosition(app.world.matrix); p.updateMatrixWorld(); } }
+        out.closed = look(T, '', false);
+        for (let i = 0; i < 120; i++) { app.clear.step(1 / 60); }
+        look(T, 'closed');
+        const t1 = performance.now(); for (let i = 0; i < 200; i++) app.clear.step(1 / 60); out.each = (performance.now() - t1) / 200;
+        out.still = (() => { const a = both.map((p) => p.position.toArray().join()).join(); for (let i = 0; i < 100; i++) app.clear.step(1 / 60); return a === both.map((p) => p.position.toArray().join()).join(); })();
+        out.ms /= out.n;
+        return out;
+      }, mode);
+      check(!r.bad.length && r.still && r.hidden > 3 && r.closed > 0 && r.near > 0.29, `${mode}: ${JSON.stringify(r)}`);
+      out.push(`${mode}: ${r.hidden} of ${r.n} were hidden, ${r.ms.toFixed(1)} ms to place, ${r.each.toFixed(2)} ms a frame`);
+      clean(page);
+    }
+    return out.join('; ');
+  },
+
   async 'nobody walks through the detector, the magnets or the floor'() {
     const page = await open({ query: '?nolens' });
     await enter(page);
