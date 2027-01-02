@@ -73,6 +73,7 @@ export class Input {
     for (const h of this.hands) rig.add(h.ray, h.real, h.skin, h.tips);
     this.alone = this.swapped = false; // there is one controller, and its stick does what that of the other would
     this.grabbing = 0;
+    this.holder = null; // the one hand that holds the detector
     this.grab = { p: new Vector3(), yaw: 0, d: 1, world: new Matrix4() };
     this.now = { p: new Vector3(), yaw: 0, d: 1 };
   }
@@ -335,11 +336,17 @@ export class Input {
     this.app.panel.glow.material.opacity = 0.13 + 0.2 * press;
   }
 
-  /** One hand moves and turns the detector; two hands also scale it. */
+  /** One hand moves and turns the detector; two hands also scale it. That is for one's own room. In VR
+   *  the detector stays where it is and as large as it is, and one walks around it with the sticks. Only a
+   *  bare hand, which has none, can pull it along there. The diagram of the collision can be held in both. */
   drag() {
-    const held = this.hands.filter((h) => h.tracked && (h.squeeze || (h.select && performance.now() - h.select >= TAP_MS)));
     const { now, grab, app } = this;
     const micro = app.inside.immerse.on;
+    const fixed = !app.roomy && !micro;
+    let held = this.hands.filter((h) => h.tracked && (h.squeeze || (h.select && performance.now() - h.select >= TAP_MS)) && !(fixed && !h.source.hand && !h.brief));
+    if (fixed && held.length > 1) held = [held.includes(this.holder) ? this.holder : held[0]];
+    if (held.length === 1 && held[0] !== this.holder) this.grabbing = -1; // the other hand holds on
+    this.holder = held.length === 1 ? held[0] : null;
     // At life size a bare hand pulls it along, and does not turn it: the far end would swing with each tremble.
     const pull = held.length === 1 && held[0].source.hand && !held[0].brief && !micro && app.world.matrix.getMaxScaleOnAxis() > 0.5;
     if (held.length) {

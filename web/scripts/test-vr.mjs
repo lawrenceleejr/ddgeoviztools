@@ -1251,7 +1251,7 @@ const tests = {
 
   async 'grab moves, two hands scale, letting go never jumps'() {
     const page = await open();
-    await enter(page);
+    await enter(page, 'ar');
     const r = await page.evaluate(async () => {
       app.place('table'); await t.frames();
       const L = xrd.controllers.left; const R = xrd.controllers.right;
@@ -1282,14 +1282,14 @@ const tests = {
 
   async 'what a hand holds does not jump when the scene changes'() {
     const page = await open();
-    await enter(page);
+    await enter(page, 'ar');
     const r = await page.evaluate(async () => {
       t.slowClock();
       const { left, right } = xrd.controllers;
       const { quanta, immerse } = app.inside;
       const of = (m) => { const e = m.elements; return [e[12], e[13], e[14], Math.hypot(e[0], e[1], e[2])]; };
       const gap = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
-      const out = {};
+      const out = {}; const start = of(app.world.matrix);
       t.point(right, { x: 0.3, y: 1.2, z: -0.3 }, { x: 0.3, y: 1.2, z: -9 }); await t.frames();
       right.updateButtonValue('squeeze', 1); await t.frames();
       const hall = of(app.world.matrix);
@@ -1315,11 +1315,11 @@ const tests = {
       out.own = gap(low, of(app.world.matrix));
       left.updateButtonValue('squeeze', 0); await t.frames();
       right.updateButtonValue('squeeze', 1); await t.frames();
-      // Another scale, with the other hand.
-      t.aim('left', 'table'); await t.frames(); await t.tap('left', 'trigger');
-      out.table = [app.scaleName, ...of(app.world.matrix)];
+      // Recenter, with the other hand.
+      t.aim('left', 'home'); await t.frames(); await t.tap('left', 'trigger');
+      out.table = gap(start, of(app.world.matrix)); const set = of(app.world.matrix);
       right.position.set(0.3, 1.5, -0.3); await t.frames();
-      out.table2 = of(app.world.matrix);
+      const then = of(app.world.matrix); out.table2 = [then[1] - set[1], then[3]];
       right.updateButtonValue('squeeze', 0); await t.frames();
       // And the tour, which sets the user down beside a model.
       right.updateButtonValue('squeeze', 1); await t.frames();
@@ -1330,15 +1330,13 @@ const tests = {
     });
     check(r.into < 1e-3 && r.back < 1e-3 && r.own < 1e-3 && r.tour < 1e-3, `it jumped: ${JSON.stringify(r)}`);
     near(r.lift, 0.3, 0.01, 'the diagram with the hand'); near(r.lower, -0.2, 0.01, 'the detector with the hand');
-    check(r.table[0] === 'table', `${r.table}`);
-    for (const [i, x] of [0, 1, 0, 0.1].entries()) near(r.table[i + 1], x, 1e-3, `table-top, ${i}`);
-    near(r.table2[1], 1.2, 0.01, 'the model with the hand'); near(r.table2[3], 0.1, 1e-3, 'its size');
+    near(r.table, 0, 1e-3, 'Recenter'); near(r.table2[0], 0.2, 0.01, 'the model with the hand'); near(r.table2[1], 0.1, 1e-3, 'its size');
     clean(page);
   },
 
   async 'a held trigger drags; it neither jumps nor opens the panel'() {
     const page = await open();
-    await enter(page);
+    await enter(page, 'ar');
     const r = await page.evaluate(async () => {
       app.togglePanel(false);
       const R = xrd.controllers.right;
@@ -1355,6 +1353,50 @@ const tests = {
     near(r.w1.y, r.w0.y, 1e-3, 'jump on hold');
     near(r.w2.y - r.w1.y, 0.2, 0.01, 'followed the hand');
     check(!r.panel, 'a drag opened the panel');
+    clean(page);
+  },
+
+  async 'in VR no grip or trigger moves or resizes the detector'() {
+    const page = await open();
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const L = xrd.controllers.left; const R = xrd.controllers.right; const all = () => app.world.matrix.elements.join();
+      const out = {};
+      app.togglePanel(false);
+      for (const name of ['life', 'table']) {
+        app.place(name); L.position.set(-0.2, 1.1, -0.4); R.position.set(0.2, 1.1, -0.4); await t.frames(3);
+        const was = all();
+        for (const b of ['squeeze', 'trigger']) {
+          for (const c of [R, L]) { c.updateButtonValue(b, 1); await t.frames(); }
+          for (const h of app.input.hands) if (h.select) h.select -= 1000;
+          R.position.set(0.4, 1.4, -0.4); await t.frames(3); L.position.set(-0.5, 1.0, -0.3); await t.frames(3);
+          for (const c of [R, L]) c.updateButtonValue(b, 0);
+          await t.frames(2);
+          out[`${name} ${b}`] = was === all() && app.input.grabbing === 0;
+        }
+      }
+      // The sticks work with a grip held, and the menu still comes along with it.
+      app.place('life'); R.updateButtonValue('squeeze', 1); await t.frames(); const yaw = app.rig.rotation.y;
+      R.updateAxes('thumbstick', 1, 0); await t.frames(6); R.updateAxes('thumbstick', 0, 0); R.updateButtonValue('squeeze', 0); await t.frames(20);
+      out.turned = Math.abs(app.rig.rotation.y - yaw) > 0.01;
+      const { tips, real } = app.input.hands[1]; tips.find(real, false); tips.draw(real, app); out.words = tips.words.slice(0, 2).join();
+      // Bare hands pull it along, one at a time, and do not resize it.
+      xrd.primaryInputMode = 'hand'; await t.frames(5);
+      const { left, right } = xrd.hands;
+      left.position.set(-0.2, 1.1, -0.4); right.position.set(0.2, 1.1, -0.4); await t.frames(20);
+      const pinch = async (h, v) => { h.updatePinchValue(v); await t.frames(2); for (const o of app.input.hands) if (o.select) o.select -= 1000; await t.frames(2); };
+      const settle = async () => { await t.frames(3); while (app.input.hands.some((o) => o.hold.distanceTo(o.origin) > 1e-4)) await t.frames(); await t.frames(2); };
+      app.place('table'); await settle();
+      await pinch(right, 1); const a = t.world();
+      right.position.set(0.2, 1.3, -0.4); await settle(); const b = t.world(); out.pull = b.y - a.y;
+      await pinch(left, 1); left.position.set(-0.6, 1.1, -0.4); await settle(); const c = t.world();
+      out.other = Math.hypot(c.x - b.x, c.y - b.y, c.z - b.z); out.size = c.s / a.s;
+      await pinch(right, 0); out.change = (() => { const d = t.world(); return Math.hypot(d.x - c.x, d.y - c.y, d.z - c.z); })();
+      await pinch(left, 0);
+      return out;
+    });
+    check(['life squeeze', 'life trigger', 'table squeeze', 'table trigger', 'turned'].every((k) => r[k]) && r.words === 'Press,Move the menu', JSON.stringify(r));
+    check(r.pull > 0.1 && r.other < 0.01 && Math.abs(r.size - 1) < 1e-6 && r.change < 0.01, `bare hands: ${JSON.stringify(r)}`);
     clean(page);
   },
 
@@ -1863,7 +1905,7 @@ const tests = {
     check(r.near[0] === 0.55 && r.near[1] < 0.58 && r.bone < 1e-4, `where things are: ${all}`);
     check(r.over.join() === 'true,next,false,0' && r.once === 1 && r.twice.join() === '2,2' && r.behind === 2 && r.cut === 45, `a fingertip: ${all}`);
     near(r.pull, 0.4, 0.05, `pulled along: ${all}`);
-    check(r.tips.join() === 'true,4,96' && r.back.join().startsWith('false,1,'), `tips, and back: ${all}`);
+    check(r.tips.join() === 'true,3,72' && r.back.join().startsWith('false,1,'), `tips, and back: ${all}`);
     clean(page);
     await page.context().close();
     // In one's own room the real hands are seen, through a hole in the picture.
@@ -1908,7 +1950,7 @@ const tests = {
       s = source('right'); await down(s); await up(s);
       out.menu = app.panel.visible;
 
-      // Held, it moves the detector with the hand, and two hands change its size.
+      // Held, it moves the detector with the hand. In VR two hands do not change its size.
       const held = async (list) => { for (const q of list) await down(q); for (const h of app.input.hands) if (h.select) h.select = performance.now() - 1000; await t.frames(2); };
       const a = source('right');
       await held([a]);
@@ -1928,7 +1970,7 @@ const tests = {
     });
     check(!r.none && r.next === 1 && !r.ray && r.gone, JSON.stringify(r));
     check(r.menu, 'a pinch did not bring the menu back');
-    check(Math.abs(r.moved - 0.3) < 0.02 && Math.abs(r.size - 0.5) < 0.06 && r.free, JSON.stringify(r));
+    check(Math.abs(r.moved - 0.3) < 0.02 && Math.abs(r.size - 1) < 1e-6 && r.free, JSON.stringify(r));
     clean(page);
   },
 
