@@ -3119,9 +3119,9 @@ const tests = {
       await page.evaluate(() => { app.renderer.render = () => {}; }); // this is about the page, not about drawing in software
       await page.waitForFunction(() => getComputedStyle(document.getElementById('gl')).opacity === '1');
       const after = await look();
-      const small = query.includes('embed'); // it never has the controls
+      const small = query.includes('embed'); // of the controls it has only the button for a run
       check(/^Loading/.test(before.text) && before.seen === 'false,false,false,false' && (small || Math.abs(before.status - before.explore) < 8), `${query} while loading: ${JSON.stringify(before)}`);
-      check(!after.text && after.seen === (small ? 'true,false,false,false' : query.includes('kiosk') ? 'true,true,false,false' : 'true,true,true,true') && after.title === before.title && (small || query.includes('kiosk') || after.explore === before.explore), `${query} then: ${JSON.stringify([before, after])}`);
+      check(!after.text && after.seen === (small || query.includes('kiosk') ? 'true,true,false,false' : 'true,true,true,true') && after.title === before.title && (small || query.includes('kiosk') || after.explore === before.explore), `${query} then: ${JSON.stringify([before, after])}`);
     }
   },
 
