@@ -563,6 +563,9 @@ of them and goes along them, and steps over what is lower than 65 cm: the nozzle
 detector. In VR at life size the head stays outside after a step of one's own, too, as the hall then goes along with it. Hands and
 controllers go through everything, and what is hidden or cut away is not in the way.
 
+The menu and the histogram do not hide in the detector or behind it (`web/src/vr/clear.js`). If something is in the way,
+they come nearer, and smaller by as much, or go to the side.
+
 Put the controllers down, and the headset follows your hands (WebXR hand tracking). The menu then comes
 within reach, and a forefinger presses its buttons. A pinch at life size pulls the detector along four times as
 far as the hand moves, as there is no stick to walk with. In VR you see a model of your hands. In AR their shape

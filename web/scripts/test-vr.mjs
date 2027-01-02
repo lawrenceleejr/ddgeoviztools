@@ -1060,7 +1060,7 @@ const tests = {
       const page = await open({ query: '?nolens' });
       await enter(page, mode);
       const r = await page.evaluate(async (mode) => {
-        const { panel, run: { chart } } = app; const both = [panel, chart]; const out = { bad: [], usual: 0, moved: 0, near: 9, ms: 0, n: 0, hidden: 0 };
+        const { panel, run: { chart } } = app; const both = [panel, chart]; const out = { bad: [], usual: 0, near: 9, ms: 0, n: 0, hidden: 0 };
         await t.frames(4);
         app.run.start(); await t.frames(2); app.togglePanel(true); app.toggleChart(true);
         const eye = () => app.head.clone().applyMatrix4(app.rig.matrixWorld);
