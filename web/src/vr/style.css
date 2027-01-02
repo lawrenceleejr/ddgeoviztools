@@ -300,7 +300,7 @@ textarea {
   #inside .row { flex-wrap: nowrap; white-space: nowrap; }
   #i-text { width: max(36vw, 300px); font-size: 12px; line-height: 1.4; }
 }
-.embed #inside, .embed #run { display: none; }
+.embed #inside { display: none; }
 
 /* A physics run: what has just been seen. The histogram is in the options. */
 #run { position: fixed; z-index: 1; left: max(24px, env(safe-area-inset-left)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--foot, 48px) + 10px); width: min(360px, 34vw); text-shadow: 0 0 10px rgba(10, 8, 6, 0.55); }
@@ -348,11 +348,20 @@ textarea {
 .embed .title { gap: 10px; }
 .embed .title img { width: 31px; height: 38px; }
 .embed h1 { font-size: clamp(16px, 4.4vw, 24px); }
-.embed body::after, .embed footer, .embed .enter, .embed .press, .embed #needs, .embed #session, .embed #options { display: none; }
+.embed body::after, .embed footer > :not(.event), .embed .event > :not(#physics), .embed .enter, .embed .press, .embed #needs, .embed #session, .embed #options { display: none; }
 .embed #credit { position: fixed; z-index: 1; left: 14px; right: 14px; bottom: 6px; display: flex; align-items: baseline; gap: 10px; font-size: 13px; pointer-events: none; }
 #credit a, #credit button { pointer-events: auto; font-size: 13px; color: inherit; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 4px; }
 #credit button { margin: 0 0 0 auto; padding: 10px 0; white-space: nowrap; }
 @media (max-width: 420px) { .embed #credit { gap: 8px; } #credit a, #credit button { font-size: 11px; } #credit a + a { display: none; } }
+/* A physics run there: one button, and then two in its place, with the name of what is seen beside them. */
+.embed footer, .embed #run { left: 14px; right: 14px; bottom: 50px; width: auto; }
+.embed footer { display: block; }
+.embed #run:not([hidden]) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-content: center; min-height: 44px; }
+.embed #run .row { grid-area: 1 / 1 / span 2; align-self: center; flex-wrap: nowrap; margin: 0; }
+.embed :is(#run::before, #r-note, #r-clock, #r-inside, #r-graph) { display: none; }
+.embed #run h2, .embed #run #r-formula { grid-column: 2; margin: 0; font-size: 15px; line-height: 1.25; }
+.embed #run h2:has(+ :empty) { grid-row: span 2; align-self: center; }
+.embed #run #r-formula { font-size: 13px; line-height: 1.4; }
 #options p.dim + p.dim { margin-top: 10px; }
 .colors i { font-style: normal; } .colors .plus { color: #ecbfa3; } .colors .minus { color: #abc3e0; } .colors .none { color: #f7f1e9; }
 #nsf, #nsf img { display: block; width: 64px; height: 64px; }

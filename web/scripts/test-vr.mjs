@@ -4577,10 +4577,31 @@ const tests = {
     await frame.evaluate(() => { app.detector.visible = app.studio.visible = app.lattice.visible = false; }); // as in open(): this is not about pixels
     const seen = await frame.evaluate(() => {
       const shown = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; };
-      return { logo: shown('.title img'), link: shown('#credit a'), href: document.querySelector('#credit a').href, credit: shown('#credit small') && document.querySelector('#credit small').textContent, full: shown('#bigger'), controls: shown('footer') || shown('#vr') };
+      return { logo: shown('.title img'), link: shown('#credit a'), href: document.querySelector('#credit a').href, credit: shown('#credit small') && document.querySelector('#credit small').textContent, full: shown('#bigger'), controls: ['#prev', '#next', '#event', '#cut', '#music', '#open', '#full', '#vr'].some((id) => document.querySelector(id).getClientRects().length) };
     });
     check(seen.logo && seen.link && seen.full && !seen.controls, `embed layout: ${JSON.stringify(seen)}`);
     check(seen.href === 'https://maia.muoncollider.us/' && seen.credit === 'Lawrence Lee (UTK)', 'link or credit');
+    // Play, pause and stop, in views of any size.
+    for (const [w, h] of [[720, 540], [300, 225], [640, 300]]) {
+      await page.evaluate(([w, h]) => { document.querySelector('iframe').style.cssText = `width:${w}px;height:${h}px;border:0`; scrollTo(0, 0); }, [w, h]);
+      await frame.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [w, h], { polling: 100 });
+      const look = () => frame.evaluate(() => {
+        const box = (id) => { const e = document.getElementById(id); return e.getClientRects().length ? e.getBoundingClientRect() : null; };
+        const all = ['physics', 'r-play', 'r-end', 'r-head', 'r-formula'].map(box); const low = document.getElementById('credit').getBoundingClientRect().top; const top = document.querySelector('.title').getBoundingClientRect().bottom;
+        const fits = all.every((b) => !b || (b.left >= 0 && b.right <= innerWidth && b.top > top && b.bottom <= low + 1));
+        const words = all[3] && all[3].left >= all[2].right && document.getElementById('r-formula').scrollWidth <= document.getElementById('r-formula').clientWidth + 1;
+        return { there: all.slice(0, 3).map(Boolean).join(), at: [all[0] ?? all[1]].map((b) => `${b.left},${Math.round(b.top)},${b.width}`).join(), fits, words: words !== false, on: app.run.on, playing: app.run.playing, graph: !!box('r-graph') };
+      });
+      const said = [await look()];
+      await frame.click('#physics'); await frame.evaluate(() => app.run.show(1, true)); said.push(await look());
+      await frame.click('#r-play'); said.push(await look());
+      await frame.click('#r-play'); said.push(await look());
+      await frame.click('#r-end'); said.push(await look());
+      check(said.every((o) => o.fits && o.words && !o.graph && o.at === said[0].at), `${w} x ${h}: ${JSON.stringify(said)}`);
+      check(said.map((o) => `${o.there} ${o.on} ${o.playing}`).join(' | ') === 'true,false,false false false | false,true,true true true | false,true,true true false | false,true,true true true | true,false,false false false', JSON.stringify(said));
+    }
+    await page.evaluate(() => { document.querySelector('iframe').style.cssText = 'width:100%;max-width:720px;aspect-ratio:4/3;border:0'; });
+    await frame.click('#physics');
     const distance = await frame.evaluate(() => app.orbit.getDistance());
     await page.mouse.move(300, 300);
     await page.mouse.wheel(0, 240);
@@ -4594,6 +4615,7 @@ const tests = {
     check(await frame.evaluate(() => document.getElementById('open').getBoundingClientRect().width > 0), 'no options in full screen');
     await frame.evaluate(() => document.exitFullscreen());
     await frame.waitForFunction(() => document.documentElement.classList.contains('embed'));
+    check(await frame.evaluate(() => app.run.playing && document.getElementById('r-play').getClientRects().length > 0), 'the run did not go on after full screen');
     await page.evaluate(() => scrollTo(0, 2000));
     await frame.waitForFunction(() => !app.onScreen, null, { polling: 200 }); // no animation frames out of view
     clean(page);

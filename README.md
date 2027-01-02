@@ -697,6 +697,8 @@ own page**, or paste this:
 <iframe src="https://lawrenceleejr.github.io/ddgeoviztools/vr/?embed" title="MAIA, a muon collider detector, in 3D" loading="lazy" allow="fullscreen *; xr-spatial-tracking *" style="width:100%;max-width:720px;aspect-ratio:4/3;border:0"></iframe>
 ```
 
+It has a button that starts a physics run, and then buttons to pause and end it. There is no sound except in full screen.
+
 The magnets around the detector are the 10 TeV interaction region v09 from
 [MINT](https://github.com/jchoi55/MINT) (MIT licence, © 2026 Matheus Hostert).
 
