@@ -1142,7 +1142,7 @@ const tests = {
     return out.join('; ');
   },
 
-  async 'nobody walks through the detector, the magnets or the floor'() {
+  async 'the stick does not walk through the detector or the magnets, and nothing else is held back'() {
     const page = await open({ query: '?nolens' });
     await enter(page);
     const r = await page.evaluate(async () => {
@@ -1201,7 +1201,6 @@ const tests = {
             let from = a;
             for (let i = 0; i < 8; i++) {
               go(Math.cos(way), Math.sin(way), 0.2);
-              if (i === 4) for (let j = 0; j < 12; j++) app.rise(rnd() < 0.5 ? 1 : -1, 1 / 30);
               const b = eye(); out.steps++;
               if (Math.hypot(b.x - from.x, b.z - from.z) < 0.4) out.met++;
               out.through += hits(T, from, b); out.least = Math.min(out.least, app.solid.far(b)); from = b;
@@ -1215,20 +1214,26 @@ const tests = {
       put(3, 8); out.over = go(-1, 0, 3);
       // Lower than that one runs into it.
       put(3, 8, 0.25 - eye().y + app.rig.position.y + 0.1); out.low = go(-1, 0, 3);
-      // Not into the floor, and through what is not shown.
-      put(9, 4); for (let i = 0; i < 200; i++) app.rise(-1, 1 / 30); out.floor = eye().y;
+      // Up and down as one likes, and through what is not shown.
+      put(9, 4); app.rise(-1, 1); out.down = app.rig.position.y; app.rise(1, 1);
       const see = app.showDetector; app.showDetector = false; app.groups.forEach((_, i) => app.detector.setVisible(i, false));
       put(9, 1); out.empty = go(-1, 0, 6); app.showDetector = see; app.groups.forEach((_, i) => app.detector.setVisible(i, app.sees(i)));
       // Whoever it is closed around walks out.
       put(3, 1); app.setCut(0); out.closed = go(1, 0, 3); app.setCut(90);
-      // A step of one's own, into the wall: the hall goes along.
-      put(0.5, 1); await t.frames(3);
-      const x = xrd.position.x; const z = xrd.position.z; const yaw = app.rig.rotation.y;
-      const move = async (dx) => { for (let i = 1; i <= 10; i++) { xrd.position.set(x + (dx * i * Math.cos(yaw)) / 10, xrd.position.y, z + (dx * i * Math.sin(yaw)) / 10); await t.frames(); } await t.frames(); return eye().x; };
-      out.lean = await move(-1);
-      // Over the small model one leans as one likes.
-      app.place('table'); await t.frames(2); const rig = app.rig.position.clone();
-      await move(-0.5); await move(0.5); out.table = app.rig.position.distanceTo(rig);
+      // A step of one's own, or a head in the wall, at life size and over the model: nothing moves.
+      const x = xrd.position.x; const z = xrd.position.z;
+      const move = async (dx) => { const yaw = app.rig.rotation.y; for (let i = 1; i <= 10; i++) { xrd.position.set(x + (dx * i * Math.cos(yaw)) / 10, xrd.position.y, z + (dx * i * Math.sin(yaw)) / 10); await t.frames(); } await t.frames(); return eye().x; };
+      const all = () => [...app.rig.matrixWorld.elements, ...app.world.matrix.elements].join();
+      out.stay = [];
+      for (const name of ['life', 'table']) {
+        app.place(name); await t.frames(2); if (name === 'life') put(0.5, 1); await t.frames(3);
+        const was = all(); const from = eye().x;
+        out.stay.push([was === (await move(name === 'life' ? -0.6 : -1.4), all()), from - eye().x]);
+        if (name === 'life') { // from there the stick takes them out, and no further in
+          const a = eye().x; out.inside = app.solid.far(eye()); out.deeper = a - go(-1, 0, 1)[0]; out.out = go(1, 0, 1)[0];
+        }
+        xrd.position.set(x, xrd.position.y, z); await t.frames(3);
+      }
       // With the stick one does not walk through that either.
       xrd.position.set(x, xrd.position.y, z); await t.frames(3); app.place('table'); put(1.5, 0.02); out.model = go(-1, 0, 2);
       const t0 = performance.now(); app.place('life'); put(0.3, 1); go(-1, 0.2, 5); out.ms = (performance.now() - t0) / 300;
@@ -1237,9 +1242,9 @@ const tests = {
     check(r.off < 0.03, `the mesh is ${r.off} m outside of what is solid`);
     check(r.wall > 2 && r.met > 20 && r.through === 0 && r.least > 0.2, `through ${r.through} walls: ${JSON.stringify(r)}`);
     check(r.in[0] > 0.2 && r.in[0] < 0.3 && r.along[2] - r.in[2] > 1, `in the open part: ${JSON.stringify(r)}`);
-    check(r.over[0] < -2 && r.low[0] > 0.5 && r.floor > 0.24 && r.floor < 0.4, `over and under: ${JSON.stringify(r)}`);
+    check(r.over[0] < -2 && r.low[0] > 0.5 && r.down < -0.5, `over and under: ${JSON.stringify(r)}`);
     check(r.empty[0] < -2 && r.closed[0] > 8, `free to go: ${JSON.stringify(r)}`);
-    check(r.lean > 0.1 && r.lean < 0.2 && r.table < 1e-6, `leaning: ${JSON.stringify(r)}`);
+    check(r.stay.every(([same, far]) => same && far > 0.5) && r.inside < 0 && Math.abs(r.deeper) < 1e-6 && r.out > 0.2, `leaning: ${JSON.stringify(r)}`);
     check(r.model[0] > 0.2, `through the model: ${JSON.stringify(r)}`);
     clean(page);
   },
@@ -1468,23 +1473,20 @@ const tests = {
       R.updateAxes('thumbstick', 1, 0); await t.frames(6); R.updateAxes('thumbstick', 0, 0); R.updateButtonValue('squeeze', 0); await t.frames(20);
       out.turned = Math.abs(app.rig.rotation.y - yaw) > 0.01;
       const { tips, real } = app.input.hands[1]; tips.find(real, false); tips.draw(real, app); out.words = tips.words.slice(0, 2).join();
-      // Bare hands pull it along, one at a time, and do not resize it.
+      // Neither do bare hands, one or both.
       xrd.primaryInputMode = 'hand'; await t.frames(5);
-      const { left, right } = xrd.hands;
+      const { left, right } = xrd.hands; const was = all();
       left.position.set(-0.2, 1.1, -0.4); right.position.set(0.2, 1.1, -0.4); await t.frames(20);
-      const pinch = async (h, v) => { h.updatePinchValue(v); await t.frames(2); for (const o of app.input.hands) if (o.select) o.select -= 1000; await t.frames(2); };
-      const settle = async () => { await t.frames(3); while (app.input.hands.some((o) => o.hold.distanceTo(o.origin) > 1e-4)) await t.frames(); await t.frames(2); };
-      app.place('table'); await settle();
-      await pinch(right, 1); const a = t.world();
-      right.position.set(0.2, 1.3, -0.4); await settle(); const b = t.world(); out.pull = b.y - a.y;
-      await pinch(left, 1); left.position.set(-0.6, 1.1, -0.4); await settle(); const c = t.world();
-      out.other = Math.hypot(c.x - b.x, c.y - b.y, c.z - b.z); out.size = c.s / a.s;
-      await pinch(right, 0); out.change = (() => { const d = t.world(); return Math.hypot(d.x - c.x, d.y - c.y, d.z - c.z); })();
-      await pinch(left, 0);
+      for (const h of [right, left]) {
+        h.updatePinchValue(1); await t.frames(2); for (const o of app.input.hands) if (o.select) o.select -= 1000;
+        h.position.set(h === right ? 0.3 : -0.6, 1.3, -0.4); await t.frames(20);
+      }
+      for (const h of [right, left]) { h.updatePinchValue(0); await t.frames(2); }
+      out.bare = was === all();
       return out;
     });
     check(['life squeeze', 'life trigger', 'table squeeze', 'table trigger', 'turned'].every((k) => r[k]) && r.words === 'Press,Move the menu', JSON.stringify(r));
-    check(r.pull > 0.1 && r.other < 0.01 && Math.abs(r.size - 1) < 1e-6 && r.change < 0.01, `bare hands: ${JSON.stringify(r)}`);
+    check(r.bare, `bare hands: ${JSON.stringify(r)}`);
     clean(page);
   },
 
@@ -1970,7 +1972,7 @@ const tests = {
       await to('cut45', 0.05); await to('cut45', 0.003);
       out.cut = app.cut;
       await to('next', 0.3);
-      // At life size a pinch that is held pulls the detector along.
+      // A pinch that is held does not pull the detector along.
       h.position.set(0.3, 1.0, -0.3); await t.frames(3);
       h.updatePinchValue(1); await new Promise((ok) => { setTimeout(ok, 400); }); await t.frames(3);
       const was = app.world.matrix.elements[13];
@@ -1992,7 +1994,7 @@ const tests = {
     const all = JSON.stringify(r);
     check(r.near[0] === 0.55 && r.near[1] < 0.58 && r.bone < 1e-4, `where things are: ${all}`);
     check(r.over.join() === 'true,next,false,0' && r.once === 1 && r.twice.join() === '2,2' && r.behind === 2 && r.cut === 45, `a fingertip: ${all}`);
-    near(r.pull, 0.4, 0.05, `pulled along: ${all}`);
+    near(r.pull, 0, 1e-9, `pulled along: ${all}`);
     check(r.tips.join() === 'true,3,72' && r.back.join().startsWith('false,1,'), `tips, and back: ${all}`);
     clean(page);
     await page.context().close();
@@ -2038,7 +2040,7 @@ const tests = {
       s = source('right'); await down(s); await up(s);
       out.menu = app.panel.visible;
 
-      // Held, it moves the detector with the hand. In VR two hands do not change its size.
+      // Held, with one or both, it does not move the detector in VR or change its size.
       const held = async (list) => { for (const q of list) await down(q); for (const h of app.input.hands) if (h.select) h.select = performance.now() - 1000; await t.frames(2); };
       const a = source('right');
       await held([a]);
@@ -2058,7 +2060,7 @@ const tests = {
     });
     check(!r.none && r.next === 1 && !r.ray && r.gone, JSON.stringify(r));
     check(r.menu, 'a pinch did not bring the menu back');
-    check(Math.abs(r.moved - 0.3) < 0.02 && Math.abs(r.size - 1) < 1e-6 && r.free, JSON.stringify(r));
+    check(r.moved === 0 && Math.abs(r.size - 1) < 1e-6 && r.free, JSON.stringify(r));
     clean(page);
   },
 

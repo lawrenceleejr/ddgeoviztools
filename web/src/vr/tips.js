@@ -17,7 +17,7 @@ const WAIT = 0.3; // s
 
 const PARTS = ['xr_standard_trigger', 'xr_standard_squeeze', 'xr_standard_thumbstick', 4, 5];
 const JOINTS = ['index-finger-tip', 'thumb-tip', 'middle-finger-metacarpal', 'wrist'];
-const RESIZE = 2; // which of these is not for VR, where the detector keeps its size
+const RESIZE = 2; // which of these is not for VR, where the detector stays as it is
 const PINCH = ['Touch a button', 'Pinch to press · hold to drag', 'Pinch with both to resize', 'Quick pinch for the menu'];
 const BUTTON = { left: ['x_button', 'y_button'], right: ['a_button', 'b_button'] };
 
@@ -124,7 +124,7 @@ void main() {
 
   draw(real, app) {
     const { at, out, order } = this;
-    this.write(real.isHand ? PINCH.filter((_, i) => this.all || i !== RESIZE) : says(this.side, app));
+    this.write(real.isHand ? this.all ? PINCH : PINCH.filter((_, i) => i !== RESIZE).map((w) => w.replace(' · hold to drag', '')) : says(this.side, app));
     const rows = this.spots.length;
     this.geometry.setDrawRange(0, rows * 24);
     // Everything here is in the space of the rig, in which the headset and the hands are.

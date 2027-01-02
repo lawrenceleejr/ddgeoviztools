@@ -1401,7 +1401,6 @@ class App {
         this.inside.immerse.step(dt);
         this.bib.share = this.stats.share;
         if (this.panel.visible) this.panel.fresh();
-        this.solid.lean();
         if (session.visibilityState === 'visible') this.input.update(dt, frame, space, session);
         this.solid.note();
         this.clear.step(dt);
@@ -1665,8 +1664,7 @@ class App {
   }
 
   rise(v, dt) {
-    const { y } = this.rig.position;
-    this.rig.position.y += this.solid.rise(Math.min(6, Math.max(-5, y + v * RISE * dt)) - y);
+    this.rig.position.y = Math.min(6, Math.max(-5, this.rig.position.y + v * RISE * dt));
     this.rig.updateMatrixWorld();
   }
 
