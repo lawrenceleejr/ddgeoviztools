@@ -1054,6 +1054,108 @@ const tests = {
     clean(page);
   },
 
+  async 'nobody walks through the detector, the magnets or the floor'() {
+    const page = await open({ query: '?nolens' });
+    await enter(page);
+    const r = await page.evaluate(async () => {
+      const out = {};
+      const eye = () => app.head.clone().applyMatrix4(app.rig.matrixWorld);
+      const put = (x, z, y = 0) => { const e = eye(); app.rig.position.x += x - e.x; app.rig.position.z += z - e.z; app.rig.position.y = y; app.rig.updateMatrixWorld(); };
+      const go = (x, z, s) => { // towards (x, z) for s seconds
+        const yaw = app.rig.rotation.y + app.headYaw();
+        for (let i = 0; i < s * 60; i++) { const l = Math.hypot(x, z); app.walk((x * Math.cos(yaw) - z * Math.sin(yaw)) / l, (x * Math.sin(yaw) + z * Math.cos(yaw)) / l, 1 / 60); }
+        const e = eye(); return [e.x, e.y, e.z];
+      };
+      await t.frames(4);
+      app.togglePanel(false);
+      // Every corner of the mesh is part of something solid.
+      const g = app.detector.geometry;
+      const { aPlace, aPart } = g.attributes; const { extent, sectors } = app.detector.info;
+      const at = (i) => [0, 1, 2].map((c) => (aPlace.array[i * 4 + c] / 32767) * extent);
+      app.setCut(0); app.solid.ready();
+      out.off = 0;
+      for (let i = 0; i < aPlace.count; i += 7) out.off = Math.max(out.off, app.solid.detector(...at(i)));
+      // The triangles that are there, with this cut. Does the head pass through one, on its way from a to b?
+      const wall = (cut) => {
+        app.setCut(cut); app.solid.ready();
+        const n = (cut / 360) * sectors; const kept = (k) => k >= n; const list = [];
+        for (let k = 0; k < g.index.count; k += 3) {
+          const ids = [0, 1, 2].map((c) => g.index.array[k + c]);
+          const [part, sector, next] = [0, 1, 2].map((c) => aPart.data.array[ids[0] * aPart.data.stride + aPart.offset + c]);
+          if (app.groups[part].id !== 'nozzle' && (!kept(sector & 31) || (next !== 255 && kept(next)))) continue;
+          const [a, b, c] = ids.map(at); list.push(...a, b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+        }
+        return new Float32Array(list);
+      };
+      const hits = (T, a, b) => {
+        const [dx, dy, dz] = [b.x - a.x, b.y - a.y, b.z - a.z]; let n = 0;
+        for (let i = 0; i < T.length; i += 9) {
+          const px = dy * T[i + 8] - dz * T[i + 7]; const py = dz * T[i + 6] - dx * T[i + 8]; const pz = dx * T[i + 7] - dy * T[i + 6];
+          const det = T[i + 3] * px + T[i + 4] * py + T[i + 5] * pz; if (Math.abs(det) < 1e-12) continue;
+          const sx = a.x - T[i]; const sy = a.y - T[i + 1]; const sz = a.z - T[i + 2];
+          const u = (sx * px + sy * py + sz * pz) / det; if (u < 0 || u > 1) continue;
+          const qx = sy * T[i + 5] - sz * T[i + 4]; const qy = sz * T[i + 3] - sx * T[i + 5]; const qz = sx * T[i + 4] - sy * T[i + 3];
+          const v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue;
+          const w = (T[i + 6] * qx + T[i + 7] * qy + T[i + 8] * qz) / det; if (w >= 0 && w <= 1) n++;
+        }
+        return n;
+      };
+      let seed = 5; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      Object.assign(out, { through: 0, least: 9, met: 0, steps: 0 });
+      for (const cut of [90, 180, 45]) {
+        const T = wall(cut);
+        out.wall = Math.max(out.wall ?? 0, hits(T, { x: 9, y: 1.6, z: 0.4 }, { x: -9, y: 1.7, z: 0.5 }));
+        for (let k = 0; k < 6; k++) {
+          put(7.5, (rnd() - 0.5) * 10, rnd() * 1.5);
+          for (let leg = 0; leg < 5; leg++) {
+            const a = eye(); // mostly to the middle
+            const way = leg % 2 ? rnd() * 7 : Math.atan2(-a.z + (rnd() - 0.5) * 6, -a.x);
+            let from = a;
+            for (let i = 0; i < 8; i++) {
+              go(Math.cos(way), Math.sin(way), 0.2);
+              if (i === 4) for (let j = 0; j < 12; j++) app.rise(rnd() < 0.5 ? 1 : -1, 1 / 30);
+              const b = eye(); out.steps++;
+              if (Math.hypot(b.x - from.x, b.z - from.z) < 0.4) out.met++;
+              out.through += hits(T, from, b); out.least = Math.min(out.least, app.solid.far(b)); from = b;
+            }
+          }
+        }
+      }
+      // Into the open part up to the far wall, and along it.
+      app.setCut(90); put(9, 1); out.in = go(-1, 0, 6); out.along = go(-1, 1, 1);
+      // Over a magnet, which is lower than a step.
+      put(3, 8); out.over = go(-1, 0, 3);
+      // Lower than that one runs into it.
+      put(3, 8, 0.25 - eye().y + app.rig.position.y + 0.1); out.low = go(-1, 0, 3);
+      // Not into the floor, and through what is not shown.
+      put(9, 4); for (let i = 0; i < 200; i++) app.rise(-1, 1 / 30); out.floor = eye().y;
+      const see = app.showDetector; app.showDetector = false; app.groups.forEach((_, i) => app.detector.setVisible(i, false));
+      put(9, 1); out.empty = go(-1, 0, 6); app.showDetector = see; app.groups.forEach((_, i) => app.detector.setVisible(i, app.sees(i)));
+      // Whoever it is closed around walks out.
+      put(3, 1); app.setCut(0); out.closed = go(1, 0, 3); app.setCut(90);
+      // A step of one's own, into the wall: the hall goes along.
+      put(0.5, 1); await t.frames(3);
+      const x = xrd.position.x; const z = xrd.position.z; const yaw = app.rig.rotation.y;
+      const move = async (dx) => { for (let i = 1; i <= 10; i++) { xrd.position.set(x + (dx * i * Math.cos(yaw)) / 10, xrd.position.y, z + (dx * i * Math.sin(yaw)) / 10); await t.frames(); } await t.frames(); return eye().x; };
+      out.lean = await move(-1);
+      // Over the small model one leans as one likes.
+      app.place('table'); await t.frames(2); const rig = app.rig.position.clone();
+      await move(-0.5); await move(0.5); out.table = app.rig.position.distanceTo(rig);
+      // With the stick one does not walk through that either.
+      xrd.position.set(x, xrd.position.y, z); await t.frames(3); app.place('table'); put(1.5, 0.02); out.model = go(-1, 0, 2);
+      const t0 = performance.now(); app.place('life'); put(0.3, 1); go(-1, 0.2, 5); out.ms = (performance.now() - t0) / 300;
+      return out;
+    });
+    check(r.off < 0.03, `the mesh is ${r.off} m outside of what is solid`);
+    check(r.wall > 2 && r.met > 20 && r.through === 0 && r.least > 0.2, `through ${r.through} walls: ${JSON.stringify(r)}`);
+    check(r.in[0] > 0.2 && r.in[0] < 0.3 && r.along[2] - r.in[2] > 1, `in the open part: ${JSON.stringify(r)}`);
+    check(r.over[0] < -2 && r.low[0] > 0.5 && r.floor > 0.24 && r.floor < 0.4, `over and under: ${JSON.stringify(r)}`);
+    check(r.empty[0] < -2 && r.closed[0] > 8, `free to go: ${JSON.stringify(r)}`);
+    check(r.lean > 0.1 && r.lean < 0.2 && r.table < 1e-6, `leaning: ${JSON.stringify(r)}`);
+    check(r.model[0] > 0.2, `through the model: ${JSON.stringify(r)}`);
+    clean(page);
+  },
+
   async 'with one controller, pressing its stick changes between walking and looking around'() {
     const page = await open();
     await enter(page);

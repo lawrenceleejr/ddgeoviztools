@@ -23,6 +23,7 @@ import { Studio } from './studio.js';
 import { Lens, Still } from './lens.js';
 import { Plate } from './plate.js';
 import { Lattice, girth } from './lattice.js';
+import { Solid } from './solid.js';
 import { Beams } from './beams.js';
 import { Bib } from './bib.js';
 import { Soft } from './soft.js';
@@ -177,6 +178,7 @@ class App {
     this.panel.visible = false;
     this.scene.add(this.panel);
     this.input = new Input(this, this.rig, `${BASE}vr/`);
+    this.solid = new Solid(this);
     this.stats = new FrameStats();
     this.music = new Music(() => this.changed());
     this.music.hushed = embedded;
@@ -1397,7 +1399,9 @@ class App {
         this.inside.immerse.step(dt);
         this.bib.share = this.stats.share;
         if (this.panel.visible) this.panel.fresh();
+        this.solid.lean();
         if (session.visibilityState === 'visible') this.input.update(dt, frame, space, session);
+        this.solid.note();
       }
       if (this.stats.tick(time, session, this.renderer, (this.bake.busy && !this.inside.on) || (this.run.on && this.run.todo.length > 0)) && this.panel.visible) this.panel.setFps(this.stats.fps);
     } else if (this.riding) {
@@ -1650,13 +1654,16 @@ class App {
 
   walk(x, y, dt) {
     const yaw = this.rig.rotation.y + this.headYaw();
-    this.rig.position.x += (x * Math.cos(yaw) + y * Math.sin(yaw)) * WALK * dt;
-    this.rig.position.z += (-x * Math.sin(yaw) + y * Math.cos(yaw)) * WALK * dt;
+    const far = WALK * dt;
+    const way = this.solid.walk((x * Math.cos(yaw) + y * Math.sin(yaw)) * far, (-x * Math.sin(yaw) + y * Math.cos(yaw)) * far);
+    this.rig.position.x += way.x;
+    this.rig.position.z += way.z;
     this.rig.updateMatrixWorld();
   }
 
   rise(v, dt) {
-    this.rig.position.y = Math.min(6, Math.max(-5, this.rig.position.y + v * RISE * dt));
+    const { y } = this.rig.position;
+    this.rig.position.y += this.solid.rise(Math.min(6, Math.max(-5, y + v * RISE * dt)) - y);
     this.rig.updateMatrixWorld();
   }
 
