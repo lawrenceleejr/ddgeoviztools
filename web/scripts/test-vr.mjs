@@ -1744,8 +1744,11 @@ const tests = {
       const moved = (p, x, y, z, emulatedPosition = false) => ({ emulatedPosition, transform: { position: { x, y, z }, orientation: p.transform.orientation } });
       // The grip is not known; it is only guessed for a while, and for a moment; it is in the face.
       out.none = await after({ grip: () => null }); out.back = await after({});
+      // The emulator says of all it knows that it guessed.
       const guess = { grip: (p) => ({ emulatedPosition: true, transform: p.transform }) };
-      out.moment = await after(guess, 2); out.guess = await until('false,false,false false,false,false'); out.again = await after({});
+      const sight = { grip: (p) => ({ emulatedPosition: false, transform: p.transform }) };
+      await after(sight, 3);
+      out.moment = await after(guess, 2); out.guess = await until('false,false,false false,false,false'); out.again = await after(sight, 2);
       out.face = await after({ grip: (p) => moved(p, app.head.x, app.head.y, app.head.z - 0.05) });
       // One that only ever guesses is still drawn.
       app.input.reset(); fake = guess; await t.frames(); while (app.input.hands.some((h) => h.lost < 0.5)) await t.frames(); out.never = now();
