@@ -16,7 +16,6 @@ const UP = new Vector3(0, 1, 0);
 const [REACH, BEHIND] = [0.08, 0.04]; // m before and behind the menu where a fingertip means its buttons
 const [TOUCH, FREE] = [0.007, 0.018]; // m from it, where a fingertip presses, and where it can press again
 const PICKED = 0.1; // m that a controller moves when it is picked up
-const PULL = 4; // how much further than a bare hand the detector goes at life size, as a hand has no stick to walk with
 const LOST = 0.3; // s that the headset only guesses where a controller is, until its model goes
 const FACE = 0.1; // m from the head, where one would look into it
 const CALM = 20; // 1/s, how soon what is held follows a bare hand, which trembles
@@ -73,7 +72,6 @@ export class Input {
     for (const h of this.hands) rig.add(h.ray, h.real, h.skin, h.tips);
     this.alone = this.swapped = false; // there is one controller, and its stick does what that of the other would
     this.grabbing = 0;
-    this.holder = null; // the one hand that holds the detector
     this.grab = { p: new Vector3(), yaw: 0, d: 1, world: new Matrix4() };
     this.now = { p: new Vector3(), yaw: 0, d: 1 };
   }
@@ -337,18 +335,11 @@ export class Input {
   }
 
   /** One hand moves and turns the detector; two hands also scale it. That is for one's own room. In VR
-   *  the detector stays where it is and as large as it is, and one walks around it with the sticks. Only a
-   *  bare hand, which has none, can pull it along there. The diagram of the collision can be held in both. */
+   *  nothing moves the detector. The diagram of the collision can be held in both. */
   drag() {
     const { now, grab, app } = this;
     const micro = app.inside.immerse.on;
-    const fixed = !app.roomy && !micro;
-    let held = this.hands.filter((h) => h.tracked && (h.squeeze || (h.select && performance.now() - h.select >= TAP_MS)) && !(fixed && !h.source.hand && !h.brief));
-    if (fixed && held.length > 1) held = [held.includes(this.holder) ? this.holder : held[0]];
-    if (held.length === 1 && held[0] !== this.holder) this.grabbing = -1; // the other hand holds on
-    this.holder = held.length === 1 ? held[0] : null;
-    // At life size a bare hand pulls it along, and does not turn it: the far end would swing with each tremble.
-    const pull = held.length === 1 && held[0].source.hand && !held[0].brief && !micro && app.world.matrix.getMaxScaleOnAxis() > 0.5;
+    const held = app.roomy || micro ? this.hands.filter((h) => h.tracked && (h.squeeze || (h.select && performance.now() - h.select >= TAP_MS))) : [];
     if (held.length) {
       const [a, b] = held;
       if (b) {
@@ -357,7 +348,7 @@ export class Input {
         now.d = Math.max(0.02, a.hold.distanceTo(b.hold));
       } else {
         now.p.copy(a.hold);
-        now.yaw = a.brief || pull ? 0 : 2 * Math.atan2(a.quat.y, a.quat.w); // eyes that look elsewhere turn nothing
+        now.yaw = a.brief ? 0 : 2 * Math.atan2(a.quat.y, a.quat.w); // eyes that look elsewhere turn nothing
         now.d = 1;
       }
       for (const h of held) h.moved = true;
@@ -371,9 +362,8 @@ export class Input {
     }
     if (!held.length) return;
     const from = Math.hypot(grab.world.elements[0], grab.world.elements[1], grab.world.elements[2]);
-    const s = Math.min(app.roomy && !micro ? 0.25 : 2, Math.max(micro ? 0.1 : 0.02, (from * now.d) / grab.d)) / from;
+    const s = Math.min(micro ? 2 : 0.25, Math.max(micro ? 0.1 : 0.02, (from * now.d) / grab.d)) / from;
     _q.setFromAxisAngle(UP, now.yaw - grab.yaw);
-    if (pull) now.p.sub(grab.p).multiplyScalar(PULL).add(grab.p);
     _m.compose(now.p, _q, _s.setScalar(s)).multiply(_t.makeTranslation(-grab.p.x, -grab.p.y, -grab.p.z)).multiply(grab.world);
     if (micro) app.inside.quanta.matrix.copy(_m); else app.moveWorld(_m);
   }

@@ -549,26 +549,25 @@ one visit it also opens without a network.
 | Move the menu | point at the bar under it, hold trigger or grip | point at the bar, hold a pinch |
 | VR: look left and right | right stick, left and right | turn around |
 | AR: turn the detector about the collision | right stick, left and right | hold a pinch and turn the hand |
-| Walk · rise | left stick · right stick, up and down | walk in the room, or pull the detector along |
+| Walk · rise | left stick · right stick, up and down | walk in the room |
 | Next, previous event | A, B | panel |
 | Into the collision and back | X | panel |
 | Panel on, off | Y | tap a pinch to bring it back |
 
 Hold a controller up in front of your face to see what each of its buttons does, or a bare hand to see what it can do.
-With only one controller, press its stick to change between walking and looking around. In VR the detector stays
-where it is and keeps its size. Only bare hands, which have no stick, can pull it along.
+With only one controller, press its stick to change between walking and looking around. In VR nothing
+moves the detector or changes its size.
 
-Nobody walks through the detector, the magnets or the floor (`web/src/vr/solid.js`). With the stick one stops 25 cm in front
-of them and goes along them, and steps over what is lower than 65 cm: the nozzles and the magnets beside the
-detector. In VR at life size the head stays outside after a step of one's own, too, as the hall then goes along with it. Hands and
-controllers go through everything, and what is hidden or cut away is not in the way.
+The left stick does not walk through the detector or the magnets (`web/src/vr/solid.js`). One stops
+25 cm in front of them and goes along them, and steps over what is lower than 65 cm: the nozzles and the magnets beside the
+detector. Nothing else is held back: the head, the hands and the controllers go through everything, and nothing moves
+because of it. What is hidden or cut away is not in the way.
 
 The menu and the histogram do not hide in the detector or behind it (`web/src/vr/clear.js`). If something is in the way,
 they come nearer, and smaller by as much, or go to the side.
 
 Put the controllers down, and the headset follows your hands (WebXR hand tracking). The menu then comes
-within reach, and a forefinger presses its buttons. A pinch at life size pulls the detector along four times as
-far as the hand moves, as there is no stick to walk with. In VR you see a model of your hands. In AR their shape
+within reach, and a forefinger presses its buttons. In VR you see a model of your hands. In AR their shape
 is cut out of the picture, so that your real hands are in front of the detector.
 
 For each collision a bunch of muons comes in from either side, they cross at the
@@ -643,8 +642,7 @@ the headset between visitors. Meta gives ten as the youngest age for its headset
 tablet, a kiosk address opens as the kiosk and fills the screen. `?kiosk=ride,quiet` is the ride without sound. The words are in `web/src/vr/ride.json`. Each
 caption stays for as long as a child needs to read it, and the ride takes its timing from that.
 
-On Apple Vision Pro, look at a button and pinch to press it; hold a pinch to move the detector, and pinch
-with both hands to scale it. Its browser has VR and no view over the room.
+On Apple Vision Pro, look at a button and pinch to press it. Its browser has VR and no view over the room.
 
 **Press ▶** next to the events to start a physics run. The beams keep colliding, in real time: the beam-induced
 background sparkles, soft collisions come and go, and the processes of interest arrive by

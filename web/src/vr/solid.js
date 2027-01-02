@@ -1,4 +1,4 @@
-// What the user cannot walk through: the detector as it is shown now, the magnets and the floor.
+// What the user cannot walk through with the stick: the detector as it is shown now, the magnets and the floor.
 // The mesh has 87 000 triangles. Here each part is the few (r, z) outlines that they were made of,
 // so that the distance to all of it takes microseconds.
 import { Matrix4, Vector3 } from 'three';
@@ -8,10 +8,8 @@ import magnets from './lattice.json';
 const TAU = 2 * Math.PI;
 const MIND = 0.26; // m, what is further away than this does not matter
 const BODY = 0.25; // m, kept free around someone who walks with the stick
-const HEAD = 0.15; // ... and around the head, when they lean or take a step of their own: an eye sees nothing within 10 cm
 const OVER = 0.65; // m, they step over what is lower: the nozzles and the magnets, at the height of the floor
 const STEP = 0.05; // m, looked at one by one, so that nobody gets through a thin layer
-const JUMP = 0.5; // m in a frame: the headset has found itself elsewhere
 
 const box = (r0, r1, z0, z1) => [[r0, z0], [r1, z0], [r1, z1], [r0, z1]];
 const both = (list) => list.flatMap((p) => [[p, 1], [p, -1]]);
@@ -202,6 +200,11 @@ export class Solid {
     if (!this.ready()) return _gone.set(x, 0, z);
     const { app } = this;
     const head = app.head.clone().applyMatrix4(app.rig.matrixWorld);
+    if (this.within(head)) { // then the stick only takes them back out, not further in
+      const [ax, az] = [head.x - this.safe.x, head.z - this.safe.z];
+      const out = Math.max(0, x * ax + z * az) / (ax * ax + az * az);
+      return _gone.set(x - ax * out, 0, z - az * out);
+    }
     const at = [head];
     const low = app.rig.position.y + OVER + BODY;
     const n = Math.ceil((head.y - low) / 0.35);
@@ -209,48 +212,29 @@ export class Solid {
     return this.slide(at, x, z, BODY);
   }
 
-  /** ... and who goes up or down by `y`. */
-  rise(y) {
-    if (!this.ready()) return y;
-    const p = this.app.head.clone().applyMatrix4(this.app.rig.matrixWorld);
-    const now = this.far(p);
-    if (this.astray(now)) return y;
-    const free = Math.min(now, BODY);
-    const n = Math.ceil(Math.abs(y) / STEP);
-    for (let k = 1; k <= n; k++) if (this.far(_p.copy(p).setY(p.y + (y * k) / n)) < free) return (y * (k - 1)) / n;
-    return y;
-  }
+  safe = new Vector3(0, -99, 0); // where the head last had room, in the hall
 
-  was = new Vector3(); // the head, after the last frame
-  rig = new Matrix4();
-  world = new Matrix4();
+  level = 0; // ... and how high the other stick had taken them
 
-  /** Nobody can be held back from a step of their own. Instead the hall goes along with them, so that
-   *  the head stays outside. Only at life size: over a model one can bend down as one likes. */
-  lean() {
-    const { app, was } = this;
-    const same = this.rig.equals(app.rig.matrixWorld) && this.world.equals(app.world.matrix);
-    if (!same || app.roomy || app.tour.on || app.world.matrix.getMaxScaleOnAxis() < 0.5 || !this.ready()) return;
-    const p = app.head.clone().applyMatrix4(app.rig.matrixWorld);
-    const [x, z] = [p.x - was.x, p.z - was.z];
-    const far = Math.hypot(x, z);
-    if (far < 1e-5 || far > JUMP) return;
-    const { x: gx, z: gz } = this.slide([was.clone().setY(p.y)], x, z, HEAD);
-    if (Math.hypot(gx - x, gz - z) < 1e-6) return;
-    app.rig.position.x += gx - x;
-    app.rig.position.z += gz - z;
-    app.rig.updateMatrixWorld();
-  }
-
-  /** At the end of a frame. */
+  /** At the end of a frame. Nobody is held back from a step of their own, and nothing moves because of it. */
   note() {
-    const { app } = this;
-    this.rig.copy(app.rig.matrixWorld);
-    this.world.copy(app.world.matrix);
-    this.was.copy(app.head).applyMatrix4(app.rig.matrixWorld);
+    if (!this.ready()) return;
+    _head.copy(this.app.head).applyMatrix4(this.app.rig.matrixWorld);
+    if (this.far(_head) >= 0.9 * BODY) { this.safe.copy(_head); this.level = this.app.rig.position.y; }
+  }
+
+  /** Whether they have bent into something, or through it, from a place that is still free. */
+  within(head) {
+    const { safe } = this;
+    const far = Math.hypot(safe.x - head.x, safe.z - head.z);
+    if (far < 0.05 || far > 2 || this.level !== this.app.rig.position.y || this.far(safe) < 0.9 * BODY) return false;
+    const n = Math.ceil(safe.distanceTo(head) / STEP);
+    for (let k = 1; k <= n; k++) if (this.far(_p.lerpVectors(safe, head, k / n)) <= 0) return true;
+    return false;
   }
 }
 
+const _head = new Vector3();
 const _p = new Vector3();
 const _q = new Vector3();
 const _e = new Vector3();
