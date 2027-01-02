@@ -17,6 +17,8 @@ const [REACH, BEHIND] = [0.08, 0.04]; // m before and behind the menu where a fi
 const [TOUCH, FREE] = [0.007, 0.018]; // m from it, where a fingertip presses, and where it can press again
 const PICKED = 0.1; // m that a controller moves when it is picked up
 const PULL = 4; // how much further than a bare hand the detector goes at life size, as a hand has no stick to walk with
+const LOST = 0.3; // s that the headset only guesses where a controller is, until its model goes
+const FACE = 0.1; // m from the head, where one would look into it
 const CALM = 20; // 1/s, how soon what is held follows a bare hand, which trembles
 
 const brief = (source) => source.targetRayMode !== 'tracked-pointer';
@@ -44,6 +46,8 @@ class Hand {
     this.at = new Vector3(); // where on the menu the ray holds it
     this.what = null; // that menu, or the histogram
     this.brief = false; // there only while it is pressed
+    this.known = false; // the headset has seen the controller itself
+    this.lost = 0; // s since it last did
     this.hold = new Vector3(); // in world space, what moves the detector: where the hand is
     this.far = 1; // m, for one without a hand: how far along its ray that is
     this.ray = new Group();
@@ -114,8 +118,8 @@ export class Input {
   }
 
   drop(h) {
-    h.source = null; h.tracked = false; h.select = 0; h.squeeze = false; h.moved = false; h.brief = false;
-    h.was.length = 0; h.menu = 0; h.near = h.armed = false; h.ray.visible = h.real.visible = h.skin.visible = h.tips.visible = false; h.tips.show = h.tips.since = 0;
+    h.source = null; h.tracked = false; h.select = 0; h.squeeze = false; h.moved = false; h.brief = h.known = false; h.lost = 0;
+    h.was.length = 0; h.menu = 0; h.near = h.armed = false; h.ray.visible = h.real.visible = h.tips.visible = false; h.skin.hide(); h.tips.show = h.tips.since = 0;
   }
 
   reset() {
@@ -203,11 +207,17 @@ export class Input {
   }
 
   /** The controller is where the hand is, which is not where the ray starts, nor does it point that way. */
-  grip({ source, real, body }, frame, space) {
+  grip(h, frame, space, dt) {
+    const { source, real, body } = h;
     const pose = real.model && !source.hand && source.gripSpace && frame.getPose(source.gripSpace, space);
-    if (real.visible !== !!pose) this.app.panel.draw(); // it says how to see what the buttons do
-    real.visible = !!pose;
-    body.visible = !source.hand && !pose;
+    // Out of sight of its cameras a headset guesses, and may put it anywhere. One that never knows better is left as it is.
+    const guess = !!pose?.emulatedPosition;
+    if (pose && !guess) h.known = true;
+    h.lost = pose && !guess ? 0 : h.lost + dt;
+    const seen = !!pose && !(h.known && h.lost > LOST) && _v.copy(pose.transform.position).distanceTo(this.app.head) > FACE;
+    if (real.visible !== seen) this.app.panel.draw(); // it says how to see what the buttons do
+    real.visible = seen;
+    body.visible = !source.hand && !real.model; // only for one without a model
     if (!pose) return;
     real.position.copy(pose.transform.position);
     real.quaternion.copy(pose.transform.orientation);
@@ -230,8 +240,8 @@ export class Input {
       if (h.source !== source) h.hold.set(0, 0, 0);
       h.source = source;
       this.pose(h, frame, space, h.hold.lengthSq() ? dt : 1);
-      this.grip(h, frame, space);
-      if (source.hand) { h.skin.load(); h.skin.pose(source.hand, frame, space, app.roomy); } else h.skin.visible = h.skin.sure = false;
+      this.grip(h, frame, space, dt);
+      if (source.hand) { h.skin.load(); h.skin.pose(source.hand, frame, space, app.roomy, app.head); } else h.skin.hide();
       if (this.handy !== !!source.hand) { // the menu comes within reach, or goes back to where a ray is at ease
         this.handy = !!source.hand;
         app.panel.draw();
@@ -258,14 +268,13 @@ export class Input {
 
   /** On the ride there is nothing to press, but one's own hands are there. */
   bare(frame, space, session) {
-    for (const { skin } of this.hands) skin.visible = false;
-    if (this.app.roomy) return; // one sees them anyway
-    for (const source of session.inputSources) {
-      if (!source.hand) continue;
-      const { skin } = this.hands[source.handedness === 'right' ? 1 : 0];
+    const there = [null, null];
+    if (!this.app.roomy) for (const { hand, handedness } of session.inputSources) if (hand) there[handedness === 'right' ? 1 : 0] = hand; // in the room one sees them anyway
+    this.hands.forEach(({ skin }, i) => {
+      if (!there[i]) { skin.hide(); return; }
       skin.load();
-      skin.pose(source.hand, frame, space, false);
-    }
+      skin.pose(there[i], frame, space, false, this.app.head);
+    });
   }
 
   pad(h, { gamepad, handedness }, dt) {

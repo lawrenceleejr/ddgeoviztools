@@ -7,12 +7,18 @@ import { material } from './controller.js';
 
 const TIP = 'index-finger-tip';
 const PALM = 'middle-finger-metacarpal';
+const KNUCKLE = 'middle-finger-phalanx-proximal';
+const BONE = [0.005, 0.13]; // m from joint to joint in a finger, of anybody's hand
+const HAND = [0.05, 0.17]; // m from the wrist to the knuckle
+const ARM = 1.3; // m, farther than that from the head nobody has a hand
+const WAIT = 200; // ms that it has to look like a hand before it is drawn
 
 export class HandModel extends Group {
   isHand = true;
   tip = new Vector3(); // of the forefinger, in rig space
   center = new Vector3(); // of the hand
   sure = false; // the headset knows where the joints are
+  since = Infinity; // ms, when it came to know
   #poses = new Float32Array(25 * 16);
 
   constructor(side, base, ready) {
@@ -62,13 +68,26 @@ export class HandModel extends Group {
     this.skin.customProgramCacheKey = () => 'hand';
   }
 
+  /** Whether that is the shape of a hand. A headset that loses sight of one, or of the controller in it,
+   *  may say for a while that it knows all joints, and have them in one place, or on the floor: a lump. */
+  #like(at, head) {
+    const far = (i, k) => Math.hypot(at[16 * i + 12] - at[16 * k + 12], at[16 * i + 13] - at[16 * k + 13], at[16 * i + 14] - at[16 * k + 14]);
+    const fits = (d, [low, high]) => d > low && d < high; // not so for NaN
+    const { names, wrist, knuckle } = this;
+    if (!fits(far(wrist, knuckle), HAND)) return false;
+    if (head && !(Math.hypot(at[16 * wrist + 12] - head.x, at[16 * wrist + 13] - head.y, at[16 * wrist + 14] - head.z) < ARM)) return false;
+    for (let i = 1; i < names.length; i++) if (names[i].split('-')[0] === names[i - 1].split('-')[0] && !fits(far(i, i - 1), BONE)) return false;
+    return true;
+  }
+
   /** Take the joints from the headset. `cut`: the room can be seen, and the real hand in it. */
-  pose(hand, frame, space, cut) {
-    if (this.of !== hand) { this.of = hand; this.names = [...hand.keys()]; this.joints = [...hand.values()]; }
+  pose(hand, frame, space, cut, head) {
+    if (this.of !== hand) { this.of = hand; this.names = [...hand.keys()]; this.joints = [...hand.values()]; this.wrist = this.names.indexOf('wrist'); this.knuckle = this.names.indexOf(KNUCKLE); }
     const at = this.#poses;
-    this.sure = !!frame.fillPoses?.(this.joints, space, at) && Number.isFinite(at[12]);
-    this.visible = this.sure && !!this.model;
-    if (!this.sure) return;
+    this.sure = !!frame.fillPoses?.(this.joints, space, at) && this.#like(at, head);
+    if (!this.sure) { this.hide(); return; }
+    this.since = Math.min(this.since, performance.now());
+    this.visible = !!this.model && performance.now() - this.since > WAIT;
     this.names.forEach((name, i) => {
       if (name === TIP) this.tip.fromArray(at, 16 * i + 12);
       if (name === PALM) this.center.fromArray(at, 16 * i + 12);
@@ -77,4 +96,6 @@ export class HandModel extends Group {
     });
     if (this.visible) this.mesh.material = cut ? this.hole : this.skin;
   }
+
+  hide() { this.visible = this.sure = false; this.since = Infinity; }
 }
