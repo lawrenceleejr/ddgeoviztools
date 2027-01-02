@@ -357,7 +357,7 @@ textarea {
 .embed footer, .embed #run { left: 14px; right: 14px; bottom: 50px; width: auto; }
 .embed footer { display: block; }
 .embed #run:not([hidden]) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-content: center; min-height: 44px; }
-.embed #run .row { grid-area: 1 / 1 / span 2; align-self: center; flex-wrap: nowrap; margin: 0; }
+.embed #run .row { grid-area: 1 / 1 / span 2; align-self: end; flex-wrap: nowrap; margin: 0; }
 .embed :is(#run::before, #r-note, #r-clock, #r-inside, #r-graph) { display: none; }
 .embed #run h2, .embed #run #r-formula { grid-column: 2; margin: 0; font-size: 15px; line-height: 1.25; }
 .embed #run h2:has(+ :empty) { grid-row: span 2; align-self: center; }
